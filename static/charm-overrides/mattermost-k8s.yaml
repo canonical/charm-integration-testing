@@ -1,7 +1,10 @@
 ---
 # https://github.com/canonical/mattermost-k8s-operator/issues/42
+# Only the 20.04 revisions have the legacy pgsql `db` endpoint; 24.04 uses `postgresql`, already marked required upstream.
 overrides:
-  - requires:
+  - criteria:
+      - ubuntu_version: '20.04'
+    requires:
       db:
         limit: 1
         optional: false
