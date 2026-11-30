@@ -27,7 +27,8 @@ in ``.github/prompts/github-actions-agent.md`` to the supplied prompt and sets
 Retrieve the output
 -------------------
 
-Download ``development-agent-output`` from the workflow run. It contains:
+The agent's response appears on the workflow run's summary page. Download
+``development-agent-output`` from the run for:
 
 * ``response.md``, the agent's final response.
 * ``artifacts/``, any files the agent saved there, such as a ``.patch`` file.
@@ -35,7 +36,8 @@ Download ``development-agent-output`` from the workflow run. It contains:
 The workflow attempts to upload available output even after an agent failure.
 An interrupted run or a setup failure may produce no artifact. Check the run
 status and logs as well as the response. The workflow does not itself publish
-branches or open pull requests.
+branches or open pull requests. GitHub limits each step's summary to 1 MiB;
+longer responses remain available in the artifact.
 
 Security
 --------

@@ -53,6 +53,10 @@ jobs:
             echo "::error::The agent returned an empty response."
             exit 1
           }
+          {
+            printf '## Agent response\n\n'
+            cat "$RUNNER_TEMP/agent-output/response.md"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload response and artifacts
         if: ${{ always() && steps.prepare.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
