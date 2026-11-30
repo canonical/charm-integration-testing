@@ -185,7 +185,9 @@ triage's job.
 ### Summary comment template
 
 One row per signature, plus rows for follow-ups split from a signature (e.g.
-`S1 follow-up`) and for results not in any signature (`Residuals`). Start each
+`S1 follow-up`) and for results not in any signature (`Residuals`). Use
+exactly the three columns below; do not add others (e.g. result counts).
+Start each
 Status cell with a status value from the signature template, then a short
 detail with links. Write "None." when there is no next step.
 
