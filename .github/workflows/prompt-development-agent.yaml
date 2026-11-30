@@ -45,7 +45,7 @@ jobs:
             echo "::error::Set the GH_SANDBOX_OPENROUTER_API_KEY repository secret."
             exit 1
           }
-          printf -v task '%s\n\n%s' "$PROMPT" "$(cat .github/prompts/github-actions-agent.md)"
+          printf -v task 'User prompt:\n%s\n\n%s' "$PROMPT" "$(cat .github/prompts/github-actions-agent.md)"
           mise exec -- bash mise-tasks/agent "$task" -- --silent \
             --secret-env-vars=COPILOT_PROVIDER_API_KEY \
             > "$RUNNER_TEMP/agent-output/response.md"
