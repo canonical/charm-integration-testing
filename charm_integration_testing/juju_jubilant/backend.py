@@ -989,12 +989,13 @@ class JubilantBackend(JujuBackend):
         # Juju status yaml format doesn't expose provider/requirer information or
         # neighbor endpoint information, meaning the only way to get integrations
         # is by using the tabular format, which gives a complete picture.
+        # The header is "Integration provider" on Juju 3.2-4.0 and "Relation provider" on 4.1+.
         tabular_status = self.juju_status_text(model)
         integrations = set()
         in_integration_section = False
         for line in tabular_status.split("\n"):
             # Look for the integration section
-            if line.startswith("Integration provider"):
+            if line.startswith(("Integration provider", "Relation provider")):
                 in_integration_section = True
                 continue
             elif not in_integration_section:
