@@ -33,6 +33,7 @@ jobs:
       - name: Run agent
         env:
           PROMPT: ${{ inputs.prompt }}
+          AGENT_ARTIFACTS_DIR: ${{ runner.temp }}/agent-output/artifacts
           COPILOT_MODEL: ${{ inputs.model }}
           COPILOT_PROVIDER_BASE_URL: https://openrouter.ai/api/v1
           COPILOT_PROVIDER_TYPE: openai
@@ -44,8 +45,7 @@ jobs:
             echo "::error::Set the GH_SANDBOX_OPENROUTER_API_KEY repository secret."
             exit 1
           }
-          printf -v task '%s\n\nSave any files to return, such as a git patch, in %s/artifacts. Do not put credentials in the output.' \
-            "$PROMPT" "$RUNNER_TEMP/agent-output"
+          printf -v task '%s\n\n%s' "$PROMPT" "$(cat .github/prompts/development-agent.md)"
           mise exec -- bash mise-tasks/agent "$task" -- --silent \
             --secret-env-vars=COPILOT_PROVIDER_API_KEY \
             > "$RUNNER_TEMP/agent-output/response.md"
