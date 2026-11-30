@@ -21,7 +21,7 @@ The router can select different models and prices between requests.
 
 For example, ask the agent to investigate a problem, or to implement a fix and
 save a Git patch as an output artifact. The workflow appends the instructions
-in ``.github/prompts/development-agent.md`` to the supplied prompt and sets
+in ``.github/prompts/agent-artifact-output.md`` to the supplied prompt and sets
 ``AGENT_ARTIFACTS_DIR`` to the output directory.
 
 Retrieve the output
