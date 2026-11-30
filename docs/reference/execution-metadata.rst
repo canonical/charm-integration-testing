@@ -165,11 +165,11 @@ Failure Information
      - Partial
      - ``application:blocked:Init failed``
    * - ``failure:migration:status``
-     - The source controller's latest migration status (``juju show-model``) when a model migration fails. ``not reported by source controller`` when the source no longer serves the model.
+     - The source controller's latest migration status (``juju show-model``) when a model migration fails. ``not reported by source controller`` when no status is available or the lookup fails.
      - Yes
      - ``aborted, removing model from target controller: model data transfer failed, failed to migrate binaries: ...``
    * - ``failure:migration:cause``
-     - The innermost error of ``failure:migration:status``, which is often truncated before it. Only recorded when the source reports a status.
+     - The innermost error of ``failure:migration:status``, which is often truncated before it, or ``migration status lookup failed: <error>`` if the lookup fails. Not recorded when no status or lookup error is available.
      - Yes
      - ``model <UUID> has been removed``
    * - ``failure:cli:cmd``
