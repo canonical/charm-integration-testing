@@ -46,20 +46,36 @@ class JujuMigrationError(Exception):
     source_controller: str
     target_controller: str
     status: str | None
+    status_error: Exception | None
 
-    def __init__(self, model: str, source_controller: str, target_controller: str, status: str | None):
+    def __init__(
+        self,
+        model: str,
+        source_controller: str,
+        target_controller: str,
+        status: str | None,
+        status_error: Exception | None = None,
+    ):
         self.model = model
         self.source_controller = source_controller
         self.target_controller = target_controller
         self.status = status
+        self.status_error = status_error
+        super().__init__(str(self))
 
     @property
     def cause(self) -> str | None:
         """The innermost error of the status; Juju joins nested errors with ': '."""
-        return self.status.rsplit(": ", 1)[-1] if self.status else None
+        if self.status:
+            return self.status.rsplit(": ", 1)[-1]
+        if self.status_error:
+            return f"migration status lookup failed: {self.status_error}"
+        return None
 
     def __str__(self) -> str:
         status = self.status or "not reported by source controller"
+        if self.status_error:
+            status = f"{status}; status lookup failed: {self.status_error}"
         return (
             f"Migration of model {self.model} from controller {self.source_controller} to "
             f"{self.target_controller} failed (migration status: {status})"
@@ -668,7 +684,13 @@ class JujuClient:
             self.backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
         except JujuWaitTimeoutError as error:
             source_model = JujuModelHandle(controller=source_controller, model=model_name)
-            status = self.backend.model_migration_status(source_model)
+            try:
+                status = self.backend.model_migration_status(source_model)
+            except Exception as status_error:
+                self.logger.warning(f"Failed to retrieve migration status for model {source_model.uri}: {status_error}")
+                raise JujuMigrationError(
+                    model_name, source_controller, target_controller, status=None, status_error=status_error
+                ) from error
             raise JujuMigrationError(model_name, source_controller, target_controller, status) from error
 
     def application_exists(self, application: str, model: JujuModelHandle) -> bool:

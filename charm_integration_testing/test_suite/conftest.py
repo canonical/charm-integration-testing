@@ -1412,12 +1412,11 @@ def _bundle_diagnostic_metadata(diagnostic: BundleDiagnostic) -> list[tuple[str,
 
 
 def _migration_failure_metadata(error: JujuMigrationError) -> list[tuple[str, str]]:
-    if error.status is None:
-        return [("failure:migration:status", "not reported by source controller")]
-    return [
-        ("failure:migration:status", normalize_string(error.status)),
-        ("failure:migration:cause", normalize_string(error.cause)),
-    ]
+    status = normalize_string(error.status) if error.status else "not reported by source controller"
+    entries = [("failure:migration:status", status)]
+    if error.cause:
+        entries.append(("failure:migration:cause", normalize_string(error.cause)))
+    return entries
 
 
 @pytest.fixture

@@ -572,3 +572,12 @@ def test_migration_failure_metadata(status: str | None, expected: list[tuple[str
     error = JujuMigrationError("m", "src", "dst", status)
 
     assert _migration_failure_metadata(error) == expected
+
+
+def test_migration_failure_metadata_includes_status_lookup_error() -> None:
+    error = JujuMigrationError("m", "src", "dst", None, RuntimeError("controller query failed"))
+
+    assert _migration_failure_metadata(error) == [
+        ("failure:migration:status", "not reported by source controller"),
+        ("failure:migration:cause", "migration status lookup failed: controller query failed"),
+    ]

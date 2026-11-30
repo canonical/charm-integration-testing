@@ -41,6 +41,7 @@ class LoggerStub:
     def __init__(self) -> None:
         self.infos: list[str] = []
         self.errors: list[str] = []
+        self.warnings: list[str] = []
 
     def info(self, msg: str, *args: object, **kwargs: object) -> None:
         self.infos.append(str(msg))
@@ -52,7 +53,7 @@ class LoggerStub:
         pass
 
     def warning(self, msg: str, *args: object, **kwargs: object) -> None:
-        pass
+        self.warnings.append(str(msg))
 
     def getChild(self, suffix: str) -> "LoggerStub":
         return self
@@ -105,9 +106,10 @@ class MigrateModelBackendStub(NullJujuBackend):
 
 
 class MigrationBackendStub(NullJujuBackend):
-    def __init__(self, target_appears: bool, source_status: str | None) -> None:
+    def __init__(self, target_appears: bool, source_status: str | None, status_error: Exception | None = None) -> None:
         self.target_appears = target_appears
         self.source_status = source_status
+        self.status_error = status_error
         self.model_waits: list[tuple[JujuModelHandle, timedelta | None]] = []
         self.status_queries: list[JujuModelHandle] = []
 
@@ -118,6 +120,8 @@ class MigrationBackendStub(NullJujuBackend):
 
     def model_migration_status(self, model: JujuModelHandle) -> str | None:
         self.status_queries.append(model)
+        if self.status_error:
+            raise self.status_error
         return self.source_status
 
 
@@ -1162,6 +1166,7 @@ class TestJujuClientWaitForModelMigration:
         assert exc_info.value.status == ABORTED_MIGRATION_STATUS
         assert exc_info.value.cause == "model 75a43d9f-ccd9-4425-8c98-d768d2109e96 has been removed"
         assert isinstance(exc_info.value.__cause__, JujuWaitTimeoutError)
+        assert exc_info.value.args == (str(exc_info.value),)
 
     def test_reports_missing_source_status_when_target_wait_times_out(self) -> None:
         backend = MigrationBackendStub(target_appears=False, source_status=None)
@@ -1169,6 +1174,23 @@ class TestJujuClientWaitForModelMigration:
 
         with pytest.raises(JujuMigrationError, match="not reported by source controller"):
             client.wait_for_model_migration("mymodel", "source-ctrl", "target-ctrl", timeout=None)
+
+    def test_preserves_timeout_when_source_status_lookup_fails(self) -> None:
+        status_error = RuntimeError("controller query failed")
+        backend = MigrationBackendStub(target_appears=False, source_status=None, status_error=status_error)
+        logger = LoggerStub()
+        client = JujuClient(backend, cast(logging.Logger, logger))
+
+        with pytest.raises(JujuMigrationError, match="status lookup failed: controller query failed") as exc_info:
+            client.wait_for_model_migration("mymodel", "source-ctrl", "target-ctrl", timeout=None)
+
+        assert exc_info.value.status is None
+        assert exc_info.value.status_error is status_error
+        assert exc_info.value.cause == "migration status lookup failed: controller query failed"
+        assert isinstance(exc_info.value.__cause__, JujuWaitTimeoutError)
+        assert logger.warnings == [
+            "Failed to retrieve migration status for model source-ctrl:mymodel: controller query failed"
+        ]
 
 
 @dataclass
