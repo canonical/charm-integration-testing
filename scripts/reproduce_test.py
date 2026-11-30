@@ -95,8 +95,8 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("--commit must be a full commit SHA, not a branch or tag")
     if git(checkout, "rev-parse", "HEAD") != args.commit:
         raise ValueError("Checkout HEAD does not match --commit")
-    if git(checkout, "status", "--porcelain", "--untracked-files=no"):
-        raise ValueError("Checkout has tracked modifications; use a clean checkout")
+    if git(checkout, "status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("Checkout has tracked modifications or untracked files; use a clean checkout")
     runner = checkout / "scripts/run-tests.sh"
     if not runner.is_file():
         raise ValueError("Selected checkout has no scripts/run-tests.sh")
@@ -163,6 +163,12 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         test["nodeid"].rsplit("::", 1)[-1] != "test_build_bundle" for test in preview["scheduled_tests"]
     ):
         raise ValueError("Generation schedule includes tests other than test_build_bundle; deployment is not permitted")
+    if (
+        generating
+        and not parsed.get("mermaid_output")
+        and any("bundle_mermaid_output" in test["fixtures_not_evaluated"] for test in preview["scheduled_tests"])
+    ):
+        raise ValueError("Selected generation test requires --mermaid-output; provide a diagram output path")
 
     return {
         "status": "plan-only; no tests executed",

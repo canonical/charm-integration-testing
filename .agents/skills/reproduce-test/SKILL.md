@@ -35,6 +35,11 @@ Use a clean, separate checkout of the full selected SHA without resetting the
 user's checkout. Preserve the original bundle and use a byte-identical working
 copy with its SHA256 recorded. Inspect all applications, relations and resource
 pins; disclose unresolved resource selections rather than claiming exact replay.
+Keep run-specific bundles, configuration files, diagram outputs, previews and
+logs outside the selected checkout. The helper rejects tracked changes and
+Git-reported untracked files before collection and again before execution.
+Do not delete user files to satisfy this check. Ignored files such as virtual
+environments remain outside this check; it does not guarantee full isolation.
 
 Determine topology from arguments and bundles. The helper supports single-model
 runs only in both modes. For CMR, preserve the selected mode, commit, topology
@@ -88,7 +93,9 @@ point even when the selected historical checkout predates it.
 
 - Replay: provide the saved bundle hash and `--current-state no_controller`.
 - Generate: use a new output path, `--current-state no_bundle` and
-  `-k test_build_bundle`. Inspect the generated applications, resources and
+  `-k test_build_bundle`. When the selected test uses `bundle_mermaid_output`,
+  also pass `--mermaid-output PATH` for its diagram, separate from the bundle.
+  Inspect the generated applications, resources and
   relations before deployment. Keep `current-code-generation` mode, use that
   exact bundle's hash and `no_controller` for the deployment preview; never
   regenerate the inspected bundle.

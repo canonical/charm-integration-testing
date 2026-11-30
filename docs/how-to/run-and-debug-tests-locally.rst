@@ -45,10 +45,10 @@ CMR and is not offered as a workaround, even as a separate experiment. A follow-
 question is warranted only when its answer enables a genuinely feasible next
 step; no credentials or consent answer can remove this implementation limitation.
 The agent reports where the findings were saved and stops, without asking the
-user to choose another mode or authorize further work.
+user to choose another mode or authorise further work.
 
 Before execution, the agent separates **required prerequisites** from
-**differences you may accept**. Missing artifacts, incompatible dependencies,
+**differences you may accept**. Missing artefacts, incompatible dependencies,
 unavailable cloud access, insufficient capacity for known requests, unresolved
 resource ownership and missing required
 tools block execution. Version, topology, configuration and selection differences
@@ -69,18 +69,18 @@ prerequisites are resolved, not as a conditional choice while blockers remain.
 Unsupported alternatives that retain the same blocker are not offered as
 workarounds. For validation-only or pre-deployment-stop requests, the agent
 reports findings and prerequisites without asking for execution or preparation
-authorization or a choice of another mode or topology. Missing measurements and
-unavailable original checksums remain unverified, not demonstrated differences.
+authorisation or a choice of another mode or topology. Missing measurements and
+unavailable original hashes remain unverified, not demonstrated differences.
 Preparation choices describe their feasibility and
-scope; preparation-only approval does not authorize deployment or unspecified
+scope; preparation-only approval does not authorise deployment or unspecified
 changes to shared infrastructure. After preparation, the agent rechecks readiness
 and resumes the decision step itself, requesting execution permission if it was
 not already granted. It does not repeat questions about accepted differences.
 
 The agent waits for your answer and records it with the execution ID, mode,
-preview path/hash, accepted differences and authorized scope in the existing
+preview path/hash, accepted differences and authorised scope in the existing
 investigation notes or run summary. Silence is not approval. Once execution is
-authorized, only new material differences require another consent question;
+authorised, only new material differences require another consent question;
 new blockers suspend execution. The agent refreshes changed previews and reviews
 them against your recorded decision, without asking you to manage flags.
 It adds ``--accept-differences`` only when your answer covers all remaining
@@ -105,7 +105,13 @@ Choose ``original-saved-bundle`` for a retained bundle, or
 ``current-code-generation`` to generate a new bundle from the selected commit.
 
 For a saved-bundle replay, obtain the original CIT commit and bundle checksum from
-the execution evidence and prepare a clean checkout of that commit. For example:
+the execution evidence and prepare a clean checkout of that commit.
+Keep run-specific bundles, configuration files, diagram outputs, previews and
+logs in a separate working directory outside the selected checkout. Tracked
+changes and Git-reported untracked files block collection and execution; do not
+delete user files to satisfy this check. Ignored files, such as virtual
+environments and caches, are not checked, so this is not full environment isolation.
+For example:
 
 .. code:: bash
 
@@ -126,23 +132,29 @@ current commit, omit ``--bundle-sha256``, use ``--current-state no_bundle`` and
 choose a bundle output path that does not yet exist. Select only the bundle
 generation test, for example with ``-k test_build_bundle``. The selected checkout's
 pytest interprets the options; the helper rejects any resulting schedule containing
-other tests. Review and execute this generation step separately.
+other tests. If the selected test uses the ``bundle_mermaid_output`` fixture,
+also supply ``--mermaid-output /absolute/bundle-diagram.mmd`` after ``--``.
+This is the diagram output, separate from the bundle YAML. The helper rejects
+a missing diagram path before execution; the supplied path is recorded in the
+preview's parsed options and execution arguments. Historical tests that do not
+use this fixture do not require the option.
+Review and execute this generation step separately.
 Inspect the resulting bundle, then prepare a new preview with the same current
 commit and mode, the generated bundle's ``--bundle-sha256``,
 ``--current-state no_controller`` and the desired test selection. Deployment uses
-that artifact without regeneration.
+that artefact without regeneration.
 
 The plan records the selected checkout, commit, bundle hash, runner arguments and
 reported differences or missing information. It also runs the selected checkout's
 runner with an observer plugin that enforces collection-only mode after recording
 the caller's parsed options. That checkout's pytest
-parser and scheduler supply the parsed options, ini settings and ordered test
+parser and scheduler supply the parsed options, configuration settings and ordered test
 list, including injected prerequisites. Python/pytest versions and collection
 hook sources are recorded. No fixture or test body runs during preview.
 
 The preview reports parser values separately from runtime unknowns and lists the
-unevaluated fixtures. A parsed ``null`` or ``default`` is not a resolved fixture
-default. Generated names, live lookups, deployment extensions, runtime skips and
+fixtures that have not run. A parsed ``null`` or ``default`` is not a resolved fixture
+default. Generated names, live queries, deployment extensions, runtime skips and
 recovery remain unresolved; the initial schedule is not a promise of the eventual
 executed tests. Bundle completeness, dependency compatibility and environment
 readiness still require review. Local commit/hash consistency does not establish
@@ -155,7 +167,7 @@ checkout with prepared dependencies. Preview suppresses JUnit/file logging and
 disables the cache provider to avoid changing execution evidence; cache-dependent
 selection is unsupported. Collection errors or unsupported options block execution.
 There is no fallback to the current checkout's parser, scheduler or interpreter.
-Historical checkouts may need Poetry rather than the current uv toolchain.
+Historical checkouts may need Poetry rather than the current ``uv`` toolchain.
 
 Resolve missing inputs and meaningful environment differences before execution.
 Use a working copy of the retained bundle, prepare the selected checkout's
@@ -173,7 +185,7 @@ Exported environment variables are also fingerprinted without retaining values;
 any change requires another preview. This does not detect changes to undeclared
 files, installed dependencies, or remote infrastructure. Move ``PYTEST_ADDOPTS``
 and ``PYTEST_PLUGINS`` to explicit suite arguments before preparing the preview.
-Do not supply ``--collect-only`` or ``--co`` through suite arguments or ini settings.
+Do not supply ``--collect-only`` or ``--co`` through suite arguments or configuration settings.
 The helper previews automatically and rejects these options so that collection
 cannot be recorded as a completed execution.
 When listed gaps or differences remain, obtain the user's consent and pass
@@ -184,15 +196,15 @@ the agent must enforce the readiness gate described above.
 
 The preview also lists detected ``material_gaps`` for selected fixtures: missing
 cloud/charm/application/endpoint inputs, an unpinned downgrade revision, and
-unconfigured validator input. These are checked even when ``--missing`` and
+missing validator configuration. These are checked even when ``--missing`` and
 ``--difference`` are empty. Resolve required prerequisites; obtain explicit consent
 for remaining viable limitations before execution. Generated names and possible
 runtime skips/recovery are not blanket consent requirements. Detection is not
 exhaustive: original-environment differences,
-unpinned resources and other unevaluated fixture behavior still need explicit
+unpinned resources and other fixture behaviour not checked by the preview still need explicit
 review and reporting; dynamically requested fixtures may not appear in collection.
 Accepting a gap does not establish readiness or make an
-invalid configuration runnable.
+invalid configuration usable.
 
 Execution repeats collection and compares inputs, settings and the schedule against
 the reviewed preview, creates a new output directory and writes
