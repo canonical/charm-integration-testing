@@ -32,20 +32,9 @@ prepares the preview and constructs the command; you do not need to assemble CLI
 flags or send a follow-up prompt to advance each step.
 
 The agent checks the actual model topology before preparing an environment.
-**Unsupported CMR stops the attempt in either reproduction mode.** The agent
-explains the limitation, preserves the selected mode, commit, both models and
-saved bundles, and saves a blocked finding with the available evidence in the
-existing notes or run summary. It does not create a fictitious preview or
-execution record. If writing is prohibited, it reports the findings inline and
-states that they were not saved.
-
-This path does not enter the preparation or consent menu. Switching reproduction
-modes, dropping a model or preparing infrastructure does not resolve unsupported
-CMR and is not offered as a workaround, even as a separate experiment. A follow-up
-question is warranted only when its answer enables a genuinely feasible next
-step; no credentials or consent answer can remove this implementation limitation.
-The agent reports where the findings were saved and stops, without asking the
-user to choose another mode or authorise further work.
+For cross-model relations (CMR), preserve both bundles and the original
+same-controller or separate-controller topology. Use unique local controller
+and model names rather than attaching to the original CI resources.
 
 Before execution, the agent separates **required prerequisites** from
 **differences you may accept**. Missing artefacts, incompatible dependencies,
@@ -97,10 +86,8 @@ also available to callers who prefer to operate the CLI directly.
 Save it with ``--plan-output /absolute/preview.json``. After reviewing it, replace
 that option with ``--execute --reviewed-plan /absolute/preview.json`` and
 ``--output-dir /absolute/new/run-directory`` before the suite arguments to invoke
-the selected checkout's existing ``scripts/run-tests.sh``. The task
-currently supports single-model runs only and does not provision an environment.
-CMR replay needs support preserving both models and saved bundles; switching to
-a single-model baseline or generation does not resolve that limitation.
+the selected checkout's existing ``scripts/run-tests.sh``. The task supports
+single-model and CMR runs through that runner; environment preparation is separate.
 Choose ``original-saved-bundle`` for a retained bundle, or
 ``current-code-generation`` to generate a new bundle from the selected commit.
 
@@ -127,6 +114,25 @@ For example:
      --target-cloud local-k8s -k 'test_deploy and not old_revision'
 
 Supply the remaining suite options from the original execution after ``--``.
+For CMR, also supply ``--neighbor-cloud``, an absolute ``--neighbor-bundle``,
+``--target-controller``, ``--target-model`` and ``--neighbor-model``. Preserve
+``--same-controller`` when applicable; otherwise specify ``--neighbor-controller``.
+Keep these names identical between bundle generation and deployment.
+Replay requires both ``--bundle-sha256`` and ``--neighbor-bundle-sha256`` before
+``--``. Generation omits both hashes and requires two distinct, unused output
+paths. Both bundles are recorded and checked after execution.
+Bundle paths must not alias the same file, including through hard links.
+The Mermaid output must also use a distinct, unused path so it cannot overwrite
+either generated bundle or an existing diagram.
+
+Saved CMR bundles may contain ``saas`` offer URLs naming the original CI models.
+Preserve the originals and prepare separate working copies mapping those URLs
+to your local controller/model names, including offers in both directions.
+Pass the originals with ``--input-file`` and the working copies' hashes with the
+bundle hash options. Record the exact mapping with ``--difference`` for review.
+The helper does not rewrite or validate offer URLs: inspect them before running.
+If unchanged bundle bytes are required, stop rather than silently remapping them.
+
 Bundle paths must be absolute. For current-code generation, supply the selected
 current commit, omit ``--bundle-sha256``, use ``--current-state no_bundle`` and
 choose a bundle output path that does not yet exist. Select only the bundle

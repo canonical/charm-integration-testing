@@ -41,13 +41,19 @@ Git-reported untracked files before collection and again before execution.
 Do not delete user files to satisfy this check. Ignored files such as virtual
 environments remain outside this check; it does not guarantee full isolation.
 
-Determine topology from arguments and bundles. The helper supports single-model
-runs only in both modes. For CMR, preserve the selected mode, commit, topology
-and all bundles; save `BLOCKED: unsupported CMR`, evidence paths and any helper
-rejection in the existing notes or run summary, then stop. Do not prepare an
-environment, offer mode changes/reduced topology, or ask further consent questions:
-none removes this limitation. If writing is prohibited, report inline instead.
-Do not invent a preview or execution receipt.
+Determine topology from arguments and both bundles. For CMR, preserve the original
+clouds and same-controller versus separate-controller topology. Supply explicit,
+unique run-owned controller/model names and both absolute bundle paths; retain
+the same names from generation through deployment. Do not reuse live CI resources.
+For saved-bundle replay, preserve both originals. If their `saas` URLs reference
+CI models, prepare separate working copies with only those references mapped to
+the local identities. Inspect every offer URL, including bidirectional relations.
+Fingerprint originals with `--input-file`, supply the working copies' hashes with
+`--bundle-sha256` and `--neighbor-bundle-sha256`, and disclose the exact mapping
+with `--difference`. Never describe rewritten copies as byte-identical originals.
+If the user requires unchanged bytes and local references cannot match, stop and
+explain the conflict. The helper does not rewrite or validate offer URLs; verify
+them against the explicit controller/model arguments before execution.
 
 ## Check readiness and obtain decisions
 
