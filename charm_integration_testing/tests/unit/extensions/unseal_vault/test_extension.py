@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from extensions.unseal_vault.extensions import GenericUnsealVaultJujuExtension, UnsealVaultK8sJujuExtension
 from extensions.unseal_vault.vault_unsealer import VaultUnsealer
-from juju import JujuClient, JujuModelHandle
+from juju import JujuClient, JujuMigrationError, JujuModelHandle, JujuWaitTimeoutError
 from juju.extension import JujuExtension
 
 from ..shared import NullJujuBackend
@@ -20,9 +20,19 @@ class JujuBackendStub(NullJujuBackend):
 
     def __init__(self) -> None:
         self.wait_calls: list[JujuModelHandle] = []
+        self.fail_wait = False
+
+    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+        pass
 
     def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         self.wait_calls.append(model)
+        if self.fail_wait:
+            raise JujuWaitTimeoutError()
+
+    def model_migration_status(self, model: JujuModelHandle) -> str | None:
+        assert model == JujuModelHandle(controller="source-ctrl", model="test-model")
+        return "aborted: model has been removed"
 
 
 class VaultUnsealerStub(VaultUnsealer):
@@ -31,6 +41,7 @@ class VaultUnsealerStub(VaultUnsealer):
     def __init__(self, juju: JujuBackendStub | None = None) -> None:
         self.calls: list[tuple[JujuModelHandle, bool]] = []
         self.juju = juju or JujuBackendStub()
+        self.logger = logging.getLogger("test")
 
     def try_init_or_unseal_all_vaults(self, model: JujuModelHandle, authorize_charm: bool = True) -> None:
         self.calls.append((model, authorize_charm))
@@ -66,16 +77,28 @@ class TestGenericUnsealVaultJujuExtension:
         unsealer = VaultUnsealerStub(juju_backend)
         extension = GenericUnsealVaultJujuExtension(unsealer)
 
-        # WHEN post_migrate_model is called (e.g. after migrating between controllers)
-        extension.post_migrate_model_with_client(
-            "test-model", "source-ctrl", "target-ctrl", JujuClient(juju_backend, logging.getLogger("test"))
-        )
+        # WHEN the client migrates the model
+        client = JujuClient(juju_backend, logging.getLogger("test"), [extension])
+        client.migrate_model("test-model", "source-ctrl", "target-ctrl")
 
         # THEN the extension waits for the model to land on the target controller before
         # re-unsealing vault there, without re-authorizing the already-authorized charm
         target_model = JujuModelHandle(controller="target-ctrl", model="test-model")
         assert juju_backend.wait_calls == [target_model]
         assert unsealer.calls == [(target_model, False)]
+
+    def test_migration_timeout_reports_source_status_before_unsealing(self) -> None:
+        juju_backend = JujuBackendStub()
+        juju_backend.fail_wait = True
+        unsealer = VaultUnsealerStub(juju_backend)
+        client = JujuClient(juju_backend, logging.getLogger("test"), [GenericUnsealVaultJujuExtension(unsealer)])
+
+        with pytest.raises(JujuMigrationError) as error:
+            client.migrate_model("test-model", "source-ctrl", "target-ctrl")
+
+        assert error.value.cause == "model has been removed"
+        assert isinstance(error.value.__cause__, JujuWaitTimeoutError)
+        assert unsealer.calls == []
 
 
 class TestUnsealVaultK8sJujuExtension:
@@ -98,12 +121,8 @@ class TestUnsealVaultK8sJujuExtension:
         extension.post_deploy(TEST_MODEL)
         extension.post_scale(TEST_MODEL, "vault-k8s", 3)
         extension.post_restart_unit(TEST_MODEL, "vault-k8s/0")
-        extension.post_migrate_model_with_client(
-            "test-model",
-            "source-controller",
-            "target-controller",
-            JujuClient(juju, logging.getLogger("test")),
-        )
+        client = JujuClient(juju, logging.getLogger("test"), [extension])
+        client.migrate_model("test-model", "source-controller", "target-controller")
 
         target_model = JujuModelHandle(controller="target-controller", model="test-model")
         assert unsealer.calls == [

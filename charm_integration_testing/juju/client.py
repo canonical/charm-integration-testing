@@ -8,10 +8,11 @@ from pathlib import Path
 
 from validators.base import ValidationResult
 
-from .backend import JujuBackend, JujuWaitTimeoutError
+from .backend import JujuBackend
 from .bundle_utils import parse_offers_from_bundle, strip_offers_from_bundle, strip_saas_from_bundle
 from .extension import JujuExtension
 from .handles import JujuModelHandle
+from .migration import wait_for_model_migration
 from .models import (
     JujuApplicationInfo,
     JujuConsumedOfferInfo,
@@ -33,53 +34,6 @@ class JujuValidationError(Exception):
         units = ", ".join(failed_validations.keys())
         num_failed_validations = sum(len(validations) for validations in failed_validations.values())
         super().__init__(f"Model validation failed with {num_failed_validations} failed validations (units: {units}).")
-
-
-class JujuMigrationError(Exception):
-    """A model migration failed.
-
-    ``status`` is the source controller's latest migration status for the model, or None when the
-    source no longer reports it.
-    """
-
-    model: str
-    source_controller: str
-    target_controller: str
-    status: str | None
-    status_error: Exception | None
-
-    def __init__(
-        self,
-        model: str,
-        source_controller: str,
-        target_controller: str,
-        status: str | None,
-        status_error: Exception | None = None,
-    ):
-        self.model = model
-        self.source_controller = source_controller
-        self.target_controller = target_controller
-        self.status = status
-        self.status_error = status_error
-        super().__init__(str(self))
-
-    @property
-    def cause(self) -> str | None:
-        """The innermost error of the status; Juju joins nested errors with ': '."""
-        if self.status:
-            return self.status.rsplit(": ", 1)[-1]
-        if self.status_error:
-            return f"migration status lookup failed: {self.status_error}"
-        return None
-
-    def __str__(self) -> str:
-        status = self.status or "not reported by source controller"
-        if self.status_error:
-            status = f"{status}; status lookup failed: {self.status_error}"
-        return (
-            f"Migration of model {self.model} from controller {self.source_controller} to "
-            f"{self.target_controller} failed (migration status: {status})"
-        )
 
 
 class _JujuCleanupError(RuntimeError):
@@ -679,19 +633,7 @@ class JujuClient:
             f"Waiting {self._waiting_timeout_log(timeout)} for model '{model_name}' to migrate from controller "
             f"'{source_controller}' to '{target_controller}'."
         )
-        try:
-            target_model = JujuModelHandle(controller=target_controller, model=model_name)
-            self.backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
-        except JujuWaitTimeoutError as error:
-            source_model = JujuModelHandle(controller=source_controller, model=model_name)
-            try:
-                status = self.backend.model_migration_status(source_model)
-            except Exception as status_error:
-                self.logger.warning(f"Failed to retrieve migration status for model {source_model.uri}: {status_error}")
-                raise JujuMigrationError(
-                    model_name, source_controller, target_controller, status=None, status_error=status_error
-                ) from error
-            raise JujuMigrationError(model_name, source_controller, target_controller, status) from error
+        wait_for_model_migration(self.backend, self.logger, model_name, source_controller, target_controller, timeout)
 
     def application_exists(self, application: str, model: JujuModelHandle) -> bool:
         self.logger.info(f"Checking that application exists: {application}.")
@@ -961,7 +903,7 @@ class JujuClient:
 
         # Call extensions
         for extension in self.extensions:
-            extension.post_migrate_model_with_client(model_name, source_controller, target_controller, self)
+            extension.post_migrate_model(model_name, source_controller, target_controller)
 
     def upgrade_controller(self, controller: str, agent_version: str | None = None) -> None:
         version_suffix = f" to agent version '{agent_version}'" if agent_version else ""

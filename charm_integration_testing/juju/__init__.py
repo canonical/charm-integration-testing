@@ -15,9 +15,10 @@ from .backend import (
     JujuWaitTimeoutError,
     warn_performance,
 )
-from .client import JujuClient, JujuMigrationError, JujuValidationError
+from .client import JujuClient, JujuValidationError
 from .extension import JujuExtension
 from .handles import JujuControllerHandle, JujuModelHandle
+from .migration import JujuMigrationError
 from .models import (
     CharmChannel,
     JujuApplicationHealth,
