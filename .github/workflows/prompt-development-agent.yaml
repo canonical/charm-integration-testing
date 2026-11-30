@@ -10,7 +10,7 @@ on:
       model:
         description: OpenRouter model with tool calling and streaming support
         required: true
-        default: anthropic/claude-sonnet-4.5
+        default: openrouter/auto-code
         type: string
 permissions:
   contents: read
@@ -36,12 +36,12 @@ jobs:
           COPILOT_MODEL: ${{ inputs.model }}
           COPILOT_PROVIDER_BASE_URL: https://openrouter.ai/api/v1
           COPILOT_PROVIDER_TYPE: openai
-          COPILOT_PROVIDER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          COPILOT_PROVIDER_API_KEY: ${{ secrets.GH_SANDBOX_OPENROUTER_API_KEY }}
           COPILOT_AUTO_UPDATE: 'false'
         run: |-
           set -euo pipefail
           [[ -n "$COPILOT_PROVIDER_API_KEY" ]] || {
-            echo "::error::Set the OPENROUTER_API_KEY repository secret."
+            echo "::error::Set the GH_SANDBOX_OPENROUTER_API_KEY repository secret."
             exit 1
           }
           printf -v task '%s\n\nSave any files to return, such as a git patch, in %s/artifacts. Do not put credentials in the output.' \
