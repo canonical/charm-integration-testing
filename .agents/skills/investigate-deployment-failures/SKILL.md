@@ -161,14 +161,17 @@ triage's job.
    not a failed fix. A pass or non-reproduction alone is not a fix.
 
 7. **Report to Jira. STOP before posting** and show the drafts to the user.
-   Post one comment per signature. Record every later update (attempts,
-   fixes, PRs, rerun results) by editing that comment, not by adding a new
-   one: refresh the header fields (e.g. confirmed cause, status) and append an
-   update section at the end. Never delete earlier update sections. Use the
-   templates below.
+   Give each signature a stable ID (`S1`, `S2`, ...) and use it everywhere.
+   Post one summary comment for the ticket, then one comment per signature.
+   Record every later update (attempts, fixes, PRs, rerun results) by editing
+   the existing comments, not by adding new ones: in the signature comment,
+   refresh the header fields (e.g. confirmed cause, status) and append an
+   update section at the end, never deleting earlier ones; then refresh the
+   matching row of the summary comment. Use the templates below.
 
 8. **Pipeline verification (separate entry point,** e.g. "verify SQT-xxxx"),
-   after the fix merged. Resume by reading the ticket's signature comments.
+   after the fix merged. Resume by reading the ticket's summary and signature
+   comments.
    Request reruns of the representative executions only with
    `create_rerun_requests` (`test_execution_ids`), skipping executions whose
    `get_test_execution` shows `is_rerun_requested` (`get_rerun_requests` is
@@ -176,12 +179,30 @@ triage's job.
    the user and stop. When the
    reruns finish, check
    whether each rerun still matches its signature; getting past the original
-   error is success. STOP before posting: show the drafted edit to the
-   signature's comment and apply it only after the user approves.
+   error is success. STOP before posting: show the drafted edits to the
+   signature and summary comments and apply them only after the user approves.
+
+### Summary comment template
+
+One row per signature, plus rows for follow-ups split from a signature (e.g.
+`S1 follow-up`) and for results not in any signature (`Residuals`). Start each
+Status cell with a status value from the signature template, then a short
+detail with links. Write "None." when there is no next step.
+
+```markdown
+**Summary for <JIRA-KEY>** (updated <YYYY-MM-DD>; baseline <N> results, run <YYYY-MM-DD>)
+
+| Signature | Status | Next step |
+| --- | --- | --- |
+| S1 (<short name>) | tracked: <issue link>; <short detail> | <action and owner, or "None."> |
+| S2 (<short name>) | PR open: <PR link>; <short detail> | <action> |
+| Residuals | won't fix: <reason> | <condition to revisit, or "None."> |
+```
 
 ### Signature comment template
 
 ```markdown
+**ID:** S<n> (<short name>)
 **Signature:** `test_deploy` | `failure:charm: <X>` | `failure:charm:<X>:status: <value>` | env: <optional>
 **Representative execution(s):** <links>
 **Baseline:** <N> results, query `<filters>`, run <YYYY-MM-DD>
