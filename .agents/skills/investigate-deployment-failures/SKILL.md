@@ -10,7 +10,7 @@ description: Investigate, group, reproduce, and fix Test Observer deployment fai
 Turn the `test_deploy` failures attributed to one charm X into a small set of
 failure signatures, reproduce each one, fix it once at the correct layer, verify
 the fix, and record results in Jira. Every signature must end fixed, tracked, or
-explicitly accepted. Example: SQT-1341 (opentelemetry-collector-k8s) is the
+won't fix (with a reason). Example: SQT-1341 (opentelemetry-collector-k8s) is the
 pilot of the process defined in SQT-1340 for epic SQT-1253.
 
 **Inputs:** the Jira key of the investigation ticket (preferred), or a charm
@@ -22,7 +22,7 @@ baseline is the query below.
 **Counted failure:** a FAILED `test_deploy` result whose execution metadata has
 `failure:charm` = X, where `test_build_bundle` PASSED in the same execution.
 Exclude results already linked to open `wontfix` issues in
-`canonical/charm-integration-testing`; those are accepted.
+`canonical/charm-integration-testing`; those are already won't fix.
 
 - Query with `search_test_results`, using
   `template_ids=["charm_integration_testing.test_suite.test_deploy"]`,
@@ -70,7 +70,7 @@ triage's job.
 
 1. **Baseline.** Run the counting query with `search_test_results`, then
    intersect execution IDs with PASSED `test_build_bundle` results and drop
-   accepted (`wontfix`) results. Test Observer reports linked issues' status
+   results linked to open `wontfix` issues. Test Observer reports linked issues' status
    and labels as `unknown`/`null`, so check them with
    `gh issue view <n> -R canonical/charm-integration-testing --json state,labels`;
    only open `wontfix` issues are excluded. Record the exact filters (including the
@@ -148,8 +148,8 @@ triage's job.
    | Regressed neighbour charm | Pin via `charm-override-investigator`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
    | Bundle generation bug | Change `bundle_builder_x` following repo conventions. TODO: no dedicated skill yet |
    | Upstream (Juju, external) | `file-issue` |
-   | Infrastructure | Escalate; record as tracked/accepted, not ours to fix |
-   | Known and acceptable | `wontfix`, recorded as accepted |
+   | Infrastructure | Escalate; record as tracked (escalation link), not ours to fix |
+   | Known, not worth fixing | Record as won't fix, with the reason; link a `wontfix` issue if one exists |
 
    STOP before opening a PR or filing an upstream issue; use `file-pr` or
    `file-issue`, which have their own authorization rules. Do not default to
@@ -187,11 +187,11 @@ triage's job.
 **Baseline:** <N> results, query `<filters>`, run <YYYY-MM-DD>
 **Initial label:** <from metadata>
 **Confirmed cause:** <cause or "not yet confirmed"> (class: <cause class>)
-**Status:** fixed (PR merged) | PR open | tracked (<link>) | accepted (<reason>)
+**Status:** fixed (PR merged) | PR open | tracked (<link>) | won't fix (<reason>)
 
 - Confirmed facts: <observations with evidence links>
 - Hypotheses: <unconfirmed explanations>
-- Not verified: <item> - <reason> - <follow-up link or explicit acceptance>
+- Not verified: <item> - <reason> - <follow-up link, or "won't verify" with reason>
 
 **Updates**
 ```
@@ -214,7 +214,8 @@ Append to the end of the signature comment, oldest first.
 ## Definition of done
 
 - Every confirmed issue is fixed or tracked.
-- Every remaining unknown is linked to a follow-up issue or explicitly accepted.
+- Every remaining unknown is linked to a follow-up issue or explicitly marked
+  won't investigate, with a reason.
 - Reruns were done for fixed signatures.
 
 Exceptions are allowed only when stated explicitly, with a reason, in the
