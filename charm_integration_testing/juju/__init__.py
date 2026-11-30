@@ -5,7 +5,6 @@ from .backend import (
     JujuApplicationState,
     JujuBackend,
     JujuExecOutput,
-    JujuMigrationError,
     JujuPerformanceWarning,
     JujuRestartNotSupportedError,
     JujuStatusPerformanceWarning,
@@ -16,7 +15,7 @@ from .backend import (
     JujuWaitTimeoutError,
     warn_performance,
 )
-from .client import JujuClient, JujuValidationError
+from .client import JujuClient, JujuMigrationError, JujuValidationError
 from .extension import JujuExtension
 from .handles import JujuControllerHandle, JujuModelHandle
 from .models import (

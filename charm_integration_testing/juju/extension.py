@@ -3,8 +3,12 @@
 
 from abc import ABC
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from validators.base import ValidationResult
+
+if TYPE_CHECKING:
+    from .client import JujuClient
 
 from .handles import JujuModelHandle
 from .models import JujuIntegrationApplication
@@ -105,3 +109,7 @@ class JujuExtension(ABC):
 
     def post_migrate_model(self, model: str, source: str, target: str) -> None:
         pass
+
+    def post_migrate_model_with_client(self, model: str, source: str, target: str, juju_client: "JujuClient") -> None:
+        """Run after migration with access to the client facade for follow-up operations."""
+        self.post_migrate_model(model, source, target)

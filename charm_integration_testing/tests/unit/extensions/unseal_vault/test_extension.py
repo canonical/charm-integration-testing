@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from extensions.unseal_vault.extensions import GenericUnsealVaultJujuExtension, UnsealVaultK8sJujuExtension
 from extensions.unseal_vault.vault_unsealer import VaultUnsealer
-from juju import JujuModelHandle
+from juju import JujuClient, JujuModelHandle
 from juju.extension import JujuExtension
 
 from ..shared import NullJujuBackend
@@ -67,7 +67,9 @@ class TestGenericUnsealVaultJujuExtension:
         extension = GenericUnsealVaultJujuExtension(unsealer)
 
         # WHEN post_migrate_model is called (e.g. after migrating between controllers)
-        extension.post_migrate_model("test-model", "source-ctrl", "target-ctrl")
+        extension.post_migrate_model_with_client(
+            "test-model", "source-ctrl", "target-ctrl", JujuClient(juju_backend, logging.getLogger("test"))
+        )
 
         # THEN the extension waits for the model to land on the target controller before
         # re-unsealing vault there, without re-authorizing the already-authorized charm
@@ -96,7 +98,12 @@ class TestUnsealVaultK8sJujuExtension:
         extension.post_deploy(TEST_MODEL)
         extension.post_scale(TEST_MODEL, "vault-k8s", 3)
         extension.post_restart_unit(TEST_MODEL, "vault-k8s/0")
-        extension.post_migrate_model("test-model", "source-controller", "target-controller")
+        extension.post_migrate_model_with_client(
+            "test-model",
+            "source-controller",
+            "target-controller",
+            JujuClient(juju, logging.getLogger("test")),
+        )
 
         target_model = JujuModelHandle(controller="target-controller", model="test-model")
         assert unsealer.calls == [

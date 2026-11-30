@@ -9,7 +9,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
-from juju import JujuModelHandle, JujuValidationError
+from juju import JujuMigrationError, JujuModelHandle, JujuValidationError, JujuWaitTimeoutError
 from juju.client import JujuClient, _JujuCleanupError
 from juju.extension import JujuExtension
 from juju.models import (
@@ -26,6 +26,11 @@ from validators.base.validator import PersistenceState, ValidationCheck, Validat
 from ..extensions.shared import NullJujuBackend
 
 TEST_TOKEN = "test-token"
+ABORTED_MIGRATION_STATUS = (
+    "aborted, removing model from target controller: model data transfer failed, failed to migrate binaries: "
+    "cannot upload charms: cannot upload charm: Put https://10.0.0.1:17070/migrate/charms/x: "
+    "cannot upload charm: model 75a43d9f-ccd9-4425-8c98-d768d2109e96 has been removed"
+)
 
 # ---------------------------------------------------------------------------
 # Stubs
@@ -97,6 +102,23 @@ class MigrateModelBackendStub(NullJujuBackend):
 
     def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
         self.migrated_models.append((model_name, source_controller, target_controller))
+
+
+class MigrationBackendStub(NullJujuBackend):
+    def __init__(self, target_appears: bool, source_status: str | None) -> None:
+        self.target_appears = target_appears
+        self.source_status = source_status
+        self.model_waits: list[tuple[JujuModelHandle, timedelta | None]] = []
+        self.status_queries: list[JujuModelHandle] = []
+
+    def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        self.model_waits.append((model, timeout))
+        if not self.target_appears:
+            raise JujuWaitTimeoutError()
+
+    def model_migration_status(self, model: JujuModelHandle) -> str | None:
+        self.status_queries.append(model)
+        return self.source_status
 
 
 @dataclass
@@ -1116,6 +1138,37 @@ class TestJujuClientMigrateModel:
 
         # THEN an info message mentioning the model and both controllers was logged
         assert any("mymodel" in msg and "source-ctrl" in msg and "target-ctrl" in msg for msg in logger.infos)
+
+
+class TestJujuClientWaitForModelMigration:
+    def test_waits_for_target_without_querying_source_when_it_appears(self) -> None:
+        backend = MigrationBackendStub(target_appears=True, source_status=ABORTED_MIGRATION_STATUS)
+        client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
+        target_model = JujuModelHandle(controller="target-ctrl", model="mymodel")
+
+        client.wait_for_model_migration("mymodel", "source-ctrl", "target-ctrl", timeout=timedelta(minutes=2))
+
+        assert backend.model_waits == [(target_model, timedelta(minutes=2))]
+        assert backend.status_queries == []
+
+    def test_raises_with_source_status_when_target_wait_times_out(self) -> None:
+        backend = MigrationBackendStub(target_appears=False, source_status=ABORTED_MIGRATION_STATUS)
+        client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
+
+        with pytest.raises(JujuMigrationError) as exc_info:
+            client.wait_for_model_migration("mymodel", "source-ctrl", "target-ctrl", timeout=None)
+
+        assert backend.status_queries == [JujuModelHandle(controller="source-ctrl", model="mymodel")]
+        assert exc_info.value.status == ABORTED_MIGRATION_STATUS
+        assert exc_info.value.cause == "model 75a43d9f-ccd9-4425-8c98-d768d2109e96 has been removed"
+        assert isinstance(exc_info.value.__cause__, JujuWaitTimeoutError)
+
+    def test_reports_missing_source_status_when_target_wait_times_out(self) -> None:
+        backend = MigrationBackendStub(target_appears=False, source_status=None)
+        client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
+
+        with pytest.raises(JujuMigrationError, match="not reported by source controller"):
+            client.wait_for_model_migration("mymodel", "source-ctrl", "target-ctrl", timeout=None)
 
 
 @dataclass
