@@ -60,6 +60,22 @@ database:db           webapp:database  pgsql      regular
 
 """
 
+STATUS_WITH_SINGLE_RELATION_JUJU_4_1 = """Model  Controller  Cloud/Region  Version    Timestamp
+test   k8s         k8s           4.1-beta3  12:34:56+00:00
+
+App       Version  Status  Scale  Charm     Channel  Rev  Address        Exposed  Message
+database  14       active      1  database  stable    12  10.1.2.3       no       ready
+webapp              active      1  webapp    edge      45  10.1.2.4       no       ready
+
+Unit           Workload  Agent  Address   Ports     Message
+database/0*    active    idle   10.1.2.3  5432/tcp  ready
+webapp/0*      active    idle   10.1.2.4  80/tcp    ready
+
+Relation provider  Requirer         Interface  Type     Message
+database:db        webapp:database  pgsql      regular
+
+"""
+
 STATUS_WITH_PEER_INTEGRATION = """Model  Controller  Cloud/Region  Version    SLA          Timestamp
 test   microk8s    microk8s      3.1.9      unsupported  12:34:56+00:00
 
@@ -2666,6 +2682,20 @@ class TestJubilantBackend:
             Params(
                 label="parses_tabular_status",
                 status_output=STATUS_WITH_SINGLE_INTEGRATION,
+                expected_count=1,
+                expected_integrations=[
+                    {
+                        "provider_app": "database",
+                        "provider_endpoint": "db",
+                        "requirer_app": "webapp",
+                        "requirer_endpoint": "database",
+                        "interface": "pgsql",
+                    }
+                ],
+            ),
+            Params(
+                label="parses_juju_4_1_relation_header",
+                status_output=STATUS_WITH_SINGLE_RELATION_JUJU_4_1,
                 expected_count=1,
                 expected_integrations=[
                     {
