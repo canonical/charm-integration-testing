@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Validate inputs and reproduce a test with the selected CIT checkout"
+#MISE raw_args=true
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec python3 "$project_root/scripts/reproduce_test.py" "$@"

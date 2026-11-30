@@ -67,7 +67,8 @@ $PROJECT_ROOT/
 Use the matching skill for detailed procedures and commands:
 
 - Reproduce or fix a live charm bug: `reproduce-charm-bug`, `fix-charm-bug`.
-- Recreate a Test Observer charm run: `run-charm-tests`.
+- Recreate a Test Observer charm run: `reproduce-test`; use `run-charm-tests`
+  for suite option reference and general test execution.
 - Test or develop an endpoint validator: `test-validator`, `develop-validator`.
 - Set up a test substrate: `setup-charm-tests`, `setup-k8s`, `setup-lxd`.
 - File an issue or PR: `file-issue`, `file-pr`, with shared rules in
