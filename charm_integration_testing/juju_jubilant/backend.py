@@ -986,10 +986,8 @@ class JubilantBackend(JujuBackend):
             raise
 
     def list_integrations(self, model: JujuModelHandle) -> set[JujuIntegration]:
-        # Juju status yaml format doesn't expose provider/requirer information or
-        # neighbor endpoint information, meaning the only way to get integrations
-        # is by using the tabular format, which gives a complete picture.
-        # The header is "Integration provider" on Juju 3.2-4.0 and "Relation provider" on 4.1+.
+        # Only tabular status shows provider/requirer roles (juju/juju#23998).
+        # Header is "Integration provider" on Juju 3.2-4.0, "Relation provider" on 4.1+.
         tabular_status = self.juju_status_text(model)
         integrations = set()
         in_integration_section = False
