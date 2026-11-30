@@ -1183,6 +1183,7 @@ class TestJujuClientWaitForModelMigration:
         client.migrate_model("mymodel", "source-ctrl", "target-ctrl", timeout=timedelta(minutes=2))
 
         assert backend.model_waits == [(target_model, timedelta(minutes=2))]
+        assert backend.model_waits[0][0].owner == "admin"
         assert backend.removal_waits[0][0] == JujuModelHandle(controller="source-ctrl", model="mymodel")
         assert backend.removal_waits[0][0].owner == "admin"
         remaining = backend.removal_waits[0][1]

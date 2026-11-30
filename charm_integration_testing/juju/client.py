@@ -636,7 +636,7 @@ class JujuClient:
             f"Waiting {self._waiting_timeout_log(timeout)} for model '{model_name}' to migrate from controller "
             f"'{source_controller}' to '{target_controller}'."
         )
-        target_model = JujuModelHandle(controller=target_controller, model=model_name)
+        target_model = JujuModelHandle(controller=target_controller, model=model_name, owner=source_model.owner)
         started = time.monotonic()
         try:
             self.backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
