@@ -121,6 +121,11 @@ Keep these names identical between bundle generation and deployment.
 Replay requires both ``--bundle-sha256`` and ``--neighbor-bundle-sha256`` before
 ``--``. Generation omits both hashes and requires two distinct, unused output
 paths. Both bundles are recorded and checked after execution.
+
+Bootstrap metadata source directories for either controller are also recorded:
+relative paths and file hashes are compared again before execution. These
+directories must exist and contain only regular files and directories;
+symbolic links and special files are rejected.
 Bundle paths must not alias the same file, including through hard links.
 The Mermaid output must also use a distinct, unused path so it cannot overwrite
 either generated bundle or an existing diagram.

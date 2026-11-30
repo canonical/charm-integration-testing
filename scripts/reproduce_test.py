@@ -187,12 +187,26 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     # These suite options accept either inline JSON or a file, relative to the
     # selected runner's working directory. Reuse its parsed values (including
     # ini addopts) rather than parsing the command line again.
+    metadata_directories = {}
     for side in ("target", "neighbor"):
         for setting in ("model_config", "controller_bootstrap_config", "controller_bootstrap_constraints"):
             value = parsed.get(f"{side}_{setting}")
             if value and not str(value).strip().startswith("{"):
                 resolved = (checkout / str(value).strip()).resolve(strict=True)
                 files[str(resolved)] = hashlib.sha256(resolved.read_bytes()).hexdigest()
+        value = parsed.get(f"{side}_controller_bootstrap_metadata_source")
+        if value:
+            directory = (checkout / str(value)).resolve(strict=True)
+            if not directory.is_dir():
+                raise ValueError(f"Bootstrap metadata source must be a directory: {directory}")
+            entries = {}
+            for path in sorted(directory.rglob("*")):
+                if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                    raise ValueError(f"Bootstrap metadata must contain only regular files and directories: {path}")
+                entries[path.relative_to(directory).as_posix()] = (
+                    hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+                )
+            metadata_directories[str(directory)] = entries
     if generating and any(
         test["nodeid"].rsplit("::", 1)[-1] != "test_build_bundle" for test in preview["scheduled_tests"]
     ):
@@ -220,6 +234,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         "bundle": {"path": str(bundle), "role": "output" if generating else "input", "sha256": digest},
         "neighbor_bundle": neighbor,
         "input_files": files,
+        "metadata_directories": metadata_directories,
         "environment_fingerprints": environment,
         "suite_preview": preview,
         "material_gaps": material_gaps(
