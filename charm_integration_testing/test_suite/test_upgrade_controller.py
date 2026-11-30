@@ -110,9 +110,6 @@ def _upgrade_via_migration(
     """
     # Migrate model to the new-version controller
     juju_client.migrate_model(
-        model_name=model, source_controller=source_controller, target_controller=target_controller
-    )
-    juju_client.wait_for_model_migration(
         model_name=model,
         source_controller=source_controller,
         target_controller=target_controller,

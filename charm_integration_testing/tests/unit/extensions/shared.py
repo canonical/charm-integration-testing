@@ -262,6 +262,12 @@ class NullJujuBackend(JujuBackend):
     def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         raise NotImplementedError
 
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        raise NotImplementedError
+
+    def model_owner(self, model: JujuModelHandle) -> str:
+        raise NotImplementedError
+
     def model_migration_status(self, model: JujuModelHandle) -> str | None:
         raise NotImplementedError
 

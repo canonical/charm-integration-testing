@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import subprocess
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -65,6 +66,15 @@ class BootstrapKillBackendStub(NullJujuBackend):
         return f"status for {model.uri}"
 
     def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+        pass
+
+    def model_owner(self, model: JujuModelHandle) -> str:
+        return "admin"
+
+    def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        pass
+
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         pass
 
 

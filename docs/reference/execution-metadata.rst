@@ -165,7 +165,7 @@ Failure Information
      - Partial
      - ``application:blocked:Init failed``
    * - ``failure:migration:status``
-     - The source controller's latest migration status (``juju show-model``) when a model migration fails. ``not reported by source controller`` when no status is available or the lookup fails.
+     - The source controller's latest migration status (``juju show-model``) when waiting for a model migration times out. ``not reported by source controller`` when no status is available or the lookup fails.
      - Yes
      - ``aborted, removing model from target controller: model data transfer failed, failed to migrate binaries: ...``
    * - ``failure:migration:cause``

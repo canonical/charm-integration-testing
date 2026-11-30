@@ -2,17 +2,18 @@
 # See LICENSE file for licensing details.
 
 import logging
+import time
 from collections.abc import Collection
 from datetime import timedelta
 from pathlib import Path
 
 from validators.base import ValidationResult
 
-from .backend import JujuBackend
+from .backend import JujuBackend, JujuWaitTimeoutError
 from .bundle_utils import parse_offers_from_bundle, strip_offers_from_bundle, strip_saas_from_bundle
 from .extension import JujuExtension
 from .handles import JujuModelHandle
-from .migration import wait_for_model_migration
+from .migration import JujuMigrationError
 from .models import (
     JujuApplicationInfo,
     JujuConsumedOfferInfo,
@@ -626,14 +627,31 @@ class JujuClient:
         )
         self.backend.wait_for_model_to_exist(model=model, timeout=timeout)
 
-    def wait_for_model_migration(
-        self, model_name: str, source_controller: str, target_controller: str, timeout: timedelta | None = None
+    def _wait_for_model_migration(
+        self, source_model: JujuModelHandle, target_controller: str, timeout: timedelta
     ) -> None:
+        model_name = source_model.model
+        source_controller = source_model.controller
         self.logger.info(
             f"Waiting {self._waiting_timeout_log(timeout)} for model '{model_name}' to migrate from controller "
             f"'{source_controller}' to '{target_controller}'."
         )
-        wait_for_model_migration(self.backend, self.logger, model_name, source_controller, target_controller, timeout)
+        target_model = JujuModelHandle(controller=target_controller, model=model_name)
+        started = time.monotonic()
+        try:
+            self.backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
+            # The target can become available before Juju has reaped the source.
+            remaining = max(timedelta(0), timeout - timedelta(seconds=time.monotonic() - started))
+            self.backend.wait_for_model_to_be_removed(model=source_model, timeout=remaining)
+        except JujuWaitTimeoutError as error:
+            try:
+                status = self.backend.model_migration_status(source_model)
+            except Exception as status_error:
+                self.logger.warning(f"Failed to retrieve migration status for model {source_model.uri}: {status_error}")
+                raise JujuMigrationError(
+                    model_name, source_controller, target_controller, status=None, status_error=status_error
+                ) from error
+            raise JujuMigrationError(model_name, source_controller, target_controller, status) from error
 
     def application_exists(self, application: str, model: JujuModelHandle) -> bool:
         self.logger.info(f"Checking that application exists: {application}.")
@@ -893,13 +911,27 @@ class JujuClient:
         for extension in self.extensions:
             extension.post_kill_controller(controller)
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(
+        self,
+        model_name: str,
+        source_controller: str,
+        target_controller: str,
+        timeout: timedelta = timedelta(minutes=15),
+    ) -> None:
+        """Wait up to ``timeout`` for migration before running post-migration hooks."""
+        if timeout <= timedelta(0):
+            raise ValueError("Migration timeout must be positive.")
         self.logger.info(
             f"Migrating model '{model_name}' from source controller '{source_controller}' to target controller '{target_controller}'"
+        )
+        source_model = JujuModelHandle(controller=source_controller, model=model_name)
+        source_model = JujuModelHandle(
+            controller=source_controller, model=model_name, owner=self.backend.model_owner(source_model)
         )
         self.backend.migrate_model(
             model_name=model_name, source_controller=source_controller, target_controller=target_controller
         )
+        self._wait_for_model_migration(source_model, target_controller, timeout)
 
         # Call extensions
         for extension in self.extensions:

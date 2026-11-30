@@ -1,15 +1,9 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import logging
-from datetime import timedelta
-
-from .backend import JujuBackend, JujuWaitTimeoutError
-from .handles import JujuModelHandle
-
 
 class JujuMigrationError(Exception):
-    """A model migration failed."""
+    """Waiting for a model migration timed out."""
 
     def __init__(
         self,
@@ -41,29 +35,5 @@ class JujuMigrationError(Exception):
             status = f"{status}; status lookup failed: {self.status_error}"
         return (
             f"Migration of model {self.model} from controller {self.source_controller} to "
-            f"{self.target_controller} failed (migration status: {status})"
+            f"{self.target_controller} did not complete in time (migration status: {status})"
         )
-
-
-def wait_for_model_migration(
-    backend: JujuBackend,
-    logger: logging.Logger,
-    model_name: str,
-    source_controller: str,
-    target_controller: str,
-    timeout: timedelta | None,
-) -> None:
-    """Wait for a migrated model and report the source status if the wait times out."""
-    try:
-        target_model = JujuModelHandle(controller=target_controller, model=model_name)
-        backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
-    except JujuWaitTimeoutError as error:
-        source_model = JujuModelHandle(controller=source_controller, model=model_name)
-        try:
-            status = backend.model_migration_status(source_model)
-        except Exception as status_error:
-            logger.warning(f"Failed to retrieve migration status for model {source_model.uri}: {status_error}")
-            raise JujuMigrationError(
-                model_name, source_controller, target_controller, status=None, status_error=status_error
-            ) from error
-        raise JujuMigrationError(model_name, source_controller, target_controller, status) from error

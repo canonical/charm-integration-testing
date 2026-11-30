@@ -35,11 +35,6 @@ def test_model_controller_migration(
         juju_client.validate_model(model=model_ref, level="deep")
 
     juju_client.migrate_model(
-        model_name=model, source_controller=target_controller, target_controller=temp_juju_controller
-    )
-
-    # Wait migration to start
-    juju_client.wait_for_model_migration(
         model_name=model,
         source_controller=target_controller,
         target_controller=temp_juju_controller,
@@ -67,11 +62,6 @@ def test_model_controller_migration(
 
     # Migrate the model back to the original controller
     juju_client.migrate_model(
-        model_name=model, source_controller=temp_juju_controller, target_controller=target_controller
-    )
-
-    # Wait migration to start
-    juju_client.wait_for_model_migration(
         model_name=model,
         source_controller=temp_juju_controller,
         target_controller=target_controller,

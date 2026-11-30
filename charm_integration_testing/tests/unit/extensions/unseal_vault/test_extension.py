@@ -25,10 +25,16 @@ class JujuBackendStub(NullJujuBackend):
     def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
         pass
 
+    def model_owner(self, model: JujuModelHandle) -> str:
+        return "admin"
+
     def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         self.wait_calls.append(model)
         if self.fail_wait:
             raise JujuWaitTimeoutError()
+
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        pass
 
     def model_migration_status(self, model: JujuModelHandle) -> str | None:
         assert model == JujuModelHandle(controller="source-ctrl", model="test-model")
@@ -81,8 +87,7 @@ class TestGenericUnsealVaultJujuExtension:
         client = JujuClient(juju_backend, logging.getLogger("test"), [extension])
         client.migrate_model("test-model", "source-ctrl", "target-ctrl")
 
-        # THEN the extension waits for the model to land on the target controller before
-        # re-unsealing vault there, without re-authorizing the already-authorized charm
+        # THEN Vault is unsealed on the target without re-authorizing the charm
         target_model = JujuModelHandle(controller="target-ctrl", model="test-model")
         assert juju_backend.wait_calls == [target_model]
         assert unsealer.calls == [(target_model, False)]

@@ -692,6 +692,37 @@ class JubilantBackend(JujuBackend):
             raise
         return info.status.migration or None
 
+    def model_owner(self, model: JujuModelHandle) -> str:
+        name = self.client.model(model).show_model().name
+        owner, separator, _ = name.partition("/")
+        if not separator or not owner:
+            raise ValueError(f"Juju returned an unqualified model name: {name!r}")
+        return owner
+
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        if timeout is None:
+            timeout = self.default_timeout
+        deadline = time.monotonic() + timeout.total_seconds()
+        while True:
+            if time.monotonic() >= deadline:
+                raise JujuWaitTimeoutError(wait_state=JujuWaitState(message=f"model {model.uri} to be removed"))
+            # Juju removes model permissions before it removes the model itself.
+            output = self.client.model(None).cli(
+                "models", "-c", model.controller, "--all", "--format=json", include_model=False
+            )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise JujuWaitTimeoutError(wait_state=JujuWaitState(message=f"model {model.uri} to be removed"))
+            models = json.loads(output)["models"]
+            if not any(
+                entry["name"] == f"{model.owner}/{model.model}"
+                if model.owner is not None
+                else entry["short-name"] == model.model
+                for entry in models
+            ):
+                return
+            time.sleep(min(self.default_delay.total_seconds(), remaining))
+
     def wait_for_application_revision(
         self,
         application: str,
