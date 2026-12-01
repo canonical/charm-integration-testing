@@ -17,7 +17,7 @@ jobs:
           - target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
             target_charm: postgresql-k8s
             target_endpoint: certificates
-            target_revision: 495
+            target_revision: 960
             target_track: 14
             target_risk: stable
             target_base: '22.04'
@@ -27,7 +27,7 @@ jobs:
           - target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
             target_charm: postgresql-k8s
             target_endpoint: database
-            target_revision: 495
+            target_revision: 960
             target_track: 14
             target_risk: stable
             target_base: '22.04'
