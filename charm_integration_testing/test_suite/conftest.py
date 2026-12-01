@@ -504,6 +504,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="File path to save the generated mermaid output.",
     )
+    # TODO(#1386): Remove the charm options through --target-series; --run-spec replaces them.
     parser.addoption(
         "--target-application",
         type=str,

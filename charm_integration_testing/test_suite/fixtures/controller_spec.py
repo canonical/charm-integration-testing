@@ -230,6 +230,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Only used by Juju in OpenStack-based clouds. Path to the local folder where the metadata sources should be fetched and stored.",
     )
+    # TODO(#1386): Remove; --run-spec replaces this with model_topology.
     parser.addoption(
         "--same-controller",
         action="store_true",
