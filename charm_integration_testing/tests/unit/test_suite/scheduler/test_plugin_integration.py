@@ -410,3 +410,35 @@ def test_finalizer_failure_stops_the_run_under_maxfail(pytester: Pytester) -> No
     # The run stops before reaching the unrelated, unmarked test in module C.
     result.stdout.no_fnmatch_line("*test_unrelated_and_unmarked*")
     assert result.ret != 0
+
+
+def test_selected_test_unreachable_from_starting_state_is_skipped(pytester: Pytester) -> None:
+    # GIVEN a run starting after the state a selected test requires
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.NO_BUNDLE, provides=State.NO_CONTROLLER)
+            def test_build():
+                pass
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL)
+            def test_bootstrap():
+                pass
+
+            @pytest.mark.state(requires=State.EMPTY_MODEL)
+            def test_destination():
+                pass
+            """
+        )
+    )
+
+    # WHEN all tests are selected
+    result = pytester.runpytest("-v", "-rs", "--current-state", "no_controller")
+
+    # THEN the unreachable test is skipped and the rest of the plan still runs
+    result.assert_outcomes(passed=2, skipped=1)
+    result.stdout.fnmatch_lines(["*test_build SKIPPED*", "*SKIPPED*no recovery path could bridge the gap*"])

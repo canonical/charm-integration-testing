@@ -635,9 +635,13 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     #    - pure_clusters: state → [selected pure tests]
     #    - selected_transitions: StateTransition → [selected transition items]
     #      Multiple tests may share the same edge; all must run.
+    #    Requires-states unreachable from current_state are dropped; a test
+    #    with none left is kept unplanned so pytest_runtest_setup skips it,
+    #    as it would a test that becomes unreachable mid-run.
     # ------------------------------------------------------------------
     pure_clusters: dict[State, list[pytest.Item]] = defaultdict(list)
     selected_transitions: dict[StateTransition, list[pytest.Item]] = defaultdict(list)
+    unplannable: list[pytest.Item] = []
 
     for item, marker in selected_marked:
         if marker.bridge_only:
@@ -646,11 +650,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 item.nodeid,
             )
             continue
+        reachable = [s for s in marker.requires if full_graph.shortest_path(current_state, s) is not None]
+        if not reachable:
+            logger.warning(
+                "No path from state %r to any of %r: %r will be skipped.",
+                current_state.value,
+                [s.value for s in marker.requires],
+                item.nodeid,
+            )
+            unplannable.append(item)
+            continue
         if marker.is_transition:
-            for req_state in marker.requires:
+            for req_state in reachable:
                 selected_transitions[StateTransition(from_state=req_state, to_state=marker.provides)].append(item)
         else:
-            for req_state in marker.requires:
+            for req_state in reachable:
                 pure_clusters[req_state].append(item)
 
     # ------------------------------------------------------------------
@@ -669,9 +683,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         pytest.exit(str(exc), returncode=3)
 
     # ------------------------------------------------------------------
-    # 5. Commit new order: scheduled items first, then any unmarked items.
+    # 5. Commit new order: unplannable items first so they skip before any
+    #    state changes, then scheduled items, then any unmarked items.
     # ------------------------------------------------------------------
-    items[:] = ordered + unmarked
+    items[:] = unplannable + ordered + unmarked
 
 
 # ---------------------------------------------------------------------------
