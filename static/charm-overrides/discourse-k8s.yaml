@@ -16,7 +16,8 @@ overrides:
     requires:
       # Discourse migrations create the vector extension.
       database:
-        features: [plugin_vector]
+        # v2026.7 requires PostgreSQL 15+; track 16 is the available compatible version.
+        features: [plugin_vector, postgresql_16]
       logging:
         optional: true  # src/charm.py: LogProxyConsumer is an optional integration.
       nginx-route:
@@ -28,8 +29,7 @@ overrides:
       # src/charm.py::_are_relations_ready requires exactly one cache relation.
       - 'bool(endpoint[redis]) != bool(endpoint[valkey])'
       - 'bool(endpoint[database]) => "plugin_vector" in features(endpoint[database])'
-      # Discourse v2026.7 requires PostgreSQL 15+ (canonical/discourse-k8s-operator#547); track 16 meets that minimum.
-      - 'bool(endpoint[database]) => "16" in tracks(charms(endpoint[database]))'
+      - 'bool(endpoint[database]) => "postgresql_16" in features(endpoint[database])'
       - 'bool(endpoint[saml]) => set(config[external_hostname])'
       - 'bool(endpoint[saml]) => set(config[force_https])'
       - 'bool(endpoint[oauth]) => set(config[force_https])'

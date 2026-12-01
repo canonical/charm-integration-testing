@@ -345,6 +345,8 @@ forced inactive, and a feature declared on both sides must agree. This
 prevents pairing charms whose feature sets don't overlap. Failures are
 reported via ``INTEGRATION_FEATURE_MISMATCH`` and
 ``FeatureMismatchDiagnostic`` values in ``UncompletableBundleError.diagnostics``.
+For unpinned dependencies, a feature mismatch also checks other published
+channels of the same charm for a compatible endpoint feature set.
 
 Config value
 ~~~~~~~~~~~~
@@ -435,14 +437,6 @@ expression. See also the set comparison operators below.
 
    <Str> in Set[Str]  ->  Bool
    <Int> in Set[Int]  ->  Bool
-
-For provider track selection, use a track membership constraint on the related charms:
-
-.. code-block:: yaml
-
-   - bool(endpoint[database]) => "16" in tracks(charms(endpoint[database]))
-
-This also lets the bundle builder retry an incompatible provider on the required track.
 
 **Substring containment** -- true if the left string contains the right string as a
 substring. Intended for comma-separated string configs where the value cannot be

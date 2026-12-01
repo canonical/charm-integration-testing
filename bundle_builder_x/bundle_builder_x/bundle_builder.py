@@ -67,8 +67,9 @@ _EXPANSION_PRIORITY: dict[Assertions, int] = {
     Assertions.CHARM_ENDPOINT_NON_OPTIONAL: 2,
     Assertions.ENDPOINT_COUNT_MATCHES_INTEGRATIONS: 3,
     Assertions.CROSS_MODEL_ENDPOINT_COUNT_MATCHES_INTEGRATIONS: 3,
-    Assertions.PEER_CHANNEL_MISMATCH: 4,
-    Assertions.SUBORDINATE_BASE_MISMATCH: 5,
+    Assertions.INTEGRATION_FEATURE_MISMATCH: 4,
+    Assertions.PEER_CHANNEL_MISMATCH: 5,
+    Assertions.SUBORDINATE_BASE_MISMATCH: 6,
 }
 
 
@@ -426,6 +427,10 @@ class BundleBuilder:
             mismatch = cast(PeerChannelMismatchTag, tag)
             return AssertionHandlingResult(expanded=self._handle_peer_channel_mismatch(mismatch, domain, widen=False))
 
+        elif tag.kind == Assertions.INTEGRATION_FEATURE_MISMATCH:
+            mismatch = cast(IntegrationFeatureMismatchTag, tag)
+            return AssertionHandlingResult(expanded=self._handle_integration_feature_mismatch(mismatch, domain))
+
         elif tag.kind == Assertions.SUBORDINATE_BASE_MISMATCH:
             base_mismatch = cast(SubordinateBaseMismatchTag, tag)
             return AssertionHandlingResult(
@@ -770,6 +775,7 @@ class BundleBuilder:
         interface: str | None = None,
         *,
         widen: bool,
+        required_feature: str | None = None,
     ) -> bool:
         target = domain.charms[target_id]
         root_id = self._variant_roots.get(target_id, target_id)
@@ -795,6 +801,11 @@ class BundleBuilder:
             if integration.provides_charm_id in (root_id, target_id):
                 counterpart_ids.add(integration.requires_charm_id)
         for charm in self._discovery.candidates(alternative, model, target.spec, required, pins, widen=widen):
+            candidate_endpoint = charm.endpoints.get(endpoint)
+            if required_feature is not None and (
+                candidate_endpoint is None or required_feature not in candidate_endpoint.features
+            ):
+                continue
             if applications and not any(app.matches_charm(charm) for app in applications):
                 continue
             existing_ids = [root_id, *domain.charms[root_id].charms_added]
@@ -822,6 +833,33 @@ class BundleBuilder:
                     for counterpart_id in counterpart_ids:
                         pair_charms_in_domain(domain, counterpart_id, new_id)
                 return True
+        return False
+
+    def _handle_integration_feature_mismatch(self, tag: IntegrationFeatureMismatchTag, domain: Domain) -> bool:
+        requires = domain.charms[tag.requires.charm_id].spec.endpoints[tag.requires.endpoint]
+        provides = domain.charms[tag.provides.charm_id].spec.endpoints[tag.provides.endpoint]
+        if tag.feature in requires.features and tag.feature not in provides.features:
+            return self._discover_variant(
+                domain,
+                tag.provides.charm_id,
+                tag.requires.charm_id,
+                tag.provides.endpoint,
+                ReleaseRequirements(),
+                provides.interface,
+                widen=True,
+                required_feature=tag.feature,
+            )
+        if tag.feature in provides.features and tag.feature not in requires.features:
+            return self._discover_variant(
+                domain,
+                tag.requires.charm_id,
+                tag.provides.charm_id,
+                tag.requires.endpoint,
+                ReleaseRequirements(),
+                requires.interface,
+                widen=True,
+                required_feature=tag.feature,
+            )
         return False
 
     def _handle_peer_channel_mismatch(

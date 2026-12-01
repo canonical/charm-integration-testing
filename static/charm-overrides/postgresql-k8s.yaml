@@ -88,7 +88,7 @@ overrides:
       database:
         limit: 1
         optional: true
-        features: &database_features [tls, plugin_address_standardizer, plugin_address_standardizer_data_us,
+        features: [tls, plugin_address_standardizer, plugin_address_standardizer_data_us,
           plugin_pgaudit, plugin_bloom, plugin_bool_plperl, plugin_btree_gin, plugin_btree_gist,
           plugin_citext, plugin_cube, plugin_debversion, plugin_dict_int, plugin_dict_xsyn,
           plugin_earthdistance, plugin_fuzzystrmatch, plugin_hll, plugin_hstore, plugin_hypopg,
@@ -99,8 +99,10 @@ overrides:
           plugin_pltcl, plugin_postgis, plugin_postgis_raster, plugin_postgis_tiger_geocoder,
           plugin_postgis_topology, plugin_prefix, plugin_rdkit, plugin_seg, plugin_spi,
           plugin_tablefunc, plugin_tcn, plugin_tds_fdw, plugin_timescaledb, plugin_tsm_system_rows,
-          plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector]
+          plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector,
+          postgresql_16]
     constraints:
+      - 'bool(endpoint[database]) => "postgresql_16" in features(endpoint[database])'
       - '"plugin_address_standardizer" in features(endpoint[database]) => set(config[plugin-address-standardizer-enable])'
       - '"plugin_address_standardizer_data_us" in features(endpoint[database]) =>
         set(config[plugin-address-standardizer-data-us-enable])'
@@ -236,7 +238,18 @@ overrides:
       database:
         limit: 1
         optional: true
-        features: *database_features
+        features: [tls, plugin_address_standardizer, plugin_address_standardizer_data_us,
+          plugin_pgaudit, plugin_bloom, plugin_bool_plperl, plugin_btree_gin, plugin_btree_gist,
+          plugin_citext, plugin_cube, plugin_debversion, plugin_dict_int, plugin_dict_xsyn,
+          plugin_earthdistance, plugin_fuzzystrmatch, plugin_hll, plugin_hstore, plugin_hypopg,
+          plugin_icu_ext, plugin_intarray, plugin_ip4r, plugin_isn, plugin_jsonb_plperl,
+          plugin_lo, plugin_ltree, plugin_old_snapshot, plugin_orafce, plugin_pg_freespacemap,
+          plugin_pg_similarity, plugin_pg_stat_statements, plugin_pg_trgm, plugin_pg_visibility,
+          plugin_pgrowlocks, plugin_pgstattuple, plugin_plperl, plugin_plpython3u,
+          plugin_pltcl, plugin_postgis, plugin_postgis_raster, plugin_postgis_tiger_geocoder,
+          plugin_postgis_topology, plugin_prefix, plugin_rdkit, plugin_seg, plugin_spi,
+          plugin_tablefunc, plugin_tcn, plugin_tds_fdw, plugin_timescaledb, plugin_tsm_system_rows,
+          plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector]
       db:
         limit: 1
         optional: true

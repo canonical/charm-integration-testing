@@ -33,17 +33,17 @@ from .conftest import CharmhubClientStub, build_single_model, make_charm
 class TestVersionCompatibility:
     """Section 8: Peer channel/version compatibility for clustered charms."""
 
-    def test_track_membership_selects_required_provider_track(self) -> None:
+    def test_feature_requirement_selects_provider_with_version_capability(self) -> None:
         discourse = make_charm(
             "discourse-k8s",
             endpoints={
                 "database": CharmEndpoint(
                     type=EndpointType.REQUIRES,
                     interface="postgresql_client",
-                    features=frozenset({"plugin_vector"}),
+                    features=frozenset({"plugin_vector", "postgresql_16"}),
                 ),
             },
-            constraint_strs=['bool(endpoint[database]) => "16" in tracks(charms(endpoint[database]))'],
+            constraint_strs=['bool(endpoint[database]) => "postgresql_16" in features(endpoint[database])'],
         )
         postgresql_14 = make_charm(
             "postgresql-k8s",
@@ -62,10 +62,11 @@ class TestVersionCompatibility:
                 "database": CharmEndpoint(
                     type=EndpointType.PROVIDES,
                     interface="postgresql_client",
-                    features=frozenset({"plugin_vector"}),
+                    features=frozenset({"plugin_vector", "postgresql_16"}),
                 ),
             },
             channel="16/stable",
+            constraint_strs=['bool(endpoint[database]) => "postgresql_16" in features(endpoint[database])'],
         )
         builder = BundleBuilder(charmhub_client=CharmhubClientStub(discourse, postgresql_14, postgresql_16))
 
@@ -74,8 +75,15 @@ class TestVersionCompatibility:
             applications={"discourse": AppSpec(charm="discourse-k8s")},
         )
 
-        postgresql = next(app for app in bundle.applications.values() if app.charm.name == "postgresql-k8s")
-        assert postgresql.charm.channel.track == "16"
+        database_integration = next(
+            integration
+            for integration in bundle.integrations
+            if any(endpoint.application == "discourse" and endpoint.endpoint == "database" for endpoint in integration)
+        )
+        postgresql_application = next(
+            endpoint.application for endpoint in database_integration if endpoint.application != "discourse"
+        )
+        assert bundle.applications[postgresql_application].charm.channel.track == "16"
 
     def test_same_track_peers_replicate_successfully(self) -> None:
         # GIVEN postgresql-k8s on 14/stable with cyclic replication endpoints and
