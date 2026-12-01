@@ -345,8 +345,6 @@ forced inactive, and a feature declared on both sides must agree. This
 prevents pairing charms whose feature sets don't overlap. Failures are
 reported via ``INTEGRATION_FEATURE_MISMATCH`` and
 ``FeatureMismatchDiagnostic`` values in ``UncompletableBundleError.diagnostics``.
-For unpinned dependencies, a feature mismatch also checks other published
-channels of the same charm for a compatible endpoint feature set.
 
 Config value
 ~~~~~~~~~~~~
