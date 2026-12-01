@@ -15,8 +15,8 @@ The policies are defined in
 [issue categories](../../../docs/how-to/issue-categories.rst) for framing and
 labels, and [file-issue](../file-issue/SKILL.md) when filing.
 
-Only file issues, attach issues, create attachment rules, or request reruns
-when the user authorizes it. Without authorization, report what you would do.
+Only file issues, register issues in Test Observer, attach issues, create
+attachment rules, or request reruns when the user authorizes it. Without authorization, report what you would do.
 
 ## Workflow
 
@@ -40,8 +40,8 @@ when the user authorizes it. Without authorization, report what you would do.
    reproduction is needed and feasible. Use only run-owned models and
    resources, verify both Juju status and workload health, and clean up only
    what you created.
-6. **Track it.** File or reuse an issue, register it in Test Observer, and
-   attach the reviewed results; see [test-observer.md](test-observer.md).
+6. **Track it.** With authorization, file or reuse an issue, register it in
+   Test Observer, and attach the reviewed results; see [test-observer.md](test-observer.md).
 
 ## Report
 
