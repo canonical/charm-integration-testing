@@ -186,3 +186,9 @@ Kyuubi's
 PyHive
 PyHive's
 SASL
+MCP
+MiB
+OpenRouter
+artifact
+artifacts
+untrusted
