@@ -663,6 +663,15 @@ class ModelExistsStub:
 
 
 class TestJubilantBackend:
+    def test_migrate_model_uses_qualified_model_uri(self) -> None:
+        stub = JubilantCliStub()
+        backend = JubilantBackend(JubilantClientStub(client=stub))
+        source = JujuModelHandle(controller="source", model="model", owner="alice")
+
+        backend.migrate_model(source, "destination")
+
+        assert stub.executions == [("migrate", "source:alice/model", "destination")]
+
     class TestWaitForModelToBeRemoved:
         def test_ignores_same_named_models_owned_by_other_users(self) -> None:
             stub = JubilantCliStub(

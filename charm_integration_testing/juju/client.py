@@ -4,6 +4,7 @@
 import logging
 import time
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -628,15 +629,12 @@ class JujuClient:
         self.backend.wait_for_model_to_exist(model=model, timeout=timeout)
 
     def _wait_for_model_migration(
-        self, source_model: JujuModelHandle, target_controller: str, timeout: timedelta
+        self, source_model: JujuModelHandle, target_model: JujuModelHandle, timeout: timedelta
     ) -> None:
-        model_name = source_model.model
-        source_controller = source_model.controller
         self.logger.info(
-            f"Waiting {self._waiting_timeout_log(timeout)} for model '{model_name}' to migrate from controller "
-            f"'{source_controller}' to '{target_controller}'."
+            f"Waiting {self._waiting_timeout_log(timeout)} for model '{source_model.uri}' "
+            f"to migrate to controller '{target_model.controller}'."
         )
-        target_model = JujuModelHandle(controller=target_controller, model=model_name, owner=source_model.owner)
         started = time.monotonic()
         try:
             self.backend.wait_for_model_to_exist(model=target_model, timeout=timeout)
@@ -648,10 +646,8 @@ class JujuClient:
                 status = self.backend.model_migration_status(source_model)
             except Exception as status_error:
                 self.logger.warning(f"Failed to retrieve migration status for model {source_model.uri}: {status_error}")
-                raise JujuMigrationError(
-                    model_name, source_controller, target_controller, status=None, status_error=status_error
-                ) from error
-            raise JujuMigrationError(model_name, source_controller, target_controller, status) from error
+                raise JujuMigrationError(source_model, target_model, status=None, status_error=status_error) from error
+            raise JujuMigrationError(source_model, target_model, status) from error
 
     def application_exists(self, application: str, model: JujuModelHandle) -> bool:
         self.logger.info(f"Checking that application exists: {application}.")
@@ -913,29 +909,23 @@ class JujuClient:
 
     def migrate_model(
         self,
-        model_name: str,
-        source_controller: str,
+        model: JujuModelHandle,
         target_controller: str,
         timeout: timedelta = timedelta(minutes=15),
-    ) -> None:
-        """Wait up to ``timeout`` for migration before running post-migration hooks."""
+    ) -> JujuModelHandle:
+        """Migrate the model, run post-migration hooks, and return its target handle."""
         if timeout <= timedelta(0):
             raise ValueError("Migration timeout must be positive.")
-        self.logger.info(
-            f"Migrating model '{model_name}' from source controller '{source_controller}' to target controller '{target_controller}'"
-        )
-        source_model = JujuModelHandle(controller=source_controller, model=model_name)
-        source_model = JujuModelHandle(
-            controller=source_controller, model=model_name, owner=self.backend.model_owner(source_model)
-        )
-        self.backend.migrate_model(
-            model_name=model_name, source_controller=source_controller, target_controller=target_controller
-        )
-        self._wait_for_model_migration(source_model, target_controller, timeout)
+        self.logger.info(f"Migrating model '{model.uri}' to target controller '{target_controller}'.")
+        source_model = model if model.owner is not None else replace(model, owner=self.backend.model_owner(model))
+        target_model = replace(source_model, controller=target_controller)
+        self.backend.migrate_model(source_model, target_controller)
+        self._wait_for_model_migration(source_model, target_model, timeout)
 
         # Call extensions
         for extension in self.extensions:
-            extension.post_migrate_model(model_name, source_controller, target_controller)
+            extension.post_migrate_model(source_model, target_model)
+        return target_model
 
     def upgrade_controller(self, controller: str, agent_version: str | None = None) -> None:
         version_suffix = f" to agent version '{agent_version}'" if agent_version else ""

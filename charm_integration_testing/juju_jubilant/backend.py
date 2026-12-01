@@ -1310,10 +1310,8 @@ class JubilantBackend(JujuBackend):
             "kill-controller", controller, "--no-prompt", "--timeout", "2m", include_model=False
         )
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
-        self.client.model(JujuModelHandle(controller=source_controller, model=model_name)).cli(
-            "migrate", f"{source_controller}:{model_name}", target_controller, include_model=False
-        )
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
+        self.client.model(model).cli("migrate", model.uri, target_controller, include_model=False)
 
     def upgrade_controller(self, controller: str, agent_version: str | None = None) -> None:
         extra = ("--agent-version", agent_version) if agent_version else ()

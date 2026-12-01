@@ -25,10 +25,9 @@ class GenericUnsealVaultJujuExtension(JujuExtension, ABC):
     def post_restart_unit(self, model: JujuModelHandle, unit: str) -> None:
         self.vault_unsealer.try_init_or_unseal_all_vaults(model, authorize_charm=False)
 
-    def post_migrate_model(self, model: str, source: str, target: str) -> None:
+    def post_migrate_model(self, source: JujuModelHandle, target: JujuModelHandle) -> None:
         # Vault comes back sealed after migration; re-unseal without re-authorizing.
-        target_model = JujuModelHandle(controller=target, model=model)
-        self.vault_unsealer.try_init_or_unseal_all_vaults(target_model, authorize_charm=False)
+        self.vault_unsealer.try_init_or_unseal_all_vaults(target, authorize_charm=False)
 
 
 class UnsealVaultJujuExtension(GenericUnsealVaultJujuExtension):

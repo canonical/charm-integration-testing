@@ -515,7 +515,7 @@ class JujuBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
         raise NotImplementedError
 
     @abstractmethod

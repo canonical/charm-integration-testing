@@ -1414,8 +1414,7 @@ def _bundle_diagnostic_metadata(diagnostic: BundleDiagnostic) -> list[tuple[str,
 def _migration_failure_metadata(error: JujuMigrationError) -> list[tuple[str, str]]:
     status = normalize_string(error.status) if error.status else "not reported by source controller"
     entries = [("failure:migration:status", status)]
-    if error.cause:
-        entries.append(("failure:migration:cause", normalize_string(error.cause)))
+    entries.extend(("failure:migration:cause", normalize_string(cause)) for cause in error.causes)
     return entries
 
 

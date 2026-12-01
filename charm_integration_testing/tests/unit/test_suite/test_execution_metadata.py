@@ -562,22 +562,58 @@ def test_record_charm_info_execution_metadata_raises_for_unknown_application() -
                     "aborted, removing model from target controller: model data transfer failed: "
                     "model <UUID> has been removed",
                 ),
+                ("failure:migration:cause", "aborted, removing model from target controller"),
+                ("failure:migration:cause", "model data transfer failed"),
                 ("failure:migration:cause", "model <UUID> has been removed"),
             ],
         ),
+        (
+            "connection failed: Post https://10.0.0.1:17070/path: dial failed: connection refused",
+            [
+                (
+                    "failure:migration:status",
+                    "connection failed: Post https://<IP>:XXX/path: dial failed: connection refused",
+                ),
+                ("failure:migration:cause", "connection failed"),
+                ("failure:migration:cause", "Post https://<IP>:XXX/path"),
+                ("failure:migration:cause", "dial failed"),
+                ("failure:migration:cause", "connection refused"),
+            ],
+        ),
+        ("single error", [("failure:migration:status", "single error"), ("failure:migration:cause", "single error")]),
         (None, [("failure:migration:status", "not reported by source controller")]),
     ],
 )
 def test_migration_failure_metadata(status: str | None, expected: list[tuple[str, str]]) -> None:
-    error = JujuMigrationError("m", "src", "dst", status)
+    error = JujuMigrationError(
+        JujuModelHandle(model="m", controller="src"), JujuModelHandle(model="m", controller="dst"), status
+    )
 
     assert _migration_failure_metadata(error) == expected
 
 
 def test_migration_failure_metadata_includes_status_lookup_error() -> None:
-    error = JujuMigrationError("m", "src", "dst", None, RuntimeError("controller query failed"))
+    error = JujuMigrationError(
+        JujuModelHandle(model="m", controller="src"),
+        JujuModelHandle(model="m", controller="dst"),
+        None,
+        RuntimeError("controller query failed"),
+    )
 
     assert _migration_failure_metadata(error) == [
         ("failure:migration:status", "not reported by source controller"),
         ("failure:migration:cause", "migration status lookup failed: controller query failed"),
     ]
+
+
+def test_migration_failure_metadata_preserves_components_beyond_status_truncation() -> None:
+    error = JujuMigrationError(
+        JujuModelHandle(model="m", controller="src"),
+        JujuModelHandle(model="m", controller="dst"),
+        f'{"x" * 160}: transfer failed: model unavailable',
+    )
+
+    entries = _migration_failure_metadata(error)
+    assert entries[0][1].endswith("...")
+    assert ("failure:migration:cause", "transfer failed") in entries
+    assert ("failure:migration:cause", "model unavailable") in entries

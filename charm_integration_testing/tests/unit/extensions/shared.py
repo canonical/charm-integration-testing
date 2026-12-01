@@ -271,7 +271,7 @@ class NullJujuBackend(JujuBackend):
     def model_migration_status(self, model: JujuModelHandle) -> str | None:
         raise NotImplementedError
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
         raise NotImplementedError
 
     def upgrade_controller(self, controller: str, agent_version: str | None = None) -> None:

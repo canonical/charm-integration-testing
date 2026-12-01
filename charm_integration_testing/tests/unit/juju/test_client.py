@@ -99,10 +99,10 @@ class KillControllerBackendStub(NullJujuBackend):
 class MigrateModelBackendStub(NullJujuBackend):
     """Backend stub that records migrate_model calls."""
 
-    migrated_models: list[tuple[str, str, str]] = field(default_factory=list)
+    migrated_models: list[tuple[JujuModelHandle, str]] = field(default_factory=list)
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
-        self.migrated_models.append((model_name, source_controller, target_controller))
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
+        self.migrated_models.append((model, target_controller))
 
     def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         pass
@@ -123,7 +123,7 @@ class MigrationBackendStub(NullJujuBackend):
         self.removal_waits: list[tuple[JujuModelHandle, timedelta | None]] = []
         self.status_queries: list[JujuModelHandle] = []
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
         pass
 
     def model_owner(self, model: JujuModelHandle) -> str:
@@ -1146,10 +1146,26 @@ class TestJujuClientMigrateModel:
         client = self._client(logger, backend)
 
         # WHEN
-        client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+        target = client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
-        # THEN the backend received the call with all three arguments
-        assert ("mymodel", "source-ctrl", "target-ctrl") in backend.migrated_models
+        # THEN the backend received the owner-qualified source
+        assert backend.migrated_models == [(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")]
+        assert backend.migrated_models[0][0].owner == "admin"
+        assert target.uri == "target-ctrl:admin/mymodel"
+
+    def test_preserves_explicit_model_owner(self, logger: LoggerStub) -> None:
+        class Backend(MigrateModelBackendStub):
+            def model_owner(self, model: JujuModelHandle) -> str:
+                raise AssertionError("Owner lookup is unnecessary")
+
+        backend = Backend()
+        client = self._client(logger, backend)
+        source = JujuModelHandle(model="mymodel", controller="source-ctrl", owner="alice")
+
+        target = client.migrate_model(source, "target-ctrl")
+
+        assert backend.migrated_models[0][0].uri == "source-ctrl:alice/mymodel"
+        assert target.uri == "target-ctrl:alice/mymodel"
 
     @pytest.mark.parametrize("timeout", [timedelta(0), timedelta(seconds=-1)])
     def test_rejects_nonpositive_timeout_before_starting_migration(
@@ -1159,7 +1175,7 @@ class TestJujuClientMigrateModel:
         client = self._client(logger, backend)
 
         with pytest.raises(ValueError, match="timeout must be positive"):
-            client.migrate_model("mymodel", "source-ctrl", "target-ctrl", timeout=timeout)
+            client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl", timeout)
         assert backend.migrated_models == []
 
     def test_logs_model_and_controllers(self, logger: LoggerStub) -> None:
@@ -1168,7 +1184,7 @@ class TestJujuClientMigrateModel:
         client = self._client(logger, backend)
 
         # WHEN
-        client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+        client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
         # THEN an info message mentioning the model and both controllers was logged
         assert any("mymodel" in msg and "source-ctrl" in msg and "target-ctrl" in msg for msg in logger.infos)
@@ -1180,7 +1196,9 @@ class TestJujuClientWaitForModelMigration:
         client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
         target_model = JujuModelHandle(controller="target-ctrl", model="mymodel")
 
-        client.migrate_model("mymodel", "source-ctrl", "target-ctrl", timeout=timedelta(minutes=2))
+        client.migrate_model(
+            JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl", timeout=timedelta(minutes=2)
+        )
 
         assert backend.model_waits == [(target_model, timedelta(minutes=2))]
         assert backend.model_waits[0][0].owner == "admin"
@@ -1196,11 +1214,11 @@ class TestJujuClientWaitForModelMigration:
         client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
 
         with pytest.raises(JujuMigrationError) as exc_info:
-            client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
         assert backend.status_queries == [JujuModelHandle(controller="source-ctrl", model="mymodel")]
         assert exc_info.value.status == ABORTED_MIGRATION_STATUS
-        assert exc_info.value.cause == "model 75a43d9f-ccd9-4425-8c98-d768d2109e96 has been removed"
+        assert exc_info.value.causes == ABORTED_MIGRATION_STATUS.split(": ")
         assert isinstance(exc_info.value.__cause__, JujuWaitTimeoutError)
         assert exc_info.value.args == (str(exc_info.value),)
 
@@ -1209,7 +1227,7 @@ class TestJujuClientWaitForModelMigration:
         client = JujuClient(backend, cast(logging.Logger, LoggerStub()))
 
         with pytest.raises(JujuMigrationError, match="not reported by source controller"):
-            client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
     def test_preserves_timeout_when_source_status_lookup_fails(self) -> None:
         status_error = RuntimeError("controller query failed")
@@ -1218,11 +1236,11 @@ class TestJujuClientWaitForModelMigration:
         client = JujuClient(backend, cast(logging.Logger, logger))
 
         with pytest.raises(JujuMigrationError, match="status lookup failed: controller query failed") as exc_info:
-            client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
         assert exc_info.value.status is None
         assert exc_info.value.status_error is status_error
-        assert exc_info.value.cause == "migration status lookup failed: controller query failed"
+        assert exc_info.value.causes == ["migration status lookup failed: controller query failed"]
         assert isinstance(exc_info.value.__cause__, JujuWaitTimeoutError)
         assert logger.warnings == [
             "Failed to retrieve migration status for model source-ctrl:admin/mymodel: controller query failed"
@@ -1422,7 +1440,7 @@ class HookRecordingExtension(JujuExtension):
 
     post_bootstrap_calls: list[str] = field(default_factory=list)
     pre_kill_calls: list[str] = field(default_factory=list)
-    post_migrate_calls: list[tuple[str, str, str]] = field(default_factory=list)
+    post_migrate_calls: list[tuple[JujuModelHandle, JujuModelHandle]] = field(default_factory=list)
     post_deploy_calls: list[JujuModelHandle] = field(default_factory=list)
 
     def post_deploy(self, model: JujuModelHandle) -> None:
@@ -1434,8 +1452,8 @@ class HookRecordingExtension(JujuExtension):
     def pre_kill_controller(self, controller: str) -> None:
         self.pre_kill_calls.append(controller)
 
-    def post_migrate_model(self, model: str, source: str, target: str) -> None:
-        self.post_migrate_calls.append((model, source, target))
+    def post_migrate_model(self, source: JujuModelHandle, target: JujuModelHandle) -> None:
+        self.post_migrate_calls.append((source, target))
 
 
 # ---------------------------------------------------------------------------
@@ -1547,10 +1565,12 @@ class TestJujuClientMigrateModelHooks:
         client = self._client(logger, MigrateModelBackendStub(), [ext])
 
         # WHEN a model is migrated
-        client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+        client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
-        # THEN the extension hook received all three arguments
-        assert ext.post_migrate_calls == [("mymodel", "source-ctrl", "target-ctrl")]
+        # THEN the extension hook receives the qualified source and target
+        assert [(source.uri, target.uri) for source, target in ext.post_migrate_calls] == [
+            ("source-ctrl:admin/mymodel", "target-ctrl:admin/mymodel")
+        ]
 
     def test_post_migrate_model_hook_fires_for_all_extensions(self, logger: LoggerStub) -> None:
         # GIVEN a client with two extensions
@@ -1559,11 +1579,13 @@ class TestJujuClientMigrateModelHooks:
         client = self._client(logger, MigrateModelBackendStub(), [ext1, ext2])
 
         # WHEN
-        client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+        client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
 
         # THEN both extensions received the hook
-        assert ext1.post_migrate_calls == [("mymodel", "source-ctrl", "target-ctrl")]
-        assert ext2.post_migrate_calls == [("mymodel", "source-ctrl", "target-ctrl")]
+        assert [(source.uri, target.uri) for source, target in ext1.post_migrate_calls] == [
+            ("source-ctrl:admin/mymodel", "target-ctrl:admin/mymodel")
+        ]
+        assert ext2.post_migrate_calls == ext1.post_migrate_calls
 
     def test_waits_for_completion_before_hooks(self, logger: LoggerStub) -> None:
         order: list[str] = []
@@ -1576,10 +1598,12 @@ class TestJujuClientMigrateModelHooks:
                 order.append("source removed")
 
         class Extension(JujuExtension):
-            def post_migrate_model(self, model: str, source: str, target: str) -> None:
+            def post_migrate_model(self, source: JujuModelHandle, target: JujuModelHandle) -> None:
                 order.append("hook")
 
-        self._client(logger, Backend(), [Extension()]).migrate_model("mymodel", "source-ctrl", "target-ctrl")
+        self._client(logger, Backend(), [Extension()]).migrate_model(
+            JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl"
+        )
         assert order == ["target available", "source removed", "hook"]
 
     def test_timeout_does_not_run_hooks(self, logger: LoggerStub) -> None:
@@ -1590,7 +1614,7 @@ class TestJujuClientMigrateModelHooks:
         ext = HookRecordingExtension()
         client = self._client(logger, Backend(target_appears=True, source_status="still migrating"), [ext])
         with pytest.raises(JujuMigrationError, match="still migrating"):
-            client.migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            client.migrate_model(JujuModelHandle(model="mymodel", controller="source-ctrl"), "target-ctrl")
         assert ext.post_migrate_calls == []
 
 

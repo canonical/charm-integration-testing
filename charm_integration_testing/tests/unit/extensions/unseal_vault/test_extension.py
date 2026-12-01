@@ -22,7 +22,7 @@ class JujuBackendStub(NullJujuBackend):
         self.wait_calls: list[JujuModelHandle] = []
         self.fail_wait = False
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
         pass
 
     def model_owner(self, model: JujuModelHandle) -> str:
@@ -85,12 +85,15 @@ class TestGenericUnsealVaultJujuExtension:
 
         # WHEN the client migrates the model
         client = JujuClient(juju_backend, logging.getLogger("test"), [extension])
-        client.migrate_model("test-model", "source-ctrl", "target-ctrl")
+        client.migrate_model(
+            JujuModelHandle(model="test-model", controller="source-ctrl", owner="alice"), "target-ctrl"
+        )
 
         # THEN Vault is unsealed on the target without re-authorizing the charm
         target_model = JujuModelHandle(controller="target-ctrl", model="test-model")
         assert juju_backend.wait_calls == [target_model]
         assert unsealer.calls == [(target_model, False)]
+        assert unsealer.calls[0][0].uri == "target-ctrl:alice/test-model"
 
     def test_migration_timeout_reports_source_status_before_unsealing(self) -> None:
         juju_backend = JujuBackendStub()
@@ -99,9 +102,9 @@ class TestGenericUnsealVaultJujuExtension:
         client = JujuClient(juju_backend, logging.getLogger("test"), [GenericUnsealVaultJujuExtension(unsealer)])
 
         with pytest.raises(JujuMigrationError) as error:
-            client.migrate_model("test-model", "source-ctrl", "target-ctrl")
+            client.migrate_model(JujuModelHandle(model="test-model", controller="source-ctrl"), "target-ctrl")
 
-        assert error.value.cause == "model has been removed"
+        assert error.value.causes == ["aborted", "model has been removed"]
         assert isinstance(error.value.__cause__, JujuWaitTimeoutError)
         assert unsealer.calls == []
 
@@ -127,7 +130,7 @@ class TestUnsealVaultK8sJujuExtension:
         extension.post_scale(TEST_MODEL, "vault-k8s", 3)
         extension.post_restart_unit(TEST_MODEL, "vault-k8s/0")
         client = JujuClient(juju, logging.getLogger("test"), [extension])
-        client.migrate_model("test-model", "source-controller", "target-controller")
+        client.migrate_model(JujuModelHandle(model="test-model", controller="source-controller"), "target-controller")
 
         target_model = JujuModelHandle(controller="target-controller", model="test-model")
         assert unsealer.calls == [
