@@ -7,8 +7,10 @@ which Test Observer stores per execution with a `charm_qa:` prefix.
 
 ## Reading a run
 
-- Supporting charm revisions are only in `charm_qa:charm:<name>:revision`; the
-  artefact version is the tested charm's revision.
+- The artefact version is the tested charm's revision.
+  `charm_qa:charm:<name>:revision` records every deployed charm, tested and
+  supporting, once the model has applications; a run that fails earlier has
+  only the artefact version.
 - `charm_qa:failure:*` summarizes why the run failed: charm statuses after a
   Juju wait timeout, failed CLI commands, validator checks, and bundle
   building diagnostics. It is merged across test cases, so use the test
@@ -24,7 +26,7 @@ Scope rules with the categories CIT records:
 
 - tested charm: `artefacts` and exact `artefact_versions`; use a track only
   when the failure applies to every revision in it;
-- supporting charm: `charm_qa:charm:<name>:revision`;
+- any deployed charm, tested or supporting: `charm_qa:charm:<name>:revision`;
 - failure signature: a `charm_qa:failure:*` value, together with
   `test_case_names` and `FAILED`, because execution metadata matches every
   result in the execution.
