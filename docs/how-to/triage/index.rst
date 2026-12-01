@@ -2,7 +2,7 @@ Triage policies
 ===============
 
 These policies decide how failed test results are investigated and tracked.
-Use :doc:`issue-categories` to frame and label issues in this repository.
+Use :doc:`../issue-categories` to frame and label issues in this repository.
 
 Ownership
 ---------
