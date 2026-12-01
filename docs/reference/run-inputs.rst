@@ -29,7 +29,7 @@ State: overrides
 ----------------
 
 A proposed separate state input carries ``current_state``, bundles keyed by
-model, existing clouds, controllers and models, and eventually other provided
+model role, existing clouds, controllers and models, and eventually other provided
 resources. These override resources the suite would otherwise create and must
 be checked against the spec and live state before mutation. Credentials are
 referenced, not embedded.
@@ -40,6 +40,16 @@ size limits must support this handoff and are undecided with the scheduler.
 Checkpoint writing, validation of hand-edited state and cleanup ownership are
 also open. References may not be portable across runners; state files and
 bundles still require access controls and secret handling.
+
+Supplied bundles are standard Juju bundles. Because a bundle does not create
+the controllers or models it is deployed to, supplied bundles use placeholder
+names in ``saas`` offer URLs instead of real controller, model and owner names.
+The ``target`` and ``neighbor`` placeholders refer to the run's models; the
+suite owns their real names and substitutes them before deployment. Service
+placeholders, such as a future ``cos``, refer to offers provided by the
+environment and are substituted by the extension for that service. An unknown
+placeholder fails before deployment. Bundles therefore do not depend on the
+selected environment or generated names.
 
 Environment and setup: where
 ----------------------------
@@ -53,7 +63,10 @@ environment slot and passed to the suite.
 
 The proposed setup contract takes per-role features: exactly one substrate
 (``k8s-api``, ``lxd-api``, or ``o7k-api``) and zero or more services such as
-``s3-api``. Architecture features are matching data, not setup inputs.
+``s3-api`` or a future ``cos``. Service requirements come from the planned
+bundle, not the topology. An environment advertises a service by name and keeps
+its details, such as credential references or offer URLs, separately.
+Architecture features are matching data, not setup inputs.
 Single-model runs need only target model features, even when they have a
 neighbor charm. This would replace the workflow's hardcoded ``CLOUD_FEATURES``.
 
