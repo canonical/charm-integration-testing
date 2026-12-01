@@ -442,3 +442,121 @@ def test_selected_test_unreachable_from_starting_state_is_skipped(pytester: Pyte
     # THEN the unreachable test is skipped and the rest of the plan still runs
     result.assert_outcomes(passed=2, skipped=1)
     result.stdout.fnmatch_lines(["*test_build SKIPPED*", "*SKIPPED*no recovery path could bridge the gap*"])
+
+
+def test_selected_multi_requires_test_can_make_destination_reachable(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=[State.NO_CONTROLLER, State.EMPTY_MODEL], provides=State.EMPTY_MODEL)
+            def test_advance():
+                pass
+
+            @pytest.mark.state(requires=State.EMPTY_MODEL)
+            def test_destination():
+                pass
+            """
+        )
+    )
+
+    result = pytester.runpytest("-v", "--current-state", "no_controller")
+
+    result.assert_outcomes(passed=2)
+    result.stdout.fnmatch_lines(["*test_advance PASSED*", "*test_destination PASSED*"])
+
+
+def test_unselected_multi_requires_test_is_not_injected(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=[State.NO_CONTROLLER, State.EMPTY_MODEL], provides=State.EMPTY_MODEL)
+            def test_advance():
+                pass
+
+            @pytest.mark.state(requires=State.EMPTY_MODEL)
+            def test_destination():
+                pass
+            """
+        )
+    )
+
+    result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "test_destination")
+
+    result.assert_outcomes(skipped=1, deselected=1)
+    result.stdout.no_fnmatch_line("*test_advance PASSED*")
+
+
+def test_planner_backtracks_between_selected_transitions_at_start(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.DEPLOYED)
+            def test_terminal():
+                pass
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL)
+            def test_reversible():
+                pass
+
+            @pytest.mark.state(requires=State.EMPTY_MODEL, provides=State.NO_CONTROLLER, bridge_only=True)
+            def test_return():
+                pass
+            """
+        )
+    )
+
+    result = pytester.runpytest("-v", "--current-state", "no_controller")
+
+    result.assert_outcomes(passed=3)
+    result.stdout.fnmatch_lines(["*test_reversible PASSED*", "*test_return PASSED*", "*test_terminal PASSED*"])
+
+
+def test_incompatible_destinations_skip_only_unreachable_test(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL, bridge_only=True)
+            def test_first_branch():
+                pass
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.DEPLOYED, bridge_only=True)
+            def test_second_branch():
+                pass
+
+            @pytest.mark.state(requires=State.EMPTY_MODEL)
+            def test_first_destination():
+                pass
+
+            @pytest.mark.state(requires=State.DEPLOYED)
+            def test_second_destination():
+                pass
+
+            @pytest.mark.state(requires=State.DEPLOYED)
+            def test_third_destination():
+                pass
+            """
+        )
+    )
+
+    result = pytester.runpytest("-v", "-rs", "--current-state", "no_controller")
+
+    result.assert_outcomes(passed=3, skipped=1)
+    result.stdout.fnmatch_lines(
+        ["*test_second_destination PASSED*", "*test_third_destination PASSED*", "*test_first_destination SKIPPED*"]
+    )

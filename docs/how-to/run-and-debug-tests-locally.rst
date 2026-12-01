@@ -281,7 +281,8 @@ logs live to your terminal.
 The ``--current-state`` option tells the scheduler the current state of
 the environment so it knows which setup steps (if any) still need to run:
 
-- ``no_controller`` — no Juju controller exists yet (default)
+- ``no_bundle`` — build the bundle before creating a controller (default)
+- ``no_controller`` — the bundle exists, but no Juju controller exists yet
 - ``no_model`` — a controller exists, but the model does not
 - ``empty_model`` — controller and model are ready but nothing is deployed
 - ``deployed`` — the charm bundle is already deployed; skip straight to
@@ -294,6 +295,8 @@ the environment so it knows which setup steps (if any) still need to run:
 Use a non-default ``--current-state`` when resuming a partial run or
 iterating locally against an already-deployed model to avoid re-running
 expensive setup transitions.
+Selected tests whose required state cannot be reached are reported as skipped;
+for example, ``test_build_bundle`` is skipped when starting at ``no_controller``.
 
 The ``--juju-model-config`` file is optional. If omitted, tests create the model
 without extra configuration; if provided, pass a JSON object of string keys and values
