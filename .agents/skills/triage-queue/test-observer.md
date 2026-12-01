@@ -1,7 +1,7 @@
-# How CIT uses Test Observer
+# How the test suite uses Test Observer
 
-Each Test Observer test execution is one CIT run of a test plan against the
-tested charm revision, which is the artefact. Each test case is a test result.
+Each Test Observer test execution is one run of a test plan by the suite against
+the tested charm revision, which is the artefact. Each test case is a test result.
 The suite records [execution metadata](../../../docs/reference/execution-metadata.rst),
 which Test Observer stores per execution with a `charm_qa:` prefix.
 
@@ -22,7 +22,7 @@ which Test Observer stores per execution with a `charm_qa:` prefix.
 
 ## Attachment rules
 
-Scope rules with the categories CIT records:
+Scope rules with the categories the suite records:
 
 - tested charm: `artefacts` and exact `artefact_versions`; use a track only
   when the failure applies to every revision in it;
