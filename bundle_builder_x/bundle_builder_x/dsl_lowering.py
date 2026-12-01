@@ -534,6 +534,23 @@ def _build_mismatch_tag(
     )
 
 
+def _emit_track_membership_hints(track_set: _ChannelSet, required_track: str, ctx: LoweringContext) -> None:
+    """Hint the builder to re-fetch connected peers on a track required by membership."""
+    matching = [entry for entry in track_set.entries if entry.value == required_track]
+    coverage = z3.Or([entry.condition for entry in matching]) if matching else z3.BoolVal(False)
+    anchor = CharmPayload(charm_name=ctx.domain_charm.spec.name, charm_id=ctx.charm_id)
+    for entry in track_set.entries:
+        if entry.charm_id == ctx.charm_id or entry.endpoint is None or entry.value == required_track:
+            continue
+        block_cond = z3.And(entry.condition, z3.Not(coverage))
+        ctx.sub_assertions.append(
+            SubAssertion(
+                expr=z3.Implies(block_cond, z3.BoolVal(False)),
+                tag=_build_mismatch_tag(entry, "track", required_track, anchor),
+            )
+        )
+
+
 def _emit_channel_mismatch_hints(
     op: str,
     l_lowered: _LoweredValue,
@@ -1020,10 +1037,23 @@ def _lower(expr: AnyExpr, ctx: LoweringContext) -> _LoweredValue:  # noqa: C901
                 return z3.Not(result) if negated else result
 
             # Feature membership: "str" in features(endpoint[x])
-            if isinstance(element, StrLit) and collection.dsl_type == DSLType.SET_STR:
+            if isinstance(element, StrLit) and isinstance(collection, FeaturesExpr):
                 features_dict = _lower_as_features(collection, ctx)
                 membership: z3.ExprRef = features_dict.get(element.value, z3.BoolVal(False))
                 return z3.Not(membership) if negated else membership
+
+            if (
+                not negated
+                and isinstance(element, StrLit)
+                and isinstance(collection, TracksExpr)
+                and isinstance(collection.arg, CharmsExpr)
+                and _extract_endpoint_name(collection.arg) is not None
+            ):
+                track_set = _lower(collection, ctx)
+                if isinstance(track_set, _ChannelSet):
+                    _emit_track_membership_hints(track_set, element.value, ctx)
+                    # Keep the mismatch tags in the unsat core so the builder can re-fetch the peer on this track.
+                    return z3.BoolVal(True)
 
             # General scalar in collection (e.g. config in runtime set)
             result = _lower_in(element, collection, ctx)

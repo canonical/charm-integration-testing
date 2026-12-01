@@ -33,6 +33,50 @@ from .conftest import CharmhubClientStub, build_single_model, make_charm
 class TestVersionCompatibility:
     """Section 8: Peer channel/version compatibility for clustered charms."""
 
+    def test_track_membership_selects_required_provider_track(self) -> None:
+        discourse = make_charm(
+            "discourse-k8s",
+            endpoints={
+                "database": CharmEndpoint(
+                    type=EndpointType.REQUIRES,
+                    interface="postgresql_client",
+                    features=frozenset({"plugin_vector"}),
+                ),
+            },
+            constraint_strs=['bool(endpoint[database]) => "16" in tracks(charms(endpoint[database]))'],
+        )
+        postgresql_14 = make_charm(
+            "postgresql-k8s",
+            endpoints={
+                "database": CharmEndpoint(
+                    type=EndpointType.PROVIDES,
+                    interface="postgresql_client",
+                    features=frozenset({"plugin_vector"}),
+                ),
+            },
+            channel="14/stable",
+        )
+        postgresql_16 = make_charm(
+            "postgresql-k8s",
+            endpoints={
+                "database": CharmEndpoint(
+                    type=EndpointType.PROVIDES,
+                    interface="postgresql_client",
+                    features=frozenset({"plugin_vector"}),
+                ),
+            },
+            channel="16/stable",
+        )
+        builder = BundleBuilder(charmhub_client=CharmhubClientStub(discourse, postgresql_14, postgresql_16))
+
+        bundle = build_single_model(
+            builder,
+            applications={"discourse": AppSpec(charm="discourse-k8s")},
+        )
+
+        postgresql = next(app for app in bundle.applications.values() if app.charm.name == "postgresql-k8s")
+        assert postgresql.charm.channel.track == "16"
+
     def test_same_track_peers_replicate_successfully(self) -> None:
         # GIVEN postgresql-k8s on 14/stable with cyclic replication endpoints and
         # a version compatibility constraint (all peers must share the same track)
