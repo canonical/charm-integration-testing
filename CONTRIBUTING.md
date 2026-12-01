@@ -183,7 +183,7 @@ to run them in the sandbox.
 For issue scope and category guidance, see [Issue categories](docs/how-to/issue-categories.rst).
 
 For how failed test results are investigated and tracked, see
-[Triage policies](docs/how-to/triage-policies.rst).
+[Triage policies](docs/how-to/triage/index.rst).
 
 ## Pull requests
 

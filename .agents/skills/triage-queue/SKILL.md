@@ -11,12 +11,14 @@ Decide who owns each failure and which issue tracks it, with evidence that
 supports the decision.
 
 The policies are defined in
-[triage policies](../../../docs/how-to/triage-policies.rst). Use
+[triage policies](../../../docs/how-to/triage/index.rst). Use
 [issue categories](../../../docs/how-to/issue-categories.rst) for framing and
 labels, and [file-issue](../file-issue/SKILL.md) when filing.
 
 Only file issues, register issues in Test Observer, attach issues, create
-attachment rules, or request reruns when the user authorizes it. Without authorization, report what you would do.
+attachment rules, link sub-issues, or request reruns when the user authorizes
+it. Without authorization, report what you would do. This applies to every
+step and file in this skill.
 
 ## Workflow
 
@@ -29,7 +31,7 @@ attachment rules, or request reruns when the user authorizes it. Without authori
    metadata.
 3. **Find the first failure.** Read the full JUnit traceback, the CI log
    (`gh run view <run-id> --repo canonical/charm-integration-testing --log`),
-   and the Juju logs. Ignore failures and skips caused by an earlier one.
+   and the Juju logs.
 4. **Check existing tracking.** Search Test Observer issues and GitHub issues
    in this repository and the charm's repository. Check each candidate's
    state, linked fix, and whether the fix is in the deployed revision; see
@@ -40,10 +42,10 @@ attachment rules, or request reruns when the user authorizes it. Without authori
    reproduction is needed and feasible. Use only run-owned models and
    resources, verify both Juju status and workload health, and clean up only
    what you created.
-6. **Track it.** With authorization, file or reuse an issue, register it in
-   Test Observer, and attach the reviewed results; see [test-observer.md](test-observer.md).
+6. **Track it.** File or reuse an issue, register it in Test Observer, and
+   attach the reviewed results; see [test-observer.md](test-observer.md).
 
 ## Report
 
 For each failure, report the owner, the issue, the evidence, and what is still
-unverified. Distinguish static inspection from live reproduction.
+unverified.
