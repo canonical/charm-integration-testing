@@ -141,24 +141,10 @@ under `validators/<name>/` with passing `dev-validate` output.
    print("Requirers:", sorted(requirers))
    ```
 
-3. Write `/tmp/spec.yaml` describing a minimal two-charm deployment. Use a
-   dedicated model name like `<interface>-test` (not `testing`) so the
-   deployment is isolated and easy to clean up.
+3. Deploy the provider and requirer in a dedicated `<interface>-test` model,
+   following steps 2 and 3 of [test-validator](../test-validator/SKILL.md).
 
-4. Create the model and generate the bundle:
-   ```
-   juju add-model <interface>-test
-   mise run bundle:build-x -- --spec /tmp/spec.yaml --output-bundles /tmp/bundles/
-   ```
-
-5. Deploy:
-   ```
-   juju deploy /tmp/bundles/<interface>-test.yaml -m <interface>-test
-   juju wait-for application <provider> -m <interface>-test --timeout 10m
-   juju wait-for application <requirer> -m <interface>-test --timeout 10m
-   ```
-
-6. Create the validator package skeleton:
+4. Create the validator package skeleton:
    - `validators/<name>/__init__.py`
    - `validators/<name>/validator.py`  (class extending `BaseValidator`)
    - `validators/<name>/pyproject.toml`  (with correct entry point)
@@ -166,7 +152,7 @@ under `validators/<name>/` with passing `dev-validate` output.
    - `validators/<name>/tests/unit/__init__.py`
    - `validators/<name>/tests/unit/test_validator.py`
 
-7. Wire the new validator package into project dependencies:
+5. Wire the new validator package into project dependencies:
    - Add `validators-<name>` to `validators/runner/pyproject.toml` dependencies.
    - Add `"validators-<name>" = { workspace = true }` to
      `[tool.uv.sources]` in the root `$PROJECT_ROOT/pyproject.toml` if it is
@@ -176,20 +162,20 @@ under `validators/<name>/` with passing `dev-validate` output.
    - Run `uv lock` and `mise run setup -- --group development` from
      `$PROJECT_ROOT` so the workspace and installed environment are current.
 
-8. Run and iterate:
+6. Run and iterate:
    ```
    mise run sandbox:dev-validate -- --model <interface>-test --app <requirer> --reinstall
    ```
    Read the JSON output. Fix checks that fail. Repeat until all PASS.
 
-9. Run code quality checks from `$PROJECT_ROOT` and fix any issues:
+7. Run code quality checks from `$PROJECT_ROOT` and fix any issues:
    ```
    mise run format
    mise run lint
    ```
    Do not finish while either command fails.
 
-10. **Self-review.** Read every file in `validators/<name>/` and check each
+8. **Self-review.** Read every file in `validators/<name>/` and check each
     item below. Fix any issue found, then re-run format/lint if you made changes.
 
     **Structure**
@@ -231,41 +217,13 @@ under `validators/<name>/` with passing `dev-validate` output.
       level SKIPPED.
     - All external I/O is mocked with `unittest.mock.patch`.
 
-11. Produce verification evidence (workload-up and workload-down). Run at the
-    **highest level the validator supports** (check `validate()` in `validator.py`
-    -- use `deep` if implemented, otherwise `simple`):
-    ```
-    mise run sandbox:verify-validator -- \
-      --model <interface>-test \
-      --app <requirer> \
-      --provider <provider> \
-      --validator <name> \
-      --level <highest-supported-level> \
-      --output-dir $PROJECT_ROOT/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)
-    ```
-    If the backend is a raw Kubernetes deployment (not a Juju app — e.g. MinIO for `s3`),
-    the default `juju scale-application` down step won't break connectivity because the
-    Juju databag retains credentials even at 0 units. In that case use `--down-cmd` and
-    `--restore-cmd` to scale the k8s deployment directly:
-    ```
-    mise run sandbox:verify-validator -- \
-      --model <interface>-test \
-      --app <requirer> \
-      --provider <provider> \
-      --validator <name> \
-      --level <highest-supported-level> \
-      --output-dir $PROJECT_ROOT/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S) \
-      --down-cmd "sudo k8s kubectl scale deployment <backend> -n <interface>-test --replicas=0 && sleep 5" \
-      --restore-cmd "sudo k8s kubectl scale deployment <backend> -n <interface>-test --replicas=1 && sleep 15"
-    ```
-    The report is written to the `--output-dir` and persists on the host at
-    `development-sandbox/reports/`. Include the `summary.txt` and `report.json`
-    paths in your completion summary.
+9. Produce workload-up and workload-down verification evidence with
+    `sandbox:verify-validator`, following step 5 of
+    [test-validator](../test-validator/SKILL.md). Include the `summary.txt` and
+    `report.json` paths in your completion summary.
 
-12. When done, destroy the dedicated model:
-   ```
-   juju destroy-model <interface>-test --destroy-storage --no-prompt
-   ```
+10. When done, destroy the dedicated model as in step 7 of
+    [test-validator](../test-validator/SKILL.md).
 
 ## Common patterns
 
