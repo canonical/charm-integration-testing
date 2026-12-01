@@ -1,14 +1,18 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 import test_suite
 from pydantic import ValidationError
-from test_suite.fixtures.run_spec import RunSpec, _spec_options
+from test_suite.fixtures.run_spec import RunSpec
+
+pytest_plugins = ["pytester"]
 
 _SUITE = Path(test_suite.__file__).parent
 _EXAMPLE = _SUITE.parents[1] / "docs" / "reference" / "run-spec.example.yaml"
@@ -70,25 +74,78 @@ def test_invalid_spec_is_rejected(data: dict[str, object]) -> None:
         RunSpec.model_validate(data)
 
 
-@pytest.mark.parametrize(
-    ("topology", "same_controller"),
-    [("single-model", False), ("cross-model", True), ("cross-controller", False)],
-)
-def test_spec_maps_to_suite_options(topology: str, same_controller: bool) -> None:
-    spec = RunSpec.model_validate(
+_PROBE = """
+import json
+
+
+def test_probe(request, run_spec, target_charm, target_application, target_revision, same_controller):
+    print("PROBE " + json.dumps(
         {
-            "model_topology": topology,
-            "target": {"charm": "a", "application": "a", "endpoint": "e", "revision": 7},
-            "neighbor": {"charm": "b", "application": "b", "endpoint": "f"},
+            "topology": run_spec.model_topology,
+            "charm": target_charm,
+            "application": target_application,
+            "revision": target_revision,
+            "same_controller": same_controller,
         }
+    ))
+"""
+
+
+def _probe(pytester: pytest.Pytester, *args: str) -> dict[str, object]:
+    pytester.makeconftest(
+        """
+        from test_suite.conftest import pytest_addoption, target_charm, target_application, target_revision
+
+        pytest_plugins = ["test_suite.fixtures.controller_spec", "test_suite.fixtures.run_spec"]
+        """
+    )
+    pytester.makepyfile(test_probe=_PROBE)
+    result = pytester.runpytest_subprocess("-s", "-q", "-p", "no:cacheprovider", *args)
+    result.assert_outcomes(passed=1)
+    line = next(line for line in result.outlines if line.startswith("PROBE "))
+    return cast(dict[str, object], json.loads(line.removeprefix("PROBE ")))
+
+
+def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:
+    spec = pytester.path / "spec.yaml"
+    spec.write_text(
+        _SPEC.format(topology="cross-model", test="test_probe"),
+        encoding="utf-8",
     )
 
-    options = _spec_options(spec)
+    probed = _probe(pytester, "--run-spec", str(spec), "--neighbor-cloud", "n")
 
-    assert options["target_revision"] == "7"
-    assert options["target_channel"] == "default"
-    assert options["neighbor_charm"] == "b"
-    assert options["same_controller"] is same_controller
+    assert probed == {
+        "topology": "cross-model",
+        "charm": "postgresql-k8s",
+        "application": "postgresql",
+        "revision": 468,
+        "same_controller": True,
+    }
+
+
+def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
+    probed = _probe(
+        pytester,
+        "--target-charm",
+        "postgresql-k8s",
+        "--target-application",
+        "postgresql",
+        "--target-revision",
+        "468",
+        "--neighbor-cloud",
+        "n",
+        "-W",
+        "ignore::pytest.PytestDeprecationWarning",
+    )
+
+    assert probed == {
+        "topology": "cross-controller",
+        "charm": "postgresql-k8s",
+        "application": "postgresql",
+        "revision": 468,
+        "same_controller": False,
+    }
 
 
 def test_spec_selects_only_its_tests(tmp_path: Path) -> None:
