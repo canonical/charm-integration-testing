@@ -280,7 +280,7 @@ a skip must not hide.
      python3 -c "import json,sys; m=json.load(sys.stdin)['channel-map']; [print(e['channel']['track']+'/'+e['channel']['risk'], sorted(e['revision']['metadata'].get('requires',{}).keys()), sorted(e['revision']['metadata'].get('provides',{}).keys())) for e in m]"
    ```
    Group the output by distinct endpoint sets to determine how many criteria blocks are needed.
-3. Group tracks by endpoint set: identify which tracks have the same endpoints (one criteria block per distinct generation). Keep the newest relevant generation in the final no-criteria block; add specific criteria for older generations that need different overrides, so newly published channels inherit the latest known metadata.
+3. Group published channels by endpoint set and override behavior across track, risk, and base. Add specific criteria for known channel groups that differ from the forward-looking default. The final block without criteria applies to every unmatched channel, including all newly published tracks and channels, so base it on the most likely correct metadata for future releases.
 4. For each endpoint in each generation, check source code and classify as Required, Optional, or Meaning-2-optional.
 5. Identify any constraints needed: at-least-one patterns, TLS implications, version-track matching, cyclic dependencies.
 6. Write the YAML following the schema in `bundle_builder_x/bundle_builder_x/overrides.py`.
@@ -669,7 +669,7 @@ If the bundle pulls in something unexpected, check whether that endpoint should 
 
 6. **Deleting deprecated endpoints instead of marking optional.** Deprecated endpoints must remain in metadata for upgrade compatibility. Keep them, add `optional: true`.
 
-7. **Misusing the default block.** Criteria blocks are evaluated top-to-bottom; only the first matching block applies. Put older, generation-specific tracks first and leave the newest relevant generation to the final no-criteria block. For example, with 14/stable, 14/edge, and 16/edge published, match track 14 explicitly and let the default represent 16/edge; a later 16/stable channel will then inherit it. When a newer generation changes the relevant metadata, add specific criteria for the previous generation and let the new one use the default.
+7. **Misusing the default block.** Criteria blocks are evaluated top-to-bottom; only the first matching block applies. The final block without criteria applies to every unmatched channel, including all newly published tracks and channels. Base it on the most likely correct metadata for future releases, and add specific criteria for known exceptions, including risk or base variants within a track. For example, match 14/stable and 14/edge explicitly and let the default represent 16/edge, so a later 16/stable inherits it. If an override only applies to 1.31/edge on Ubuntu 26.04, match that variant explicitly and keep the no-criteria block for the forward-looking default.
 
 8. **Confusing scope:container endpoints.** Subordinate attachment points are always required. Never mark them optional.
 
