@@ -132,3 +132,9 @@ The current environment inputs also identify slots in the workflow run name.
 The proposed ``reservation_id`` separates that bookkeeping from setup. The
 proposed ``current_state``, ``target_bundle`` and ``neighbor_bundle`` inputs
 carry state.
+
+GitHub limits a dispatch to 25 inputs and a 65,535-character payload. Adding
+the proposed setup, reservation and state inputs to today's 18 inputs reaches
+that limit, so a single run spec input must replace the individual charm
+inputs first. Both bundles share the payload limit; how oversized bundles are
+handled is open.
