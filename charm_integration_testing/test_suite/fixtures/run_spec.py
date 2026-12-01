@@ -15,6 +15,8 @@ import pytest
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+ModelTopology = Literal["single-model", "cross-model", "cross-controller"]
+
 _STRICT = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
@@ -42,7 +44,7 @@ class RunSpec(BaseModel):
 
     model_config = _STRICT
 
-    model_topology: Literal["single-model", "cross-model", "cross-controller"] = "single-model"
+    model_topology: ModelTopology = "single-model"
     target: TargetSpec
     neighbor: CharmSpec | None = None
     tests: list[str] | None = Field(default=None, min_length=1)
@@ -63,63 +65,82 @@ class RunSpec(BaseModel):
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-_RUN_SPEC_KEY = pytest.StashKey[RunSpec]()
+RUN_SPEC_KEY = pytest.StashKey[RunSpec]()
+
+# TODO(#1386): Remove with the deprecated options, along with _spec_from_options.
+_DEPRECATED_OPTIONS = {
+    "target_charm": "--target-charm",
+    "target_application": "--target-application",
+    "target_endpoint": "--target-endpoint",
+    "target_channel": "--target-channel",
+    "target_revision": "--target-revision",
+    "target_series": "--target-series",
+    "target_downgrade_revision": "--target-downgrade-revision",
+    "neighbor_charm": "--neighbor-charm",
+    "neighbor_application": "--neighbor-application",
+    "neighbor_endpoint": "--neighbor-endpoint",
+    "same_controller": "--same-controller",
+}
 
 
-def _spec_options(spec: RunSpec) -> dict[str, object]:
-    """Map *spec* to the suite options it replaces, as ``dest -> value``."""
-    target = spec.target
-    options: dict[str, object] = {
-        "target_charm": target.charm,
-        "target_application": target.application,
-        "target_endpoint": target.endpoint,
-        "target_channel": target.channel or "default",
-        "target_revision": "default" if target.revision is None else str(target.revision),
-        "target_series": target.series or "default",
-        "target_downgrade_revision": (
-            "default" if target.downgrade_revision is None else str(target.downgrade_revision)
-        ),
-        "same_controller": spec.model_topology == "cross-model",
-    }
-    if spec.neighbor is not None:
-        options |= {
-            "neighbor_charm": spec.neighbor.charm,
-            "neighbor_application": spec.neighbor.application,
-            "neighbor_endpoint": spec.neighbor.endpoint,
-        }
-    return options
+def _deprecated_option(config: pytest.Config, dest: str) -> str | None:
+    value = getattr(config.option, dest)
+    return None if value in (None, False, "default") else value
 
 
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--run-spec",
-        type=str,
-        default=None,
-        help=(
-            "Path to a run spec YAML file describing the target, neighbor, model topology and tests. "
-            "Replaces the individual charm options and --same-controller."
-        ),
+def _deprecated_revision(config: pytest.Config, dest: str) -> int | None:
+    value = _deprecated_option(config, dest)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        pytest.exit(f"{_DEPRECATED_OPTIONS[dest]} must be an integer or 'default', got {value!r}.", returncode=4)
+
+
+def _spec_from_options(config: pytest.Config) -> RunSpec:
+    """Build a spec from the deprecated charm options.
+
+    These options may be partial (for example only an application when starting from a
+    deployed model), so the spec is not validated; fixtures fail when a test needs a
+    missing field, and controller_spec validates the topology options.
+    """
+    # Partial values are expected here, so required fields may be None.
+    target = TargetSpec.model_construct(
+        charm=_deprecated_option(config, "target_charm"),  # type: ignore[arg-type]
+        application=_deprecated_option(config, "target_application"),  # type: ignore[arg-type]
+        endpoint=_deprecated_option(config, "target_endpoint"),
+        channel=_deprecated_option(config, "target_channel"),
+        revision=_deprecated_revision(config, "target_revision"),
+        series=_deprecated_option(config, "target_series"),
+        downgrade_revision=_deprecated_revision(config, "target_downgrade_revision"),
     )
+    neighbor_fields = {
+        "charm": _deprecated_option(config, "neighbor_charm"),
+        "application": _deprecated_option(config, "neighbor_application"),
+        "endpoint": _deprecated_option(config, "neighbor_endpoint"),
+    }
+    neighbor = None
+    if any(neighbor_fields.values()):
+        neighbor = CharmSpec.model_construct(**neighbor_fields)  # type: ignore[arg-type]
+    model_topology: ModelTopology
+    if config.option.same_controller:
+        model_topology = "cross-model"
+    elif config.getoption("--neighbor-cloud", default=None) is not None:
+        model_topology = "cross-controller"
+    else:
+        model_topology = "single-model"
+    return RunSpec.model_construct(model_topology=model_topology, target=target, neighbor=neighbor, tests=None)
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_configure(config: pytest.Config) -> None:
-    """Apply the run spec before other plugins validate the options it sets."""
-    raw_path = config.getoption("--run-spec", default=None)
-    if raw_path is None:
-        return
-    path = Path(raw_path)
+def _load_spec(config: pytest.Config, path: Path) -> RunSpec:
     try:
         spec = RunSpec.from_file(path)
     except (OSError, yaml.YAMLError, ValidationError) as exc:
         pytest.exit(f"Invalid run spec {path}: {exc}", returncode=4)
 
-    options = _spec_options(spec)
-    # TODO(#1386): Drop this check once the individual options are removed.
     conflicting = sorted(
-        "--" + dest.replace("_", "-")
-        for dest in options
-        if getattr(config.option, dest) not in (None, False, "default")
+        option for dest, option in _DEPRECATED_OPTIONS.items() if _deprecated_option(config, dest) is not None
     )
     if conflicting:
         pytest.exit(f"--run-spec cannot be combined with {', '.join(conflicting)}.", returncode=4)
@@ -131,16 +152,49 @@ def pytest_configure(config: pytest.Config) -> None:
             "to be set only for cross-model and cross-controller topologies.",
             returncode=4,
         )
+    return spec
 
-    for dest, value in options.items():
-        setattr(config.option, dest, value)
-    config.stash[_RUN_SPEC_KEY] = spec
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--run-spec",
+        type=str,
+        default=None,
+        help=(
+            "Path to a run spec YAML file describing the target, neighbor, model topology and tests. "
+            "Replaces the deprecated individual charm options and --same-controller."
+        ),
+    )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Resolve the run spec before other plugins validate options that depend on it."""
+    raw_path = config.getoption("--run-spec", default=None)
+    if raw_path is not None:
+        config.stash[RUN_SPEC_KEY] = _load_spec(config, Path(raw_path))
+        return
+    used = sorted(
+        option for dest, option in _DEPRECATED_OPTIONS.items() if _deprecated_option(config, dest) is not None
+    )
+    if used:
+        config.issue_config_time_warning(
+            pytest.PytestDeprecationWarning(f"Deprecated options {', '.join(used)}: use --run-spec instead."),
+            stacklevel=2,
+        )
+    config.stash[RUN_SPEC_KEY] = _spec_from_options(config)
+
+
+@pytest.fixture(scope="session")
+def run_spec(request: pytest.FixtureRequest) -> RunSpec:
+    """The charms, model topology and tests for this run."""
+    return request.config.stash[RUN_SPEC_KEY]
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Keep only the spec's tests, before the scheduler plans the run."""
-    spec = config.stash.get(_RUN_SPEC_KEY, None)
+    spec = config.stash.get(RUN_SPEC_KEY, None)
     if spec is None or spec.tests is None:
         return
     wanted = set(spec.tests)

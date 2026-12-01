@@ -9,6 +9,7 @@ from juju import JujuModelHandle
 from pydantic import TypeAdapter, ValidationError
 from utils import generate_juju_name
 
+from test_suite.fixtures.run_spec import RUN_SPEC_KEY, RunSpec
 from test_suite.scheduler.states import STATES_WITHOUT_EXISTING_CONTROLLER, STATES_WITHOUT_EXISTING_MODEL, State
 
 
@@ -53,7 +54,7 @@ def _validate_cmr_options(
 
     if same_controller and neighbor_controller is not None:
         pytest.exit(
-            "--neighbor-controller must not be provided with --same-controller: the neighbor "
+            "--neighbor-controller must not be provided with --same-controller (cross-model topology): the neighbor "
             "model shares the target controller.",
             returncode=4,
         )
@@ -86,7 +87,7 @@ def _validate_cmr_options(
             and neighbor_controller == target_controller
         ):
             pytest.exit(
-                "--neighbor-controller must differ from --target-controller unless --same-controller is set.",
+                "--neighbor-controller must differ from --target-controller unless --same-controller (cross-model topology) is set.",
                 returncode=4,
             )
         if (
@@ -165,7 +166,7 @@ def pytest_configure(config: pytest.Config) -> None:
     neighbor_cloud = config.getoption("--neighbor-cloud", default=None)
     neighbor_controller = config.getoption("--neighbor-controller", default=None)
     neighbor_model = config.getoption("--neighbor-model", default=None)
-    same_controller = config.getoption("--same-controller", default=False)
+    same_controller = config.stash[RUN_SPEC_KEY].model_topology == "cross-model"
     is_cmr = neighbor_cloud is not None
 
     _validate_cmr_options(
@@ -400,9 +401,9 @@ def target_controller_bootstrap_metadata_source(request: pytest.FixtureRequest) 
 
 
 @pytest.fixture(scope="session")
-def same_controller(request: pytest.FixtureRequest) -> bool:
-    """True when the neighbor model shares the target controller (``--same-controller``)."""
-    return bool(request.config.getoption("--same-controller"))
+def same_controller(run_spec: RunSpec) -> bool:
+    """True when the neighbor model shares the target controller (cross-model topology)."""
+    return run_spec.model_topology == "cross-model"
 
 
 @pytest.fixture(scope="session")
