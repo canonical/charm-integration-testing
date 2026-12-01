@@ -42,9 +42,11 @@ instance.
 2. Before creating a rule, call `get_attachment_rule_filters(artefact_id,
    test_execution_id, test_result_id)` for a representative result. Build the
    narrowest rule that covers the failure, for example the failure signature,
-   test case, `FAILED`, and `charm` family. Scope the tested charm with
-   artefact version or track, and a supporting charm with
-   `charm_qa:charm:<name>:revision`.
+   test case, `FAILED`, and `charm` family. Scope the tested charm with exact
+   `artefact_versions`, and a supporting charm with
+   `charm_qa:charm:<name>:revision`. Scope by track only when the failure is
+   expected for every revision in that track, such as an incompatibility with
+   the track's workload version.
 3. Check the rule's `matching_test_results_count` against your own search. If
    they differ, find out why before attaching.
 4. Review the matching results, then attach with explicit `test_result_ids`.
