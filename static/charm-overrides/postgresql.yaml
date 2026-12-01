@@ -81,7 +81,6 @@ overrides:
           plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector,
           postgresql_16]
     constraints:
-      - 'bool(endpoint[database]) => "postgresql_16" in features(endpoint[database])'
       - &plugin_address_standardizer '"plugin_address_standardizer" in features(endpoint[database])
         => set(config[plugin_address_standardizer_enable])'
       - &plugin_address_standardizer_data_us '"plugin_address_standardizer_data_us"
