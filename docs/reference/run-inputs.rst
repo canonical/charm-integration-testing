@@ -34,11 +34,12 @@ resources. These override resources the suite would otherwise create and must
 be checked against the spec and live state before mutation. Credentials are
 referenced, not embedded.
 
-The schema and transport are undecided, as are checkpoint writing, validation
-of hand-edited state, cleanup ownership, and size limits. Whether the scheduler
-supplies its planned bundles or the run rebuilds them is also undecided.
-References may not be portable across runners; state files and bundles still
-require access controls and secret handling.
+The scheduler supplies its built bundles as state and starts the run at
+``no_controller``; the run does not rebuild them. State schema, transport and
+size limits must support this handoff and are undecided with the scheduler.
+Checkpoint writing, validation of hand-edited state and cleanup ownership are
+also open. References may not be portable across runners; state files and
+bundles still require access controls and secret handling.
 
 Environment and setup: where
 ----------------------------
@@ -70,7 +71,9 @@ using the channel mapping in CIT at the resolved commit. The builder uses the
 concrete version and setup installs the pinned version or revision rather than
 the moving channel. Reporting records the resolved version alongside the
 channel. An environment may restrict supported channels, particularly for
-remote controllers. Controller agent version handling remains to be defined.
+remote controllers. Bootstrap uses the agent version matching the installed
+client by default. A controller reused through a state override must also meet
+the run's requirements.
 
 The proposed ``reservation_id`` is opaque scheduler bookkeeping, written to
 the workflow run name; neither setup nor the suite interprets it.
