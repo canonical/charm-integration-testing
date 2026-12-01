@@ -11,7 +11,7 @@ from bundle_builder_x import Solution
 from .scheduler.states import State
 
 
-@pytest.mark.state(requires=State.NO_BUNDLE, provides=State.NO_CONTROLLER)
+@pytest.mark.state(requires=State.NO_BUNDLE, provides=State.NO_CONTROLLER, bridge_only=True)
 def test_build_bundle(
     request: pytest.FixtureRequest,
     bundle_mermaid_output: Path,

@@ -159,6 +159,16 @@ def bundle_builder(charmhub_client):
     return CountingBuilder(charmhub_client=charmhub_client)
 """
 
+# test_build_bundle is bridge_only, so a later state is needed to schedule it.
+_AFTER_BUILD = """
+import pytest
+from test_suite.scheduler.states import State
+
+@pytest.mark.state(requires=State.NO_CONTROLLER)
+def test_after_build():
+    pass
+"""
+
 
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
 def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool) -> None:
@@ -166,6 +176,10 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
     pytester.makeconftest(_FIXTURES + _CATALOG)
     pytester.makepyfile(
         test_00_selection="""
+        import pytest
+        from test_suite.scheduler.states import State
+
+        @pytest.mark.state(requires=State.NO_BUNDLE)
         def test_selection_before_export(target_resolved_charm, charmhub_client):
             default = charmhub_client.charm_from_store(charm_name="nrpe", ubuntu_arch="amd64")
             assert default.revision == 100
@@ -175,8 +189,11 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
         """,
         test_01_export="from test_suite.test_build_bundle import test_build_bundle",
         test_02_verify="""
+        import pytest
         import yaml
+        from test_suite.scheduler.states import State
 
+        @pytest.mark.state(requires=State.NO_CONTROLLER)
         def test_export_matches_target(target_resolved_charm, target_bundle, bundle_builder, bundle_solution):
             app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"]["target"]
             assert app["revision"] == target_resolved_charm.revision == 200
@@ -704,6 +721,7 @@ def test_failed_synthesis_is_shared_and_reported_by_build_test(pytester: pytest.
         def test_only_one_attempt(bundle_builder):
             assert bundle_builder.builds == 1
         """,
+        test_04_after_build=_AFTER_BUILD,
     )
     junit = pytester.path / "junit.xml"
 
@@ -736,8 +754,10 @@ def test_failed_synthesis_is_shared_and_reported_by_build_test(pytester: pytest.
     )
 
     # THEN resolution returns None, refresh can inspect it, and the build keeps its failure
-    result.assert_outcomes(passed=3, failed=1)
-    build = next(case for case in ElementTree.parse(junit).iter("testcase") if case.get("name") == "test_build_bundle")
+    result.assert_outcomes(passed=3, failed=1, skipped=1)
+    build = next(
+        case for case in ElementTree.parse(junit).iter("testcase") if case.get("name") == "[injected] test_build_bundle"
+    )
     failure = build.find("failure")
     assert failure is not None
     assert "UnsatisfiableBundleError" in failure.get("message", "")
@@ -826,6 +846,7 @@ def test_failed_synthesis_skips_only_charmlint(
         def test_only_one_attempt(bundle_builder):
             assert bundle_builder.builds == 1
         """,
+        test_04_after_build=_AFTER_BUILD,
     )
     junit = pytester.path / "junit.xml"
 
@@ -859,13 +880,13 @@ def test_failed_synthesis_skips_only_charmlint(
     )
 
     # THEN only linting skips, preserving the solver reason and original build failure
-    result.assert_outcomes(passed=1, failed=1, skipped=2)
+    result.assert_outcomes(passed=1, failed=1, skipped=3)
     cases = {case.get("name"): case for case in ElementTree.parse(junit).iter("testcase")}
     for name in ("test_charmlint", "test_charmlint_strict"):
         skipped = cases[name].find("skipped")
         assert skipped is not None
         assert "Target charm could not be resolved for linting." in skipped.get("message", "")
-    failure = cases["test_build_bundle"].find("failure")
+    failure = cases["[injected] test_build_bundle"].find("failure")
     assert failure is not None
     assert "UnsatisfiableBundleError" in failure.get("message", "")
     assert "charmlint must not run" not in result.stdout.str()

@@ -6,13 +6,17 @@
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 from collections import defaultdict
 from collections.abc import Callable, Generator
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
 import _pytest.outcomes
 import pytest
+import test_suite
 from test_suite.scheduler import plugin as _plugin_module
 from test_suite.scheduler.graph import StateGraph, StateTransition
 from test_suite.scheduler.plugin import (
@@ -2265,3 +2269,47 @@ class TestPytestRuntestProtocolRecovery:
         _drive_runtest_protocol(item, nextitem)
 
         assert item.session.items == [item, nextitem]
+
+
+class TestRealSuiteStartingStates:
+    """Collect the real suite to check which transitions are planned from a starting state."""
+
+    @staticmethod
+    def _collect(current_state: State) -> subprocess.CompletedProcess[str]:
+        suite = Path(test_suite.__file__).parent
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                suite.name,
+                "--collect-only",
+                "-q",
+                "--current-state",
+                current_state.value,
+                "--target-controller",
+                "controller",
+                "--target-cloud",
+                "cloud",
+            ],
+            cwd=suite.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_supplied_bundle_skips_build_bundle(self) -> None:
+        # WHEN the run starts with bundles already supplied
+        result = self._collect(State.NO_CONTROLLER)
+
+        # THEN planning succeeds without building a bundle
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "test_build_bundle" not in result.stdout
+
+    def test_missing_bundle_injects_build_bundle(self) -> None:
+        # WHEN the run starts without a bundle
+        result = self._collect(State.NO_BUNDLE)
+
+        # THEN the bundle is built as a bridge
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "[injected] test_build_bundle" in result.stdout
