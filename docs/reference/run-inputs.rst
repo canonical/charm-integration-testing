@@ -1,12 +1,12 @@
 Run input groups
 ================
 
-This is a proposal for `SQT-1464 <https://warthogs.atlassian.net/browse/SQT-1464>`_.
+This is a proposal for the `run inputs issue <https://warthogs.atlassian.net/browse/SQT-1464>`_.
 The grouped inputs and their validation are not implemented. The scheduler-side
-counterpart is `test-scheduler ADRs 0001 and 0002
-<https://github.com/canonical/test-scheduler/pull/169>`_.
+counterpart is architecture decision records 0001 and 0002 in
+``canonical/test-scheduler#169`` (internal).
 
-The run spec describes what the suite owns and realizes. Resources realized
+The run spec describes what the suite owns and sets up. Resources set up
 outside the suite are supplied separately. If the suite later takes over a
 resource, its intent can be added to the spec while an externally provided
 resource remains usable as an override.
@@ -73,7 +73,7 @@ environment has exactly one architecture, so it is used for matching, and setup
 passes the environment's architecture to the suite. A substrate is a setup
 input because one environment, such as a hosted runner, can provide several.
 Single-model runs need only target model features, even when they have a
-neighbor charm. This would replace the workflow's hardcoded ``CLOUD_FEATURES``.
+neighbor charm. This would replace the workflow's fixed ``CLOUD_FEATURES``.
 
 The proposed environment catalogue declares features, CMR compatibility
 groups, and slot-sharing rules for scheduler matching. Requirements use Juju's
