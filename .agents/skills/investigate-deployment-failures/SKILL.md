@@ -1,6 +1,6 @@
 ---
 name: investigate-deployment-failures
-description: Investigate, group, reproduce, and fix Test Observer deployment failures attributed to one charm, and record per-signature results in Jira. Use when asked to work a Jira ticket such as "Investigate and fix deployment failures caused by <charm>" (e.g. under epic SQT-1253), or to verify such an investigation after its fix merged.
+description: Investigate, group, reproduce, and fix Test Observer deployment failures attributed to one charm, record each signature in a GitHub issue linked in Test Observer, and summarize in Jira. Use when asked to work a Jira ticket such as "Investigate and fix deployment failures caused by <charm>" (e.g. under epic SQT-1253), or to verify such an investigation after its fix merged.
 ---
 
 # Task: investigate deployment failures caused by a charm
@@ -9,9 +9,12 @@ description: Investigate, group, reproduce, and fix Test Observer deployment fai
 
 Turn the `test_deploy` failures attributed to one charm X into a small set of
 failure signatures, reproduce each one, fix it once at the correct layer, verify
-the fix, and record results in Jira. Every signature must end fixed, tracked, or
-won't fix (with a reason). Example: SQT-1341 (opentelemetry-collector-k8s) is the
-pilot of the process defined in SQT-1340 for epic SQT-1253.
+the fix, and record each signature in its own GitHub issue in
+`canonical/charm-integration-testing`, linked to its results in Test Observer.
+Jira gets one summary comment that links those issues. Every signature must
+end fixed, tracked, or won't fix (with a reason). Example: SQT-1341
+(opentelemetry-collector-k8s) is the pilot of the process defined in SQT-1340
+for epic SQT-1253.
 
 **Inputs:** the Jira key of the investigation ticket (preferred), or a charm
 name. Any failure count in the ticket description is context only; the
@@ -57,9 +60,8 @@ filter fields; results matching the same filter are the same category:
   (usually the `application:` value), not on the whole set of values;
 - `environment_names`: optional.
 
-Keep signatures attachment-rule compatible so triage can reuse them. This skill
-does not create attachment rules or register issues in Test Observer; that is
-triage's job.
+Keep signatures attachment-rule compatible: step 7 turns each one into a Test
+Observer attachment rule on the signature's issue.
 
 ## Workflow
 
@@ -149,7 +151,7 @@ triage's job.
    | Bundle generation bug | Change `bundle_builder_x` following repo conventions. TODO: no dedicated skill yet |
    | Upstream (Juju, external) | `file-issue` |
    | Infrastructure | Escalate; record as tracked (escalation link), not ours to fix |
-   | Known, not worth fixing | Record as won't fix, with the reason; link a `wontfix` issue if one exists |
+   | Known, not worth fixing | Record as won't fix, with the reason; step 7 files or reuses an issue labelled `wontfix` and leaves it open |
 
    STOP before opening a PR or filing an upstream issue; use `file-pr` or
    `file-issue`, which have their own authorization rules. Do not default to
@@ -160,18 +162,67 @@ triage's job.
    original error. A later, different error is recorded as a new signature,
    not a failed fix. A pass or non-reproduction alone is not a fix.
 
-7. **Report to Jira. STOP before posting** and show the drafts to the user.
-   Give each signature a stable ID (`S1`, `S2`, ...) and use it everywhere.
-   Post one summary comment for the ticket, then one comment per signature.
-   Record every later update (attempts, fixes, PRs, rerun results) by editing
-   the existing comments, not by adding new ones: in the signature comment,
-   refresh the header fields (e.g. confirmed cause, status) and append an
-   update section at the end, never deleting earlier ones; then refresh the
-   matching row of the summary comment. Use the templates below.
+7. **Report: GitHub issues and Jira summary.** Give each signature a stable
+   ID (`S1`, `S2`, ...) and use it everywhere. Residuals and groups too small
+   for a signature get a summary row only, no issue.
+   - **Draft.** For each signature, search this repo's issues
+     (`gh issue list --state all`) and Test Observer `search_issues` for one
+     already covering it. If found, draft a comment there (and a reopen, if it
+     is closed but the signature still occurs); otherwise draft a new issue
+     following `file-issue` and `file-as-agent` (`bug_report.yml`, label
+     `charm-deployment`, plus `bundle-generation` for bundle builder causes;
+     no new labels). This search and the batch STOP below replace
+     `file-issue`'s per-issue duplicate stop. If the cause is upstream (charm
+     repo, Juju), link the upstream issue or PR instead of repeating its
+     content. Find the ticket's summary comment with `listJiraIssueComments`
+     and draft its new text.
+   - **STOP once for the batch:** show all drafted issues, comments, reopens,
+     the summary, and the Test Observer rules below. Act only after approval.
+   - **File** the issues, comments, and reopens. Edit the existing summary
+     comment in place with `addOrEditJiraIssueComment` and its comment ID;
+     create one only if none exists. Never post a second summary comment.
+   - **Link in Test Observer** (requires the VPN), per signature issue:
+     1. `register_issue(issue_url)` gives the issue ID (existing ID if already
+        registered).
+     2. For a reused issue, check the attachment rules on its existing
+        attachments. If one already matches the signature, reuse it
+        (re-enable it with `update_attachment_rule` if disabled) and skip to
+        step 4; never create a duplicate.
+     3. `get_attachment_rule_filters` on the representative result, then
+        run `search_test_results` with the rule's filters to get the expected
+        count (its `execution_metadata` uses base64 `category:value` pairs, as
+        in Definitions). It differs from the baseline, which excludes `wontfix` results
+        and requires a passing `test_build_bundle`. Then
+        `create_attachment_rule(issue_id, ...)` with the signature's filters:
+        `test_case_names` or `template_ids`, `test_result_statuses=["FAILED"]`,
+        `execution_metadata`, optional `environment_names`. Here
+        `execution_metadata` maps the prefixed category to raw (not base64)
+        values, e.g. `{"charm_qa:failure:charm": ["<X>"],
+        "charm_qa:failure:charm:<X>:status": ["application:error:..."]}`. A rule
+        without filters matches everything; always include a failure-signature
+        dimension. If `matching_test_results_count` is 0, or differs from the
+        expected count without an explanation, disable the rule with
+        `update_attachment_rule(issue_id, attachment_rule_id, enabled=false)`,
+        then STOP and report.
+     4. `attach_issue_to_test_results(issue_id, attachment_rule=<rule id>,
+        test_results_filters=<same filters>)` to attach historic results.
+        Always pass `attachment_rule`; filters that do not reproduce the rule
+        over-attach.
+
+     If a call is denied (e.g. 403), stop, ask the user to enable the VPN,
+     and retry. Never skip linking or leave it for triage.
+   - **Later updates** (attempts, fixes, PRs, reruns): draft an issue comment
+     from the update template, body edits refreshing the header fields
+     (e.g. confirmed cause, status), and the matching row edit in the same
+     summary comment. STOP once per batch of updates and show all drafts.
+   - **Status:** keep status as text in the issue body; the only status label
+     is `wontfix`. Won't fix issues get `wontfix` and stay open, because the
+     baseline only excludes results linked to open `wontfix` issues. Tracked
+     issues close when the upstream fix lands; fixed ones after step 8.
 
 8. **Pipeline verification (separate entry point,** e.g. "verify SQT-xxxx"),
-   after the fix merged. Resume by reading the ticket's summary and signature
-   comments.
+   after the fix merged. Resume by reading the ticket's Jira summary comment
+   and the signature issues it links.
    Request reruns of the representative executions only with
    `create_rerun_requests` (`test_execution_ids`), skipping executions whose
    `get_test_execution` shows `is_rerun_requested` (`get_rerun_requests` is
@@ -179,29 +230,36 @@ triage's job.
    the user and stop. When the
    reruns finish, check
    whether each rerun still matches its signature; getting past the original
-   error is success. STOP before posting: show the drafted edits to the
-   signature and summary comments and apply them only after the user approves.
+   error is success. STOP before posting: show the drafted rerun comment on
+   each signature issue, body and summary-row edits, and which fixed issues
+   to close; apply them only after the user approves.
 
 ### Summary comment template
 
 One row per signature, plus rows for follow-ups split from a signature (e.g.
 `S1 follow-up`) and for results not in any signature (`Residuals`). Use
 exactly the three columns below; do not add others (e.g. result counts).
-Start each
-Status cell with a status value from the signature template, then a short
-detail with links. Write "None." when there is no next step.
+Link each
+signature's issue in the Signature cell with its full URL; Jira does not link
+`#<n>`. Start each Status cell with a status
+value from the signature issue template, then a short detail with links. Write
+"None." when there is no next step.
 
 ```markdown
 **Summary for <JIRA-KEY>** (updated <YYYY-MM-DD>; baseline <N> results, run <YYYY-MM-DD>)
 
 | Signature | Status | Next step |
 | --- | --- | --- |
-| S1 (<short name>) | tracked: <issue link>; <short detail> | <action and owner, or "None."> |
-| S2 (<short name>) | PR open: <PR link>; <short detail> | <action> |
+| S1 (<short name>) [#<n>](https://github.com/canonical/charm-integration-testing/issues/<n>) | tracked: <upstream link>; <short detail> | <action and owner, or "None."> |
+| S2 (<short name>) [#<n>](https://github.com/canonical/charm-integration-testing/issues/<n>) | PR open: <PR link>; <short detail> | <action> |
 | Residuals | won't fix: <reason> | <condition to revisit, or "None."> |
 ```
 
-### Signature comment template
+### Signature issue template
+
+Fill `bug_report.yml`: this record goes under Bug Description; put
+reproduction steps, log excerpts, and the Test Observer rule in the remaining
+fields.
 
 ```markdown
 **ID:** S<n> (<short name>)
@@ -215,13 +273,11 @@ detail with links. Write "None." when there is no next step.
 - Confirmed facts: <observations with evidence links>
 - Hypotheses: <unconfirmed explanations>
 - Not verified: <item> - <reason> - <follow-up link, or "won't verify" with reason>
-
-**Updates**
 ```
 
-### Update section template
+### Update comment template
 
-Append to the end of the signature comment, oldest first.
+One new comment on the signature issue per update.
 
 ```markdown
 **Update <YYYY-MM-DD>:** attempt | fix | PR | rerun
@@ -242,7 +298,7 @@ Append to the end of the signature comment, oldest first.
 - Reruns were done for fixed signatures.
 
 Exceptions are allowed only when stated explicitly, with a reason, in the
-signature's Jira comment.
+signature's issue.
 
 ## Guardrails
 
@@ -250,8 +306,8 @@ signature's Jira comment.
 - A setup, bootstrap, or bundle-generation failure is not a reproduction.
 - Clean up only run-owned resources; inspect state first.
 - Do not present non-reproduction or a passing run as a fix.
-- Do not commit, push, open PRs, file issues, or post to Jira without the
-  stops above.
+- Do not commit, push, open PRs, file or comment on issues, create Test
+  Observer rules or links, or post to Jira without the stops above.
 
 ## Skill notes (temporary)
 
@@ -284,6 +340,7 @@ Remove this section once both skills are drafted.
 - Ticket, baseline query, date, and counted results.
 - Per signature: filter, representative execution, initial label, confirmed
   cause and class, attempts with outcomes, fix and status.
-- Drafted (or, if approved, posted) Jira comments.
+- Drafted (or, if approved, filed) signature issues and comments, Test
+  Observer rules and attachments, and the Jira summary comment.
 - Path of the local skill notes file.
 - Cleanup status; state clearly what was not committed, pushed, or posted.
