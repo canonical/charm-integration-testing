@@ -12,7 +12,7 @@ Prioritize coding style and maintainability in Python changes.
 - When adding or moving documentation, instructions, or skills, follow
   [where documentation goes](../CONTRIBUTING.md#where-documentation-goes). Link to human
   documentation instead of restating it.
-- When opening a pull request, follow the structure defined in `.github/pull_request_template.md` (Description, Resolved issues, Documentation, Tests) rather than an ad hoc format.
+- When opening a pull request, follow `.github/pull_request_template.md` rather than an ad hoc format.
 
 ## Lessons From Past PR Reviews
 

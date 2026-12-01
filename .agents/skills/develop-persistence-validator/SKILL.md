@@ -307,7 +307,7 @@ rather than registering multiple entry points for the same interface.
    skill), which persistence validators rely on for entry-point discovery
    just as functional validators do. Whether or not the package is new, make
    sure `validators-base` is declared in its `pyproject.toml` `dependencies`
-   (see `develop-validator`'s step 10 self-review checklist) - the generated
+   (see `develop-validator`'s self-review checklist) - the generated
    class imports `validators.base` directly, and a persistence-only package
    has no other dependency that would pull it in. A functional validator
    (`endpoint_validators` entry point) is *not* a hard prerequisite: the
