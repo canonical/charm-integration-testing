@@ -4,11 +4,19 @@
 listed: true
 # Remove after: https://github.com/canonical/temporal-k8s-operator/pull/117
 overrides:
-  # 1.31/edge 26.04 adds temporal-external-host-info.
+  # Channels predating temporal-external-host-info (only 1.31/edge has it).
   - criteria:
-      - track: '1.31'
-        risk: edge
-        ubuntu_version: '26.04'
+      - any_of:
+          - track: '1.23'
+          - track: '1.24'
+          - track: '1.25'
+          - track: '1.26'
+          - track: '1.27'
+          - track: '1.28'
+          - track: '1.29'
+          - track: '1.30'
+          - track: '1.31'
+            risk: stable
     requires: &requires
       frontend-certificates:
         optional: true
@@ -39,8 +47,6 @@ overrides:
     configs: &configs
       num-history-shards: [1, 2, 4]
     constraints:
-      # temporal-external-host-info requires ingress (charm.py::_external_host_info_status)
-      - bool(endpoint[temporal-external-host-info]) => bool(endpoint[ingress])
       # num-history-shards must be one of the specified values
       - &num_history_shards config[num-history-shards] in {1, 2, 4, 8, 16, 32, 64,
         128, 256, 512, 1024}
@@ -48,11 +54,13 @@ overrides:
       - &admin_feature bool(endpoint[admin]) => features(endpoint[admin]) == {"admin"}
       # ui endpoint must negotiate exactly the ui feature
       - &ui_feature bool(endpoint[ui]) => features(endpoint[ui]) == {"ui"}
-  # Published tracks share the versioned endpoint generation.
+  # Latest generation (1.31/edge onwards).
   - requires: *requires
     provides: *provides
     configs: *configs
     constraints:
+      # temporal-external-host-info requires ingress (charm.py::_external_host_info_status)
+      - bool(endpoint[temporal-external-host-info]) => bool(endpoint[ingress])
       - *num_history_shards
       - *admin_feature
       - *ui_feature
