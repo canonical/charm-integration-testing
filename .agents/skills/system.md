@@ -11,16 +11,7 @@ Before implementing or reviewing repository changes, read `.github/copilot-instr
 
 Understand the goal, constraints, and expected outcomes before implementing. Ask clarifying questions when ambiguity materially affects behavior or design; otherwise, make reasonable assumptions and proceed.
 
-**Never `git push` unless the user explicitly authorizes pushing.** A configured `GH_TOKEN`/`GITHUB_TOKEN`, or a request to fix, commit, or open a PR, is not permission. Without explicit permission, leave commits local and report that they were not pushed. Do not work around missing permission or a failed push by switching credentials, remotes, protocols, or using force.
-
-When the user explicitly authorizes a push, use the GitHub CLI credential helper with the GitHub token over HTTPS, for example:
-
-```bash
-GIT_CONFIG_GLOBAL=/dev/null git -c credential.helper='!gh auth git-credential' \
-  push https://github.com/OWNER/REPO.git HEAD:refs/heads/BRANCH
-```
-
-Use the repository and branch the user authorized. Setting `GIT_CONFIG_GLOBAL=/dev/null` prevents user-level URL rewrites (for example, HTTPS-to-SSH) from changing the transport for this command; it does not modify Git configuration. The command uses `gh`'s existing authentication, including `GH_TOKEN`/`GITHUB_TOKEN`, for HTTPS without persisting credentials or changing the configured remote. If the HTTPS push returns a permission or authorization error, treat it as a signal that the push may not be wanted or permitted. Stop and report the failure; do not retry with another credential, remote, protocol, or force. Do not infer that the user wants a different authentication route just because a token is available.
+**Never `git push` unless the user explicitly authorizes pushing.** When authorized, push as described in [pushing](file-as-agent/SKILL.md#pushing).
 
 ## Tone and Style
 

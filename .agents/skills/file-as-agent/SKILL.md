@@ -15,11 +15,28 @@ issue- and pull-request-specific checks; this file defines the common standards.
   before filing if the correct project cannot be established.
 - Verify the GitHub identity used for attribution with `gh api user`; do not
   expose tokens or credentials.
-- Do only the GitHub action the user requested. A request to prepare a PR, commit
-  changes, or create a PR does not authorize pushing. Never push, force-push,
-  change remotes, or switch credentials without explicit authorization. If a
-  requested PR depends on a push that was not authorized, prepare the local
-  materials and state what authorization is still needed.
+- Do only the GitHub action the user requested. If a requested PR depends on a
+  push that was not authorized, prepare the local materials and state what
+  authorization is still needed.
+
+## Pushing
+
+Never push unless the user explicitly authorizes it. A configured
+`GH_TOKEN`/`GITHUB_TOKEN`, or a request to fix, commit, or open a PR, is not
+permission; leave commits local and report that they were not pushed. A force
+push needs explicit force-push authorization and a lease.
+
+When authorized, push only the repository and branch the user named, using
+`gh` authentication over HTTPS:
+
+```bash
+GIT_CONFIG_GLOBAL=/dev/null git -c credential.helper='!gh auth git-credential' \
+  push https://github.com/OWNER/REPO.git HEAD:refs/heads/BRANCH
+```
+
+`GIT_CONFIG_GLOBAL=/dev/null` stops user-level URL rewrites (such as
+HTTPS-to-SSH) from changing the transport; it does not modify Git
+configuration, persist credentials, or change the configured remote.
 
 ## Content
 
