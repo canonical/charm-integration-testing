@@ -90,7 +90,10 @@ Observer attachment rule on the signature's issue.
    status actually blocking the deployment. Record the initial label now; the
    confirmed cause is filled in later from reproduction evidence.
 
-3. **Reproduce each representative.** No approval is needed. Follow
+3. **Reproduce each representative.** The investigation itself needs no
+   approval, but destructive environment actions (e.g. destroying or
+   replacing an existing sandbox VM) still follow the setup skills' approval
+   rules. Follow
    `reproduce-charm-bug` rules: isolated model, settle before judging,
    collect evidence, clean up only run-owned resources. Use `run-charm-tests`
    to map the execution's parameters.
@@ -102,9 +105,13 @@ Observer attachment rule on the signature's issue.
      (do not bypass access errors) and fall back to the CI job log, which
      prints both bundles after `Bundle content:`; fetch it with
      `gh api repos/canonical/charm-integration-testing/actions/jobs/<job_id>/logs`.
-     This is logged text, not the saved file. The neighbor bundle's `saas` URL
-     names the original models: pin `--target-controller`, `--target-model`
-     and `--neighbor-model`, and rewrite the URL to match. Run with
+     This is logged text at INFO level, not the saved file; if no
+     `Bundle content:` section is present, record replay as blocked. The
+     neighbor bundle's `saas` URLs name the original models. Replay
+     bootstraps fresh local controllers, so CI resources are not reused: pin
+     `--target-controller`, `--target-model` and `--neighbor-model` to local
+     names, keep the original topology (`--same-controller` or separate
+     controllers), and rewrite every `saas` URL to match. Run with
      `--target-bundle` / `--neighbor-bundle`, `--current-state no_controller`,
      and `-k "test_deploy and not old_revision"`. The scheduler then plans
      bootstrap, create model, and `test_deploy`. Without `-k`,
@@ -147,7 +154,7 @@ Observer attachment rule on the signature's issue.
    | --- | --- |
    | Charm bug | `fix-charm-bug` in the upstream charm repo |
    | Topology, metadata, optional endpoints | `charm-override-investigator` |
-   | Regressed neighbour charm | Pin via `charm-override-investigator`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
+   | Regressed neighbor charm | Pin via `charm-override-investigator`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
    | Bundle generation bug | Change `bundle_builder_x` following repo conventions. TODO: no dedicated skill yet |
    | Upstream (Juju, external) | `file-issue` |
    | Infrastructure | Escalate; record as tracked (escalation link), not ours to fix |
@@ -166,7 +173,8 @@ Observer attachment rule on the signature's issue.
    ID (`S1`, `S2`, ...) and use it everywhere. Residuals and groups too small
    for a signature get a summary row only, no issue.
    - **Draft.** For each signature, search this repo's issues
-     (`gh issue list --state all`) and Test Observer `search_issues` for one
+     (`gh issue list --state all --limit 1000 --search "<X> in:title,body"`,
+     plus a search on the signature's key status or error text) and Test Observer `search_issues` for one
      already covering it. If found, draft a comment there (and a reopen, if it
      is closed but the signature still occurs); otherwise draft a new issue
      following `file-issue` and `file-as-agent` (`bug_report.yml`, label
