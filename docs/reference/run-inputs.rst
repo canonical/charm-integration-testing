@@ -14,8 +14,9 @@ resource remains usable as an override.
 Run spec: test intent
 ---------------------
 
-The reusable spec contains a version, target, optional neighbor, test selection,
-and ``model_topology``:
+The reusable spec contains a target, optional neighbor, test selection, and
+``model_topology``. Omitting test selection runs the full suite. The spec is
+not versioned for now. ``model_topology`` is one of:
 
 * ``single-model`` (default): target and optional neighbor share a model.
 * ``cross-model``: separate models share a controller.
@@ -28,18 +29,20 @@ form CMR. See the `draft run spec example
 State: overrides
 ----------------
 
-A proposed separate state input carries ``current_state``, bundles keyed by
-model role, existing clouds, controllers and models, and eventually other provided
-resources. These override resources the suite would otherwise create and must
-be checked against the spec and live state before mutation. Credentials are
-referenced, not embedded.
+State describes what already exists: ``current_state``, the target and
+neighbor bundles, and existing controllers and models. It stays as the suite's
+existing arguments, such as ``--current-state``, ``--target-bundle`` and
+``--target-controller``, rather than a state file. The workflow mirrors them
+with inputs such as ``current_state``, ``target_bundle`` and
+``neighbor_bundle``, which carry bundle contents and are written to files for
+the suite. Supplied state replaces what the suite would otherwise create and
+must be checked against the spec and live state before mutation.
 
-The scheduler supplies its built bundles as state and starts the run at
-``no_controller``; the run does not rebuild them. State schema, transport and
-size limits must support this handoff and are undecided with the scheduler.
-Checkpoint writing, validation of hand-edited state and cleanup ownership are
-also open. References may not be portable across runners; state files and
-bundles still require access controls and secret handling.
+The scheduler supplies its built bundles and starts the run at
+``no_controller``; the run does not rebuild them. Transitions such as
+``test_build_bundle`` run only as bridges, so a run starting past them neither
+runs nor reports them. Validation of supplied state and cleanup ownership of
+existing resources are open.
 
 Supplied bundles are standard Juju bundles. Because a bundle does not create
 the controllers or models it is deployed to, supplied bundles use placeholder
@@ -58,15 +61,17 @@ Each model role selects an environment in ``static/environments.yaml``. The
 setup configuration supplies the runner, setup mode, credential references,
 and bootstrap and model configuration. Setup provides clouds and S3
 configuration when needed, and supplies the effective platform and
-architecture to the suite. Today architecture is explicitly configured per
-environment slot and passed to the suite.
+architecture to the suite.
 
 The proposed setup contract takes per-role features: exactly one substrate
 (``k8s-api``, ``lxd-api``, or ``o7k-api``) and zero or more services such as
 ``s3-api`` or a future ``cos``. Service requirements come from the planned
 bundle, not the topology. An environment advertises a service by name and keeps
 its details, such as credential references or offer URLs, separately.
-Architecture features are matching data, not setup inputs.
+Architecture is also a feature (``arch-*``), but not a setup input: each
+environment has exactly one architecture, so it is used for matching, and setup
+passes the environment's architecture to the suite. A substrate is a setup
+input because one environment, such as a hosted runner, can provide several.
 Single-model runs need only target model features, even when they have a
 neighbor charm. This would replace the workflow's hardcoded ``CLOUD_FEATURES``.
 
@@ -124,4 +129,6 @@ not imply the new contract is implemented.
      - Run options
 
 The current environment inputs also identify slots in the workflow run name.
-The proposed ``reservation_id`` separates that bookkeeping from setup.
+The proposed ``reservation_id`` separates that bookkeeping from setup. The
+proposed ``current_state``, ``target_bundle`` and ``neighbor_bundle`` inputs
+carry state.
