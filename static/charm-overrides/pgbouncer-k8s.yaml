@@ -147,10 +147,11 @@ overrides:
         in features(endpoint[backend-database]))'
       - '("plugin_vector" in features(endpoint[database])) == ("plugin_vector" in
         features(endpoint[backend-database]))'
-      - '("postgresql_16" in features(endpoint[database])) == ("postgresql_16" in
+      # Forward each client's version request without requiring other clients to request it.
+      - '("postgresql_16" in features(endpoint[database])) => ("postgresql_16" in
         features(endpoint[backend-database]))'
-      - '("postgresql_16" in features(endpoint[db])) == ("postgresql_16" in features(endpoint[backend-database]))'
-      - '("postgresql_16" in features(endpoint[db-admin])) == ("postgresql_16" in
+      - '("postgresql_16" in features(endpoint[db])) => ("postgresql_16" in features(endpoint[backend-database]))'
+      - '("postgresql_16" in features(endpoint[db-admin])) => ("postgresql_16" in
         features(endpoint[backend-database]))'
       # Backend database must have the same risk
       - 'risks(charms(endpoint[backend-database])) == risks({self})'
