@@ -30,11 +30,22 @@ Attaching issues to results
 Attaching an issue to a test result classifies the failure; it does not prove
 that every attached result has the same cause.
 
-- Attach an issue only to results it explains, and keep attachment rules
-  narrow, for example by failure signature, test case, and revision.
+- Attach an issue only to results it explains. Reuse a matching attachment
+  rule on the issue rather than creating a duplicate.
+- Keep attachment rules narrow, using the
+  :ref:`execution metadata in Test Observer <execution-metadata-test-observer>`:
+  the tested charm by artefact and exact artefact version, using a track only
+  when the failure applies to every revision in it; a deployed charm by
+  ``charm_qa:charm:<name>:revision``; and the failure signature by a
+  ``charm_qa:failure:*`` value with the test case and ``FAILED`` status.
+- Create a new rule disabled and compare its match count with your own
+  search. Enable it only if they agree; otherwise report the difference. Then
+  attach the historical results it matches.
+- Keep rules on long-lived issues, such as won't fix, narrow to the failure
+  signature: they stay enabled and would otherwise hide unrelated failures.
 - Do not replace an existing accurate attachment with a broader one.
 - Preserve the original results. Do not mark failures as passed or request
   reruns to hide them.
-- When a fix is released, make sure the attachment rule no longer matches new
-  revisions, so their results return to triage. Keep the historical
-  attachments.
+- When an issue is closed, disable its attachment rule so new failures return
+  to triage. Test Observer does not track the issue's state. Keep the
+  historical attachments.

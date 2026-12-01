@@ -14,13 +14,9 @@ curl -s "https://api.charmhub.io/v2/charms/info/CHARM?fields=channel-map.revisio
       revision: .revision.revision}'
 ```
 
-A newer revision on one base does not replace an older revision on another
-base or track.
-
 ## Inspecting a revision
 
-Download the published archive and inspect the code that actually shipped,
-rather than the charm's latest source:
+Download the published archive:
 
 ```bash
 url=$(curl -s -X POST https://api.charmhub.io/v2/charms/refresh \
