@@ -89,6 +89,13 @@ def material_gaps(preview: dict[str, Any], *, generating: bool, validators_confi
     return gaps
 
 
+def resolve_generation_output(path: Path) -> Path:
+    # Check before resolving: dangling links otherwise look like unused paths.
+    if any(part.is_symlink() for part in (path, *path.parents)):
+        raise ValueError(f"Generation output must not use symbolic links: {path}")
+    return path.resolve()
+
+
 def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     checkout = args.checkout.resolve(strict=True)
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
@@ -142,7 +149,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     bundle = Path(parsed["target_bundle"])
     if not bundle.is_absolute():
         raise ValueError("--target-bundle must be absolute to avoid checkout-relative ambiguity")
-    bundle = bundle.resolve()
+    bundle = resolve_generation_output(bundle) if generating else bundle.resolve()
     digest = None
     if not generating:
         if not args.bundle_sha256:
@@ -158,7 +165,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         path = Path(parsed["neighbor_bundle"])
         if not path.is_absolute():
             raise ValueError("--neighbor-bundle must be absolute")
-        path = path.resolve()
+        path = resolve_generation_output(path) if generating else path.resolve()
         if path == bundle or (path.exists() and bundle.exists() and path.samefile(bundle)):
             raise ValueError("Target and neighbor bundles must use distinct paths")
         neighbor_digest = None
@@ -218,7 +225,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     ):
         raise ValueError("Selected generation test requires --mermaid-output; provide a diagram output path")
     if generating and parsed.get("mermaid_output"):
-        diagram = (checkout / parsed["mermaid_output"]).resolve()
+        diagram = resolve_generation_output(checkout / parsed["mermaid_output"])
         if diagram == bundle or (neighbor is not None and str(diagram) == neighbor["path"]):
             raise ValueError("Mermaid and bundle outputs must use distinct paths")
         if diagram.exists():

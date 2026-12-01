@@ -144,3 +144,44 @@ def test_runner_failure_preserves_status_logs_and_both_hashes(case: Any) -> None
     for key in ("bundle", "neighbor_bundle"):
         assert receipt[key]["sha256_after"] == receipt[key]["sha256"]
     assert (args.output_dir / "runner.log").read_text() == "original runner failure\n"
+
+
+@pytest.mark.parametrize("option", ["target_bundle", "neighbor_bundle", "mermaid_output"])
+@pytest.mark.parametrize("link_parent", [False, True])
+@pytest.mark.parametrize("after_preview", [False, True])
+def test_generation_rejects_symlink_outputs(case: Any, option: str, link_parent: bool, after_preview: bool) -> None:
+    # GIVEN unused generation outputs and, optionally, a reviewed plan.
+    args, preview, runner = case
+    args.mode = "current-code-generation"
+    args.bundle_sha256 = args.neighbor_bundle_sha256 = None
+    options = preview["parsed_options"]
+    options["current_state"] = "no_bundle"
+    for side in ("target", "neighbor"):
+        Path(options[f"{side}_bundle"]).unlink()
+    options["mermaid_output"] = "diagram.mmd"
+    preview["scheduled_tests"][0]["nodeid"] = "suite::test_build_bundle"
+    destination = args.checkout / options[option]
+    if link_parent:
+        destination = args.checkout / "linked-directory" / destination.name
+        options[option] = str(destination)
+    plan = reproduction.build_plan(args)
+    assert plan["phase"] == "generate"
+    assert plan["bundle"]["path"] == str(Path(options["target_bundle"]))
+    assert plan["neighbor_bundle"]["path"] == str(Path(options["neighbor_bundle"]))
+    if after_preview:
+        args.reviewed_plan.write_text(json.dumps(plan))
+
+    # WHEN an output or its parent becomes a dangling symbolic link.
+    outside = args.checkout.parent / "outside"
+    link = destination.parent if link_parent else destination
+    link.symlink_to(outside, target_is_directory=link_parent)
+
+    # THEN reject it before starting the runner or creating execution output.
+    with pytest.raises(ValueError, match="symbolic link"):
+        if after_preview:
+            reproduction.execute(args)
+        else:
+            reproduction.build_plan(args)
+    runner.assert_not_called()
+    assert not args.output_dir.exists()
+    assert not outside.exists()
