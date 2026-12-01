@@ -2,8 +2,8 @@ Run input groups
 ================
 
 This is a proposal for the `run inputs issue <https://warthogs.atlassian.net/browse/SQT-1464>`_.
-The grouped inputs and their validation are not implemented. The scheduler-side
-counterpart is architecture decision records 0001 and 0002 in
+Implemented options are documented on their own reference pages. The
+scheduler-side counterpart is architecture decision records 0001 and 0002 in
 ``canonical/test-scheduler#169`` (internal).
 
 The run spec describes what the suite owns and sets up. Resources set up
@@ -23,8 +23,11 @@ not versioned for now. ``model_topology`` is one of:
 * ``cross-controller``: separate models use separate controllers.
 
 Both cross-model forms require a neighbor. The suite currently calls either
-form CMR. See the `draft run spec example
-<https://github.com/canonical/charm-integration-testing/pull/1328>`_.
+form CMR, and it requires ``--neighbor-cloud`` for both, since the neighbor
+cloud is an environment input.
+
+.. literalinclude:: run-spec.example.yaml
+   :language: yaml
 
 State: overrides
 ----------------
@@ -107,8 +110,7 @@ Current workflow inputs
 -----------------------
 
 The following maps today's ``charm-testing.yaml`` inputs to the proposed
-groups. The current workflow still takes individual inputs; this table does
-not imply the new contract is implemented.
+groups.
 
 .. list-table::
    :header-rows: 1
