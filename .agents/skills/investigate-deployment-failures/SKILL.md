@@ -182,12 +182,14 @@ Observer attachment rule on the signature's issue.
      no new labels). This search and the batch STOP below replace
      `file-issue`'s per-issue duplicate stop. If the cause is upstream (charm
      repo, Juju), link the upstream issue or PR instead of repeating its
-     content. Find the ticket's summary comment with `listJiraIssueComments`
-     and draft its new text.
+     content. Use the Jira MCP server to read the ticket's comments, find the
+     summary comment by its `**Summary for <JIRA-KEY>**` heading (page through
+     all comments if the server limits how many it returns), and draft its
+     new text.
    - **STOP once for the batch:** show all drafted issues, comments, reopens,
      the summary, and the Test Observer rules below. Act only after approval.
    - **File** the issues, comments, and reopens. Edit the existing summary
-     comment in place with `addOrEditJiraIssueComment` and its comment ID;
+     comment in place through the Jira MCP server, using its comment ID;
      create one only if none exists. Never post a second summary comment.
    - **Link in Test Observer** (requires the VPN), per signature issue:
      1. `register_issue(issue_url)` gives the issue ID (existing ID if already
@@ -201,17 +203,21 @@ Observer attachment rule on the signature's issue.
         count (its `execution_metadata` uses base64 `category:value` pairs, as
         in Definitions). It differs from the baseline, which excludes `wontfix` results
         and requires a passing `test_build_bundle`. Then
-        `create_attachment_rule(issue_id, ...)` with the signature's filters:
+        `create_attachment_rule(issue_id, enabled=false, ...)` with the
+        signature's filters, so it does not auto-attach before the check:
         `test_case_names` or `template_ids`, `test_result_statuses=["FAILED"]`,
         `execution_metadata`, optional `environment_names`. Here
         `execution_metadata` maps the prefixed category to raw (not base64)
         values, e.g. `{"charm_qa:failure:charm": ["<X>"],
         "charm_qa:failure:charm:<X>:status": ["application:error:..."]}`. A rule
         without filters matches everything; always include a failure-signature
-        dimension. If `matching_test_results_count` is 0, or differs from the
-        expected count without an explanation, disable the rule with
-        `update_attachment_rule(issue_id, attachment_rule_id, enabled=false)`,
-        then STOP and report.
+        dimension. A slightly broad rule is acceptable on an issue expected to
+        be fixed and rerun, but keep rules on `wontfix` or other long-lived
+        issues narrow to the signature: they stay open and would otherwise
+        hide unrelated failures indefinitely. If `matching_test_results_count`
+        is 0, or differs from the expected count without an explanation, leave
+        the rule disabled, then STOP and report. Otherwise enable it with
+        `update_attachment_rule(issue_id, attachment_rule_id, enabled=true)`.
      4. `attach_issue_to_test_results(issue_id, attachment_rule=<rule id>,
         test_results_filters=<same filters>)` to attach historic results.
         Always pass `attachment_rule`; filters that do not reproduce the rule
