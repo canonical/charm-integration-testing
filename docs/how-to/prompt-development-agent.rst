@@ -15,7 +15,7 @@ Run a task
 
 In the repository's Actions tab, select ``Prompt development agent`` and
 choose **Run workflow**. Enter a prompt and optionally change the model.
-The default is OpenRouter's ``openrouter/auto-code`` router; a fixed model
+The default is the ``openrouter/auto-code`` router from OpenRouter; a fixed model
 can be selected instead. Models must support tool calling and streaming.
 The router can select different models and prices between requests.
 
@@ -42,8 +42,9 @@ longer responses remain available in the artifact.
 Security
 --------
 
-The agent runs with unrestricted permissions on the runner. Only submit trusted
-tasks, and review the response and artifacts before sharing them: prompts,
-source files, logs and generated files can contain sensitive information.
+The agent runs with unrestricted permissions on the runner. Only select trusted
+branches and submit trusted tasks. Review the response and artifacts before
+sharing them: prompts, source files, logs and generated files can contain
+sensitive information.
 The workflow strips the OpenRouter key from agent shell and MCP environments,
-but this is not a security boundary against an untrusted task.
+but this is not a security boundary against an untrusted task or branch.
