@@ -39,10 +39,10 @@ the suite. Supplied state replaces what the suite would otherwise create and
 must be checked against the spec and live state before mutation.
 
 The scheduler supplies its built bundles and starts the run at
-``no_controller``; the run does not rebuild them. Transitions such as
-``test_build_bundle`` run only as bridges, so a run starting past them neither
-runs nor reports them. Validation of supplied state and cleanup ownership of
-existing resources are open.
+``no_controller``; the run does not rebuild them. Selected tests that cannot
+be reached from the starting state, such as ``test_build_bundle`` in this case,
+are skipped, as tests that become unreachable mid-run already are. Validation
+of supplied state and cleanup ownership of existing resources are open.
 
 Supplied bundles are standard Juju bundles. Because a bundle does not create
 the controllers or models it is deployed to, supplied bundles use placeholder
