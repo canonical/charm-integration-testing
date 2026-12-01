@@ -1,0 +1,129 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import test_suite
+from pydantic import ValidationError
+from test_suite.fixtures.run_spec import RunSpec, _spec_options
+
+_SUITE = Path(test_suite.__file__).parent
+_EXAMPLE = _SUITE.parents[1] / "docs" / "reference" / "run-spec.example.yaml"
+
+_SPEC = """
+model_topology: {topology}
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  endpoint: database
+  revision: 468
+neighbor:
+  charm: data-integrator
+  application: data-integrator
+  endpoint: postgresql
+tests:
+  - {test}
+"""
+
+
+def _collect(
+    tmp_path: Path, *args: str, topology: str = "single-model", test: str = "test_deploy"
+) -> subprocess.CompletedProcess[str]:
+    spec = tmp_path / "spec.yaml"
+    spec.write_text(_SPEC.format(topology=topology, test=test), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", _SUITE.name, "--collect-only", "-q", "--run-spec", str(spec), *args],
+        cwd=_SUITE.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_documented_example_is_valid() -> None:
+    spec = RunSpec.from_file(_EXAMPLE)
+
+    assert spec.target.charm == "postgresql-k8s"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({"target": {"charm": "a", "application": "a"}, "version": 1}, id="unknown-field"),
+        pytest.param(
+            {"model_topology": "cross-model", "target": {"charm": "a", "application": "a", "endpoint": "e"}},
+            id="cross-model-without-neighbor",
+        ),
+        pytest.param(
+            {"target": {"charm": "a", "application": "a"}, "neighbor": {"charm": "b", "application": "b"}},
+            id="neighbor-without-endpoints",
+        ),
+        pytest.param({"target": {"charm": "a", "application": "a", "series": 22.04}}, id="unquoted-series"),
+        pytest.param({"target": {"charm": "a", "application": "a"}, "tests": ["t", "t"]}, id="duplicate-tests"),
+    ],
+)
+def test_invalid_spec_is_rejected(data: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        RunSpec.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("topology", "same_controller"),
+    [("single-model", False), ("cross-model", True), ("cross-controller", False)],
+)
+def test_spec_maps_to_suite_options(topology: str, same_controller: bool) -> None:
+    spec = RunSpec.model_validate(
+        {
+            "model_topology": topology,
+            "target": {"charm": "a", "application": "a", "endpoint": "e", "revision": 7},
+            "neighbor": {"charm": "b", "application": "b", "endpoint": "f"},
+        }
+    )
+
+    options = _spec_options(spec)
+
+    assert options["target_revision"] == "7"
+    assert options["target_channel"] == "default"
+    assert options["neighbor_charm"] == "b"
+    assert options["same_controller"] is same_controller
+
+
+def test_spec_selects_only_its_tests(tmp_path: Path) -> None:
+    result = _collect(tmp_path, "--current-state", "empty_model", "--target-controller", "c", "--target-model", "m")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    planned = [line for line in result.stdout.splitlines() if "::" in line]
+    assert planned == ["charm_integration_testing/test_suite/test_deploy.py::test_deploy"]
+
+
+@pytest.mark.parametrize(
+    ("args", "topology", "test", "message"),
+    [
+        pytest.param(
+            ("--target-charm", "other"),
+            "single-model",
+            "test_deploy",
+            "cannot be combined with --target-charm",
+            id="conflicting-option",
+        ),
+        pytest.param((), "single-model", "test_missing", "unknown tests: test_missing", id="unknown-test"),
+        pytest.param((), "cross-model", "test_deploy", "requires --neighbor-cloud", id="cmr-without-neighbor-cloud"),
+        pytest.param(
+            ("--neighbor-cloud", "n"),
+            "single-model",
+            "test_deploy",
+            "requires --neighbor-cloud",
+            id="single-model-with-neighbor-cloud",
+        ),
+    ],
+)
+def test_invalid_combination_exits(
+    tmp_path: Path, args: tuple[str, ...], topology: str, test: str, message: str
+) -> None:
+    result = _collect(tmp_path, *args, topology=topology, test=test)
+
+    assert result.returncode == 4, result.stdout + result.stderr
+    assert message in result.stdout + result.stderr
