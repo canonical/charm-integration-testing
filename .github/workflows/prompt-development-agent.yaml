@@ -1,9 +1,6 @@
 ---
 name: Prompt development agent
 on:
-  push:
-    branches:
-      - SQT-1485/prompt-development-agent
   workflow_dispatch:
     inputs:
       prompt:
@@ -19,7 +16,6 @@ permissions:
   contents: read
 jobs:
   agent:
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Test agent workflow for issue 1276') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -36,9 +32,9 @@ jobs:
         run: mkdir -p "$RUNNER_TEMP/agent-output/artifacts"
       - name: Run agent
         env:
-          PROMPT: ${{ github.event_name == 'push' && 'Investigate canonical/charm-integration-testing#1276. Reproduce the prometheus_scrape alert-rules-only validation failure, implement a focused fix while preserving validation of scrape targets, and run focused tests. Save a git patch as issue-1276.patch in AGENT_ARTIFACTS_DIR. Explain the reproduction, changes, exact test results, and any limitations. Do not push or open a pull request.' || inputs.prompt }}
+          PROMPT: ${{ inputs.prompt }}
           AGENT_ARTIFACTS_DIR: ${{ runner.temp }}/agent-output/artifacts
-          COPILOT_MODEL: ${{ inputs.model || 'openrouter/auto-code' }}
+          COPILOT_MODEL: ${{ inputs.model }}
           COPILOT_PROVIDER_BASE_URL: https://openrouter.ai/api/v1
           COPILOT_PROVIDER_TYPE: openai
           COPILOT_PROVIDER_API_KEY: ${{ secrets.GH_SANDBOX_OPENROUTER_API_KEY }}
