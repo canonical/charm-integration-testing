@@ -1,4 +1,5 @@
 ---
+# TODO(#1386): Derive the charm names in run-name from run_spec.
 name: Execute tests against two charms and their integrations
 run-name: "Testing ${{ inputs.charm_under_test }}:${{ inputs.charm_endpoint }} against\
   \ ${{ inputs.neighbor }}:${{ inputs.neighbor_endpoint }} (environments: ${{ inputs.target_environment }}${{\
@@ -31,6 +32,9 @@ on:
         required: false
         type: string
         default: ''
+      # TODO(#1386): Remove same_controller, charm_under_test, charm_endpoint, neighbor,
+      # neighbor_endpoint, revision, downgrade_revision, channel and series; run_spec
+      # replaces them.
       same_controller:
         description: When neighbor_environment is set, place the neighbor model on
           the target controller instead of bootstrapping a new one for it. Requires
@@ -363,6 +367,7 @@ jobs:
           run_id: ${{ github.run_id }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
+          # TODO(#1386): Pass only --run-spec once the charm inputs are removed.
           # The run spec names the applications; otherwise use fixed names.
           SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
           if [[ -f "${RUN_SPEC_FILE}" ]]; then
@@ -441,6 +446,7 @@ jobs:
           target_arch: ${{ steps.setup_target.outputs.arch }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
+          # TODO(#1386): Pass only --run-spec once the charm inputs are removed.
           # The run spec names the applications; otherwise use fixed names.
           SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
           if [[ -f "${RUN_SPEC_FILE}" ]]; then

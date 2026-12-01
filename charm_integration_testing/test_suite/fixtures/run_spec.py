@@ -115,6 +115,7 @@ def pytest_configure(config: pytest.Config) -> None:
         pytest.exit(f"Invalid run spec {path}: {exc}", returncode=4)
 
     options = _spec_options(spec)
+    # TODO(#1386): Drop this check once the individual options are removed.
     conflicting = sorted(
         "--" + dest.replace("_", "-")
         for dest in options
