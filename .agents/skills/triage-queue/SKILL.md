@@ -1,6 +1,6 @@
 ---
 name: triage-queue
-description: Triage a queue of failed charm integration test results in Test Observer. Group them, triage each group with triage-result, and track the results with the right issues.
+description: Triage a queue of failed charm integration test results in Test Observer. Group them, triage each group with triage-result, and track the results with the right issues, including known-bad charm revisions and specific scenarios of generic project issues.
 ---
 
 # Triage charm test failures
@@ -32,9 +32,14 @@ authorizes it. Without authorization, report what you would do.
    triage results differ.
 3. **Triage each representative** with
    [triage-result](../triage-result/SKILL.md).
-4. **Track it.** Act on the recommended handling: reuse or file an issue in
-   the owner's repository, then register the issue in Test Observer and
-   attach the group's results; see
+4. **Track it.** Act on the recommended handling:
+   - a known-bad revision: [known-bad-revision.md](known-bad-revision.md);
+   - a scenario of a generic issue:
+     [generic-issue-scenarios.md](generic-issue-scenarios.md);
+   - otherwise, reuse or file an issue in the owner's repository.
+
+   Then register the issue in Test Observer and attach the group's results;
+   see
    [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).
 
 ## Report

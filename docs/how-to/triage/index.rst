@@ -46,3 +46,12 @@ Attaching issues to results
 - When an issue is closed, disable its attachment rule so new failures return
   to triage. Test Observer does not track the issue's state. Keep the
   historical attachments.
+
+Scenarios
+---------
+
+.. toctree::
+   :maxdepth: 1
+
+   known-bad-revisions
+   generic-issue-scenarios
