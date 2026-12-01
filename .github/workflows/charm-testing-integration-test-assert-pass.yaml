@@ -16,7 +16,8 @@ on:
         required: true
       target_revision:
         type: string
-        required: true
+        required: false
+        default: ''
       target_base:
         type: string
         required: true
@@ -46,6 +47,25 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Set up mise
+        uses: ./.github/actions/setup-mise
+        with:
+          tools: aqua:jqlang/jq aqua:mikefarah/yq
+      - name: Resolve charm revision
+        id: revision
+        shell: bash
+        env:
+          WORKSPACE: ${{ github.workspace }}
+          ENVIRONMENT_NAME: ${{ inputs.target_environment }}
+          CHARM: ${{ inputs.target_charm }}
+          TRACK: ${{ inputs.target_track }}
+          RISK: ${{ inputs.target_risk }}
+          BASE: ${{ inputs.target_base }}
+          REVISION: ${{ inputs.target_revision }}
+        run: |
+          arch=$(mise run get-environment-info | jq -er '.arch | select(type == "string" and length > 0)')
+          revision=$(mise run resolve-charm-revision -- "$CHARM" "$TRACK" "$RISK" "$BASE" "$arch" "$REVISION")
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Create Test Execution
         id: create-test-execution
         uses: ./.github/actions/test-observer/create-test-execution
@@ -53,7 +73,7 @@ jobs:
           test_observer_api: ${{ vars.STG_TEST_OBSERVER_API }}
           test_observer_token: ${{ secrets.STG_TEST_OBSERVER_TOKEN }}
           charm: ${{ inputs.target_charm }}
-          revision: ${{ inputs.target_revision }}
+          revision: ${{ steps.revision.outputs.revision }}
           arch: charm-testing-integration-test-assert-pass-arch
           environment: charm-testing-integration-test-assert-pass-environment
           test_plan: charm-testing-integration-test-assert-pass-test_plan
@@ -75,7 +95,7 @@ jobs:
               "execution_id": "${{ steps.create-test-execution.outputs.test_execution_id }}",
               "neighbor": "${{ inputs.neighbor_charm }}",
               "neighbor_endpoint": "${{ inputs.neighbor_endpoint }}",
-              "revision": "${{ inputs.target_revision }}",
+              "revision": "${{ steps.revision.outputs.revision }}",
               "series": "${{ inputs.target_base }}",
               "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}"
             }

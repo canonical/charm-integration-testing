@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+#MISE description="Resolve the current Charmhub revision for a channel and base"
+#MISE raw_args=true
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+
+if [[ $# -lt 5 || $# -gt 6 || ! $1 =~ ^[a-z0-9]+(-[a-z0-9]+)*$ || -z $2 || -z $3 || -z $4 || -z $5 ]]; then
+    echo "Usage: mise run resolve-charm-revision -- CHARM TRACK RISK UBUNTU_VERSION ARCH [REVISION]" >&2
+    exit 1
+fi
+
+revision=${6:-}
+if [[ -n $revision ]]; then
+    if [[ ! $revision =~ ^[1-9][0-9]*$ ]]; then
+        echo "Revision must be a positive integer" >&2
+        exit 1
+    fi
+    echo "$revision"
+    exit 0
+fi
+
+curl --fail --silent --show-error --get \
+    --data-urlencode 'fields=channel-map' \
+    "https://api.charmhub.io/v2/charms/info/$1" |
+    jq -er --arg track "$2" --arg risk "$3" --arg base "$4" --arg arch "$5" '
+      [.["channel-map"][] |
+        select(.channel.track == $track and .channel.risk == $risk
+          and .channel.base.name == "ubuntu" and .channel.base.channel == $base
+          and .channel.base.architecture == $arch) |
+        .revision.revision | select(type == "number" and . > 0 and floor == .)] | unique |
+      if length == 1 then .[0] else error("Expected one matching Charmhub revision, found \(length)") end
+    '
