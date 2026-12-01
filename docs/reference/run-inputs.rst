@@ -135,6 +135,6 @@ carry state.
 
 GitHub limits a dispatch to 25 inputs and a 65,535-character payload. Adding
 the proposed setup, reservation and state inputs to today's 18 inputs reaches
-that limit, so a single run spec input must replace the individual charm
-inputs first. Both bundles share the payload limit; how oversized bundles are
-handled is open.
+that limit, and both bundles share the payload limit. State stays as arguments
+for now, avoiding new inputs where possible; a state file can replace them
+later if these limits are reached.
