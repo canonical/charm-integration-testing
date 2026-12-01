@@ -11,6 +11,7 @@ Contents
 
    execution-metadata
    run-inputs
+   run-spec
    charm-deployment-constraints
    constraint-dsl
    spec-file
