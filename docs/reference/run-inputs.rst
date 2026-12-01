@@ -35,25 +35,42 @@ be checked against the spec and live state before mutation. Credentials are
 referenced, not embedded.
 
 The schema and transport are undecided, as are checkpoint writing, validation
-of hand-edited state, cleanup ownership, and size limits. References may not
-be portable across runners; state files and bundles still require access
-controls and secret handling.
+of hand-edited state, cleanup ownership, and size limits. Whether the scheduler
+supplies its planned bundles or the run rebuilds them is also undecided.
+References may not be portable across runners; state files and bundles still
+require access controls and secret handling.
 
 Environment and setup: where
 ----------------------------
 
-Each role selects an environment in ``static/environments.yaml``. The setup
-configuration supplies the runner, setup mode, credential references, and
-bootstrap and model configuration. Under the current model, setup provides
-clouds, S3 configuration when needed, and the Juju client selected by
-``juju_channel``. Setup supplies the effective platform to the suite;
-architecture is fixed by the runner or cloud.
+Each model role selects an environment in ``static/environments.yaml``. The
+setup configuration supplies the runner, setup mode, credential references,
+and bootstrap and model configuration. Setup provides clouds and S3
+configuration when needed, and supplies the effective platform and
+architecture to the suite. Today architecture is explicitly configured per
+environment slot and passed to the suite.
 
 The proposed setup contract takes per-role features: exactly one substrate
 (``k8s-api``, ``lxd-api``, or ``o7k-api``) and zero or more services such as
-``s3-api``. Architecture features are not setup inputs. This would replace the
-workflow's hardcoded ``CLOUD_FEATURES``. Slot matching and feature discovery
-are described in the scheduler ADRs.
+``s3-api``. Architecture features are matching data, not setup inputs.
+Single-model runs need only target model features, even when they have a
+neighbor charm. This would replace the workflow's hardcoded ``CLOUD_FEATURES``.
+
+The proposed environment catalogue declares features, CMR compatibility
+groups, and slot-sharing rules for scheduler matching. Requirements use Juju's
+``assumes`` vocabulary, including feature expressions and Juju version
+constraints. They combine topology requirements, bundle charms' ``assumes``,
+and derived requirements such as ``s3-api``. Project-specific feature names
+must not clash with Juju's.
+
+Today setup installs the Juju client using ``juju_channel``. In the proposed
+contract the channel remains the Test Observer identity, while the dispatcher
+resolves it once per scheduling pass to a concrete version or snap revision,
+using the channel mapping in CIT at the resolved commit. The builder uses the
+concrete version and setup installs the pinned version or revision rather than
+the moving channel. Reporting records the resolved version alongside the
+channel. An environment may restrict supported channels, particularly for
+remote controllers. Controller agent version handling remains to be defined.
 
 The proposed ``reservation_id`` is opaque scheduler bookkeeping, written to
 the workflow run name; neither setup nor the suite interprets it.
