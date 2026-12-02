@@ -11,11 +11,10 @@ jobs:
     env:
       KUBECONFIG_local_k8s: ${{ github.workspace }}/kubeconfig
     steps:
-      - uses: canonical/charm-integration-testing/actions/setup@f67238c112c6baeb9cc5bc2bb8fa39b15a2a30cd
+      - uses: canonical/charm-integration-testing/actions/setup@3fe56daef351420f3dba7cff6b544bca78942b0a
         id: setup
-      - name: Install tools
-        run: |  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
-          mise -C "${{ steps.setup.outputs.path }}" run setup -- --group integration local-k8s
+        with:
+          groups: integration local-k8s
       - name: Set up Kubernetes
         run: |  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
           mise -C "${{ steps.setup.outputs.path }}" run setup-k8s -- --kubeconfig "$KUBECONFIG_local_k8s"
