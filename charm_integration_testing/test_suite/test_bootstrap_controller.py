@@ -11,7 +11,7 @@ from test_suite.fixtures.controller_spec import needs_same_controller_cloud_regi
 from .scheduler.states import State
 
 
-@pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.NO_MODEL, bridge_only=True)
+@pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.NO_MODEL)
 def test_bootstrap_controller(
     juju_client: JujuClient,
     is_cmr_test: bool,

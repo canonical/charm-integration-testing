@@ -120,7 +120,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         (
-            "state(requires, provides=None, bridge_only=False): "
+            "state(requires, provides=None): "
             "Declare the environment state(s) required by a test and the state it leaves "
             "behind after a successful run.  "
             "'requires' may be a single State or a list of States (the scheduler registers "
@@ -128,9 +128,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "If 'provides' is omitted the test is assumed to leave the state unchanged "
             "(only valid when a single requires state is given).  "
             "Tests where provides is not in requires are *transition tests*: the scheduler "
-            "may inject them automatically to bridge gaps between states.  "
-            "Set bridge_only=True to mark a test as a helper that is never treated as a "
-            "user-selected destination: it will only ever run as an injected bridge."
+            "may inject them automatically to bridge gaps between states."
         ),
     )
     config.addinivalue_line(
@@ -640,12 +638,6 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     selected_transitions: dict[StateTransition, list[pytest.Item]] = defaultdict(list)
 
     for item, marker in selected_marked:
-        if marker.bridge_only:
-            logger.debug(
-                "Item %r is bridge_only: ignoring as a destination even though it was selected.",
-                item.nodeid,
-            )
-            continue
         if marker.is_transition:
             for req_state in marker.requires:
                 selected_transitions[StateTransition(from_state=req_state, to_state=marker.provides)].append(item)

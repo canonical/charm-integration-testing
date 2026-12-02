@@ -97,6 +97,39 @@ def test_enabled_scale_from_ha_is_the_direct_path_to_deployed(pytester: Pytester
     result.stdout.no_fnmatch_line("*test_teardown*PASSED*")
 
 
+def test_selected_setup_transitions_run_as_destinations(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.NO_MODEL)
+            def test_bootstrap_controller():
+                pass
+
+            @pytest.mark.state(requires=State.NO_MODEL, provides=State.EMPTY_MODEL)
+            def test_create_model():
+                pass
+            """
+        )
+    )
+
+    bootstrap_result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "test_bootstrap_controller")
+
+    bootstrap_result.assert_outcomes(passed=1)
+    assert any("::test_bootstrap_controller PASSED" in line for line in bootstrap_result.outlines)
+    assert not any("[injected] test_bootstrap_controller" in line for line in bootstrap_result.outlines)
+
+    model_result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "test_create_model")
+
+    model_result.assert_outcomes(passed=2)
+    assert any("[injected] test_bootstrap_controller PASSED" in line for line in model_result.outlines)
+    assert any("::test_create_model PASSED" in line for line in model_result.outlines)
+    assert not any("[injected] test_create_model" in line for line in model_result.outlines)
+
+
 def test_recovery_bridge_from_a_different_module_does_not_break_fixture_teardown(pytester: Pytester) -> None:
     """A recovery bridge from a different module than the original nextitem must not crash pytest.
 
