@@ -155,6 +155,9 @@ When deciding where something belongs:
   for tasks. Keep repository-wide instructions short; they cost every session.
 - Keep `SKILL.md` a short workflow. Put each scenario or long procedure in a
   separate file in the skill directory and link it from `SKILL.md`.
+- Name a skill `<group>-<detail>`: the group it belongs to, then what it acts
+  on or does, such as `setup-k8s`, `triage-result` and `triage-queue`. Related
+  skills then sort together. The directory name matches the skill's `name`.
 - List new skills in `.agents/skills/system.md`.
 
 ## Project Structure
