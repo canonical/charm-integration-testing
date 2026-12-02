@@ -31,50 +31,14 @@ generation, and answer the agent's questions. The agent gathers the inputs,
 prepares the preview and constructs the command; you do not need to assemble CLI
 flags or send a follow-up prompt to advance each step.
 
-The agent checks the actual model topology before preparing an environment.
-For cross-model relations (CMR), preserve both bundles and the original
-same-controller or separate-controller topology. Use unique local controller
-and model names rather than attaching to the original CI resources.
-
-Before execution, the agent separates **required prerequisites** from
-**differences you may accept**. Missing artefacts, incompatible dependencies,
-unavailable cloud access, insufficient capacity for known requests, unresolved
-resource ownership and missing required
-tools block execution. Version, topology, configuration and selection differences
-may instead be acceptable for a viable comparison; the agent explains their
-specific impact. Existing constraints, such as no version substitutions, remain
-in force unless you explicitly change them.
-
-Blocker classification must follow the selected runner's behavior and evidence,
-not just the setup catalogue. A conservative disk-space estimate is not a fixed
-minimum; actual requests, reported capacity and transient usage determine the
-assessment. Missing diagnostic tooling may reduce evidence or produce a teardown
-warning without preventing deployment. The agent explains that limitation and
-its mitigation separately from genuine execution prerequisites.
-
-The agent asks whether to proceed with the disclosed differences, prepare a
-closer environment, or stop and save findings. Proceed is offered only when
-prerequisites are resolved, not as a conditional choice while blockers remain.
-Unsupported alternatives that retain the same blocker are not offered as
-workarounds. For validation-only or pre-deployment-stop requests, the agent
-reports findings and prerequisites without asking for execution or preparation
-authorisation or a choice of another mode or topology. Missing measurements and
-unavailable original hashes remain unverified, not demonstrated differences.
-Preparation choices describe their feasibility and
-scope; preparation-only approval does not authorise deployment or unspecified
-changes to shared infrastructure. After preparation, the agent rechecks readiness
-and resumes the decision step itself, requesting execution permission if it was
-not already granted. It does not repeat questions about accepted differences.
-
-The agent waits for your answer and records it with the execution ID, mode,
-preview path/hash, accepted differences and authorised scope in the existing
-investigation notes or run summary. Silence is not approval. Once execution is
-authorised, only new material differences require another consent question;
-new blockers suspend execution. The agent refreshes changed previews and reviews
-them against your recorded decision, without asking you to manage flags.
-It adds ``--accept-differences`` only when your answer covers all remaining
-listed gaps. This flag records consent, not readiness, and cannot waive a
-required prerequisite.
+The agent uses unique local controller and model names, keeping the original
+topology rather than attaching to CI resources. Before execution, it separates
+**required prerequisites**, which block execution, from **differences you may
+accept**, and explains the effect of each. It then asks whether to proceed with
+the disclosed differences, prepare a closer environment, or stop and save
+findings, and records your answer. Silence is not approval, accepting a
+difference cannot waive a prerequisite, and preparation approval does not
+authorise deployment.
 
 .. _saved-bundles:
 
@@ -106,7 +70,7 @@ single-model and CMR runs through that runner; environment preparation is separa
 Choose ``original-saved-bundle`` for a retained bundle, or
 ``current-code-generation`` to generate a new bundle from the selected commit.
 
-For a saved-bundle replay, obtain the original CIT commit and bundle checksum from
+For a saved-bundle replay, obtain the original test suite commit and bundle checksum from
 the execution evidence and prepare a clean checkout of that commit.
 Keep run-specific bundles, configuration files, diagram outputs, previews and
 logs in a separate working directory outside the selected checkout. Tracked
@@ -218,7 +182,7 @@ When listed gaps or differences remain, obtain the user's consent and pass
 ``--accept-differences`` at execution only if that decision covers every remaining
 entry. Keep the decision in the existing notes, not in an edited preview JSON.
 The helper checks the supplied lists but does not classify execution blockers;
-the agent must enforce the readiness gate described above.
+the agent enforces the readiness gate.
 
 The preview also lists detected ``material_gaps`` for selected fixtures: missing
 cloud/charm/application/endpoint inputs, an unpinned downgrade revision, and
