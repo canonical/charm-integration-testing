@@ -9,17 +9,13 @@ jobs:
   local-clouds:
     runs-on: ubuntu-24.04
     steps:
-      - uses: canonical/charm-integration-testing/actions/setup@f70aa645a47bd24337000a50acfc8f7e382273c2
+      - uses: canonical/charm-integration-testing/actions/setup@43027b365a08dcc3fce4328a3c9ae97c9a83c3ca
         with:
           groups: integration local-k8s
       - name: Set up Kubernetes
         run: mise -C "$CHARM_QA_ROOT" run setup-k8s -- --output "$GITHUB_ENV"
       - name: Run charm tests
         run: |-
-          export VALIDATORS_PATH="$CHARM_QA_ROOT/validators"
-          mise -C "$CHARM_QA_ROOT" run test:suite -- -k test_deploy.py \
+          mise -C "$CHARM_QA_ROOT" run test:suite -- \
             --target-cloud "$CLOUD_NAME" \
-            --target-charm postgresql-k8s --target-channel 14/stable \
-            --target-endpoint database \
-            --neighbor-charm data-integrator \
-            --neighbor-endpoint postgresql
+            --run-spec "$CHARM_QA_ROOT/docs/how-to/local-clouds-run-spec.yaml"
