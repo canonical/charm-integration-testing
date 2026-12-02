@@ -1,0 +1,47 @@
+---
+name: Set up charm-integration-testing
+description: Check out the framework and install its pinned mise, without provisioning
+  tools or clouds
+inputs:
+  working-directory:
+    description: Existing framework checkout to reuse instead of cloning
+    default: ''
+outputs:
+  path:
+    description: Absolute path to the framework checkout
+    value: ${{ steps.config.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Check out the framework
+      if: ${{ inputs.working-directory == '' }}
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: canonical/charm-integration-testing
+        ref: ${{ github.action_ref }}
+        path: charm-integration-testing
+        persist-credentials: false
+    - name: Configure mise
+      id: config
+      shell: bash
+      env:
+        CHECKOUT: ${{ inputs.working-directory || format('{0}/charm-integration-testing', github.workspace) }}
+      run: |  # zizmor: ignore[github-env] -- Export only validated checkout paths for later mise commands.
+        root="$(realpath "$CHECKOUT")"
+        if [[ "$root" == *$'\n'* ]]; then
+          echo "::error::The checkout path must not contain newlines."
+          exit 1
+        fi
+        echo "path=$root" >> "$GITHUB_OUTPUT"
+        echo "version=$(cat "$root/.mise-version")" >> "$GITHUB_OUTPUT"
+        echo "MISE_CEILING_PATHS=$(dirname "$root")" >> "$GITHUB_ENV"
+        echo "MISE_TRUSTED_CONFIG_PATHS=$root" >> "$GITHUB_ENV"
+    - name: Install mise
+      uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d  # v5.2.4
+      with:
+        version: ${{ steps.config.outputs.version }}
+        working_directory: ${{ steps.config.outputs.path }}
+        install: false
+        cache: false
+        env: false
+        export_path: false
