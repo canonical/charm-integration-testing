@@ -76,6 +76,21 @@ It adds ``--accept-differences`` only when your answer covers all remaining
 listed gaps. This flag records consent, not readiness, and cannot waive a
 required prerequisite.
 
+.. _saved-bundles:
+
+Saved bundles
+~~~~~~~~~~~~~
+
+CI copies ``generated-target-bundle.yaml`` and
+``generated-neighbor-bundle.yaml`` into the execution's logs, uploaded to the
+``charm-qa`` Swift bucket under ``<test_observer_environment>/<execution_id>``;
+the Test Observer MCP ``download_and_extract_juju_logs`` tool fetches them. If
+they are unavailable, the CI job log prints both bundles after
+``Bundle content:``
+(``gh api repos/canonical/charm-integration-testing/actions/jobs/<job_id>/logs``).
+That is logged text rather than the saved file, so record which source you
+used.
+
 Execution task reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
