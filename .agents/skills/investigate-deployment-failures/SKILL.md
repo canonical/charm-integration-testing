@@ -271,18 +271,6 @@ signature's issue.
 - Do not commit, push, open PRs, file or comment on issues, create Test
   Observer rules or links, or post to Jira without the stops above.
 
-## Known gaps (v0)
-
-- TODO: dedicated skill for `bundle_builder_x` fixes (collecting evidence via
-  [skill notes](skill-notes.md)).
-- TODO: dedicated log-triage skill for `JujuWaitTimeoutError` (collecting
-  evidence via [skill notes](skill-notes.md)).
-- TODO: `reproduce-test` cannot deploy a patched or substituted charm
-  revision; step 6 uses `fix-charm-bug` for charm fixes.
-- TODO: the baseline counts results with no attached issue, which departs
-  from the epic's "typical filtering (e.g. excluding open wontfix issues)";
-  align the epic pass-rate definition with it.
-
 ## Output
 
 - Ticket, baseline queries with the exact filters used

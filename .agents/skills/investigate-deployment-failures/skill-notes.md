@@ -1,7 +1,10 @@
 # Skill notes (temporary)
 
-Collect evidence for the future log-triage and `bundle_builder_x` skills.
-Append to `$HOME/.local/share/charm-qa-investigations/<jira-key>.md`, one
+Collect evidence for the future log-triage
+([#1403](https://github.com/canonical/charm-integration-testing/issues/1403))
+and `bundle_builder_x`
+([#1404](https://github.com/canonical/charm-integration-testing/issues/1404))
+skills. Append to `$HOME/.local/share/charm-qa-investigations/<jira-key>.md`, one
 heading per signature, after diagnosing it (steps 2–3) and after any
 `bundle_builder_x` fix (step 5). These notes stay local; never post them to
 Jira or commit them. Keep each item to one line; write "n/a" when it does not
