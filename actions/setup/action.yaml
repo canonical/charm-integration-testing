@@ -13,12 +13,18 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Read action revision
+      id: revision
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+      run: echo "ref=$ACTION_REF" >> "$GITHUB_OUTPUT"
     - name: Check out the framework
       if: ${{ inputs.working-directory == '' }}
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
         repository: canonical/charm-integration-testing
-        ref: ${{ github.action_ref }}
+        ref: ${{ steps.revision.outputs.ref }}
         path: charm-integration-testing
         persist-credentials: false
     - name: Configure mise
