@@ -26,7 +26,7 @@
       "args": ["mcp-grafana"],
       "env": {
         "GRAFANA_URL": "https://cos.solutions.qa.canonical.com/k8s-prod-sqa-cos-default-grafana",
-        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "<service account token>"
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "YOUR_PS7_GRAFANA_SERVICE_ACCOUNT_TOKEN"
       }
     }
   }
