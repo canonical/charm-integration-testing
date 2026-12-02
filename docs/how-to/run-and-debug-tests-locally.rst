@@ -268,7 +268,7 @@ The following environment variables are optional and only needed when testing sp
 ``UBUNTU_PRO_TOKEN``:
   Ubuntu Pro token for configuring the livepatch server. Required when testing the `canonical-livepatch-server-k8s`` charms.
 ``KUBECONFIG_<cloud_name>``:
-  Path to the kubeconfig for a Kubernetes cloud registered in Juju, one variable per cloud. Hyphens in the cloud name become underscores, for example ``KUBECONFIG_local_k8s=/home/user/.kube/local-k8s.yaml``. Replaces the former single ``KUBECONFIG`` variable.
+  Path to the kubeconfig for a Kubernetes cloud registered in Juju, one variable per cloud. Hyphens in the cloud name become underscores, for example ``KUBECONFIG_local_k8s=/home/user/.kube/local-k8s.yaml``.
 ``VALIDATORS_PATH``:
   Path to a local directory containing the validator packages (each a sub-directory with its own ``pyproject.toml``). When set, the test framework will ``scp`` the directory to each unit under test, install the validators in a virtualenv, and run them after each validation phase. If not provided, validator injection is skipped. For example, ``${PWD}/validators``.
 
