@@ -34,10 +34,14 @@ tests:
 
 
 def _collect(
-    tmp_path: Path, *args: str, topology: str = "single-model", test: str = "test_deploy"
+    tmp_path: Path,
+    *args: str,
+    topology: str = "single-model",
+    test: str = "test_deploy",
+    spec_bytes: bytes | None = None,
 ) -> subprocess.CompletedProcess[str]:
     spec = tmp_path / "spec.yaml"
-    spec.write_text(_SPEC.format(topology=topology, test=test), encoding="utf-8")
+    spec.write_bytes(spec_bytes or _SPEC.format(topology=topology, test=test).encode())
     return subprocess.run(
         [sys.executable, "-m", "pytest", _SUITE.name, "--collect-only", "-q", "--run-spec", str(spec), *args],
         cwd=_SUITE.parent,
@@ -148,8 +152,11 @@ def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
     }
 
 
-def test_spec_selects_only_its_tests(tmp_path: Path) -> None:
-    result = _collect(tmp_path, "--current-state", "empty_model", "--target-controller", "c", "--target-model", "m")
+@pytest.mark.parametrize("unset", [(), ("--target-channel", ""), ("--target-revision", "default")])
+def test_spec_selects_only_its_tests(tmp_path: Path, unset: tuple[str, ...]) -> None:
+    result = _collect(
+        tmp_path, "--current-state", "empty_model", "--target-controller", "c", "--target-model", "m", *unset
+    )
 
     assert result.returncode == 0, result.stdout + result.stderr
     planned = [line for line in result.stdout.splitlines() if "::" in line]
@@ -184,3 +191,10 @@ def test_invalid_combination_exits(
 
     assert result.returncode == 4, result.stdout + result.stderr
     assert message in result.stdout + result.stderr
+
+
+def test_non_utf8_spec_exits(tmp_path: Path) -> None:
+    result = _collect(tmp_path, spec_bytes=b"target: \xff\n")
+
+    assert result.returncode == 4, result.stdout + result.stderr
+    assert "Invalid run spec" in result.stdout + result.stderr
