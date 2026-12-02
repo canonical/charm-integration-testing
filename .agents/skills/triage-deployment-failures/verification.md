@@ -23,6 +23,7 @@ their upstream fix lands (step 7).
 
 STOP before posting: show the drafted verification comment on each
 signature's issue, label and summary-row edits, and which fixed issues to close;
-apply them only after the user approves. Closing an issue also disables its
-rule; see
+apply them only after the user approves. A summary update explicitly authorized
+for automatic posting may be applied without another approval; this does not
+authorize the other writes. Closing an issue also disables its rule; see
 [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).

@@ -7,11 +7,11 @@ Templates for step 7 of [the workflow](SKILL.md).
 One row per signature, plus rows for follow-ups split from a signature (e.g.
 `S1 follow-up`) and for results not in any signature (`Residuals`). Use
 exactly the three columns below; do not add others (e.g. result counts).
-Link each
-signature's issue in the Signature cell with its full URL; Jira does not link
-`#<n>`. Start each Status cell with one of: fixed (PR merged), PR open, fix
-failed (`same-error`), tracked, or won't fix (reason); then a short detail
-with links. Write
+Link each signature's issue in the Signature cell with its full URL once one
+exists; Jira does not link `#<n>`. Until then, identify the signature without
+an issue link. Start each Status cell with one of: investigating, fixed (PR
+merged), PR open, fix failed (`same-error`), tracked, or won't fix (reason);
+then a short detail with links. Write
 "None." when there is no next step.
 
 ```markdown

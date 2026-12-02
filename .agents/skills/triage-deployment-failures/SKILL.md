@@ -124,6 +124,31 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    existing issues. Record the initial label now; the confirmed cause is
    filled in later from reproduction evidence.
 
+   **Jira progress:** After grouping, draft a
+   [summary comment](templates.md#summary-comment-template) with the baseline,
+   provisional signatures, unknown causes and next steps; do not wait for
+   fixes or signature issues. Page through the ticket's comments first and
+   look for an existing summary, including one without the
+   `**Summary for <JIRA-KEY>**` heading. If the intended comment is ambiguous,
+   ask the user which to update rather than creating another. Show the draft
+   (and existing comment, if any), then ask to post or update it. Also offer:
+   "If you want me to automatically post and update this comment as the
+   investigation progresses, I can do that." Act only with explicit
+   authorization; record the decision in the local investigation notes,
+   including whether it covers this write only or subsequent updates to this
+   ticket's summary. Do not treat it as permission for other Jira, GitHub or
+   Test Observer writes. If declined, keep the draft and continue without
+   posting or repeatedly asking. After attempts, fixes or other material
+   progress, refresh the summary and apply it under the authorized scope, or
+   ask for approval for updates when only the initial write was approved.
+   Read the current comment before an update so intervening edits are not
+   silently overwritten.
+
+   Update the existing summary in place; create one only after confirming
+   none exists. If Jira is unavailable, ask the user for the existing summary
+   or confirmation that none exists, and give them the draft to post or edit.
+   Never create a second summary comment.
+
 3. **Reproduce each representative**; this is the reproduction
    `triage-result` calls for. Use [test-reproduce](../test-reproduce/SKILL.md).
    State the mode per signature so it does not ask each time; its own gates still apply. Before its
@@ -210,7 +235,8 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    - **STOP once for the batch:** show all drafted issues, comments, reopens,
      label changes, the
      [summary](templates.md#summary-comment-template), and the Test Observer
-     rules below. Act only after approval.
+     rules below. Act only after approval, except for summary updates
+     explicitly authorized for automatic posting in step 2.
    - **File** the issues, comments, and reopens. Edit the existing summary
      comment in place through the Jira MCP server, using its comment ID;
      create one only if none exists. Never post a second summary comment.
@@ -232,7 +258,9 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    - **Later updates** (attempts, fixes, PRs, verification): draft an issue
      comment from the [update template](templates.md#update-comment-template),
      label changes, and the matching row edit in the summary comment. STOP
-     once per batch of updates and show all drafts.
+     once per batch of updates and show all drafts, except that summary
+     updates explicitly authorized for automatic posting may be applied
+     without another approval.
    - **Status:** the summary row holds each signature's status. Won't fix
      issues stay open as a reference. Tracked issues close when the upstream
      fix lands; fixed ones after step 8 confirms the fix.
