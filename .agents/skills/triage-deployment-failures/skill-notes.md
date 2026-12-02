@@ -4,11 +4,13 @@ Collect evidence for the future log-triage
 ([#1403](https://github.com/canonical/charm-integration-testing/issues/1403))
 and `bundle_builder_x`
 ([#1404](https://github.com/canonical/charm-integration-testing/issues/1404))
-skills. Append to `$HOME/.local/share/charm-qa-investigations/<jira-key>.md`, one
-heading per signature, after diagnosing it (steps 2–3) and after any
-`bundle_builder_x` fix (step 5). These notes stay local; never post them to
-Jira or commit them. Keep each item to one line; write "n/a" when it does not
-apply.
+skills. Append to `$HOME/.local/share/charm-qa-investigations/<investigation-id>.md`,
+using the Jira key, repository and GitHub issue number, or a descriptive
+charm-specific slug. Create or reuse it when recording the progress decision
+and keep it separate from a user-selected Markdown summary. Append one heading
+per signature after diagnosing it (steps 2–3) and after any `bundle_builder_x`
+fix (step 5). These notes stay local; never post or commit them. Keep each item
+to one line; write "n/a" when it does not apply.
 
 - **Log triage:** logs and files that helped; searches or patterns that found
   the blocking cause; chain from the timeout to the cause (status, app, log

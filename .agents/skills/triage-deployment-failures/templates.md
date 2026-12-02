@@ -1,8 +1,8 @@
 # Report templates
 
-Templates for step 7 of [the workflow](SKILL.md).
+Templates for [the workflow](SKILL.md).
 
-## Summary comment template
+## Summary template
 
 One row per signature, plus rows for follow-ups split from a signature (e.g.
 `S1 follow-up`) and for results not in any signature (`Residuals`). Use
@@ -15,7 +15,7 @@ then a short detail with links. Write
 "None." when there is no next step.
 
 ```markdown
-**Summary for <JIRA-KEY>** (updated <YYYY-MM-DD>; baseline <N> results, run <YYYY-MM-DD>)
+**Summary for <investigation reference or charm>** (updated <YYYY-MM-DD>; baseline <N> results, run <YYYY-MM-DD>)
 
 | Signature | Status | Next step |
 | --- | --- | --- |
