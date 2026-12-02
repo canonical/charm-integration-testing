@@ -335,8 +335,11 @@ so the metadata describes the whole execution rather than one test result. An
 attachment rule that matches execution metadata matches every result in a
 matching execution unless it also filters by test case or result status.
 
-The tested charm revision is the artefact version. A run that fails before the
-model has applications records no ``charm:<name>:revision`` values.
+The tested charm revision is the artefact version. Its
+``charm:<name>:revision`` values also include the older revision that
+downgrade tests deploy, for example ``["287", "301"]`` for revision 301. A run
+that fails before the model has applications records no
+``charm:<name>:revision`` values.
 
 Implementation Details
 ----------------------

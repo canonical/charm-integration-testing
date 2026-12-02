@@ -30,11 +30,12 @@ Attaching issues to results
 - Attach an issue only to results it explains. Reuse a matching attachment
   rule on the issue rather than creating a duplicate.
 - Keep attachment rules narrow, using the
-  :ref:`execution metadata in Test Observer <execution-metadata-test-observer>`:
-  the tested charm by artefact and exact artefact version, using a track only
-  when the failure applies to every revision in it; a deployed charm by
+  :ref:`execution metadata in Test Observer <execution-metadata-test-observer>`.
+  Every rule matches only ``FAILED`` results. Scope the tested charm by
+  artefact and exact artefact version, using a track only when the failure
+  applies to every revision in it; a supporting charm by
   ``charm_qa:charm:<name>:revision``; and the failure signature by a
-  ``charm_qa:failure:*`` value with the test case and ``FAILED`` status.
+  ``charm_qa:failure:*`` value with the test case.
 - Create a new rule disabled and compare its match count with your own
   search. Enable it only if they agree; otherwise report the difference. Then
   attach the historical results it matches.
