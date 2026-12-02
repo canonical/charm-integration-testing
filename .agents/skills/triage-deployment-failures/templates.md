@@ -9,8 +9,9 @@ One row per signature, plus rows for follow-ups split from a signature (e.g.
 exactly the three columns below; do not add others (e.g. result counts).
 Link each
 signature's issue in the Signature cell with its full URL; Jira does not link
-`#<n>`. Start each Status cell with a status
-value from the signature issue template, then a short detail with links. Write
+`#<n>`. Start each Status cell with one of: fixed (PR merged), PR open, fix
+failed (`same-error`), tracked, or won't fix (reason); then a short detail
+with links. Write
 "None." when there is no next step.
 
 ```markdown
@@ -23,42 +24,9 @@ value from the signature issue template, then a short detail with links. Write
 | Residuals | won't fix (<reason>) | <condition to revisit, or "None."> |
 ```
 
-## Signature issue template
-
-Fill `bug_report.yml`: this record goes under Bug Description; put
-reproduction steps, log excerpts, and the Test Observer rule in the remaining
-fields. Write the opening paragraph for readers who don't know the
-investigation ticket: what breaks, in which charm, channel, or bundle setup,
-and its impact, without jargon.
-
-```markdown
-<What goes wrong and why, in plain words: e.g. "The bundle builder can relate
-X's `<endpoint>` without `<required endpoint>`, so X stays blocked and
-`test_deploy` fails for every bundle that does this.">
-
-Below is the investigation record from [<JIRA-KEY>](<Jira link>), which
-investigates `test_deploy` failures caused by <X>. Failures are grouped into
-signatures: the test case plus the Test Observer metadata (failing charm and
-its status) they share. The ID is the signature's label in that ticket;
-the baseline counts the failed `test_deploy` results with no issue attached
-in Test Observer.
-
-**ID:** S<n> (<short name>)
-**Signature:** `test_deploy` | `failure:charm: <X>` | `failure:charm:<X>:status: <value>` | env: <optional>
-**Representative execution(s):** <links>
-**Baseline:** <N> results, query `<filters>`, run <YYYY-MM-DD>
-**Initial label:** <from metadata>
-**Confirmed cause:** <cause or "not yet confirmed"> (class: <cause class>)
-**Status:** fixed (PR merged) | PR open | fix failed (<PR link>; same-error) | tracked (<link>) | won't fix (<reason>)
-
-- Confirmed facts: <observations with evidence links>
-- Hypotheses: <unconfirmed explanations>
-- Not verified: <item> - <reason> - <follow-up link, or "won't verify" with reason>
-```
-
 ## Update comment template
 
-One new comment on the signature issue per update.
+One new comment on the signature's issue per update.
 
 ```markdown
 **Update <YYYY-MM-DD>:** attempt | fix | PR | verification (rerun / new execution / sandbox)
