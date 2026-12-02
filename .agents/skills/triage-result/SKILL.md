@@ -30,10 +30,11 @@ The policies are defined in
    in this repository and the charm's repository. Check each candidate's
    state, linked fix, and whether the fix is in the deployed revision; see
    [charmhub.md](charmhub.md).
-4. **Investigate.** Decide the owner. Use
+4. **Investigate.** Decide the owner. Unless existing tracking or the logs
+   already confirm the cause, reproduce it with
    [reproduce-test](../reproduce-test/SKILL.md) or
-   [reproduce-charm-bug](../reproduce-charm-bug/SKILL.md) when a live
-   reproduction is needed and feasible.
+   [reproduce-charm-bug](../reproduce-charm-bug/SKILL.md); if you cannot, say
+   why.
 
 ## Pitfalls
 
@@ -44,7 +45,9 @@ The policies are defined in
   revision. Use the revision the failing test deployed, not the execution's
   tested revision.
 - A failure seen in other charms' executions in the same window or substrate
-  points to the environment or the test suite, not the charm under test.
+  is evidence against a cause in the tested charm. Compare their shared
+  supporting charms and validators before assigning it to the environment or
+  the test suite.
 
 ## Result
 
