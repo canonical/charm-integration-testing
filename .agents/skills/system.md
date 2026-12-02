@@ -71,7 +71,8 @@ Use the matching skill for detailed procedures and commands:
   for suite option reference and general test execution.
 - Investigate and fix deployment failures caused by one charm (Jira ticket):
   `investigate-deployment-failures`.
-- Triage charm test failures: `triage-queue`.
+- Triage one failed charm test result: `triage-result`; triage and track
+  a queue of failures: `triage-queue`.
 - Test or develop an endpoint validator: `test-validator`, `develop-validator`.
 - Set up a test substrate: `setup-charm-tests`, `setup-k8s`, `setup-lxd`.
 - File an issue or PR: `file-issue`, `file-pr`, with shared rules in
