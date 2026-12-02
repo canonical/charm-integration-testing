@@ -32,7 +32,9 @@ This skill only reads GitHub; it does not change PRs or post the table.
    including relevant PRs outside the requested output scope; leave standalone
    PRs blank. Do not infer a stack from similar titles or shared topics. If a
    dependency or position cannot be resolved, say so rather than guessing.
-4. **Report.** Produce one row per PR with:
+4. **Report.** Put each stack's rows together, ordered from base to tip.
+   Sort stacks by label, then list standalone PRs grouped by repository and
+   ordered by descending PR number. Produce one row per PR with:
    - **Link:** `[repo#number](PR-URL)`, using the actual PR URL.
    - **Title / description:** the title, optionally with a concise summary.
    - **Lines changed:** additions and deletions separately, as `+N / -N`.
