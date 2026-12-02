@@ -30,6 +30,12 @@ bootstraps, deploys and validates. Remove ``-k`` to run the full suite.
 The ``test:suite`` task defaults application names to ``target`` and ``neighbor``,
 and the diagram path to ``generated-bundle.mmd``. Explicit arguments override them.
 
+The example passes ``--output "$GITHUB_ENV"`` to ``setup-k8s``. This makes
+``CLOUD_NAME`` and ``KUBECONFIG_<cloud_name>`` available to later steps, which
+use ``--target-cloud "$CLOUD_NAME"``. Hyphens become underscores in the variable
+name. CMR tests on the same cloud reuse that kubeconfig. If several clouds are
+prepared, their kubeconfig entries coexist; ``CLOUD_NAME`` names the last one.
+
 Use ``--output "$GITHUB_OUTPUT"`` to expose the following values as step
 outputs:
 
