@@ -53,11 +53,8 @@ The policies are defined in
 - `test_deploy_target_old_revision` deploys the tested charm at an older
   revision. Use the revision the failing test deployed, not the execution's
   tested revision.
-- The latest revision on a channel can still lack a fix, and releases differ
-  per base and architecture.
 - A failure seen in other charms' executions in the same window or substrate
   points to the environment or the test suite, not the charm under test.
-- A validator that was skipped proves nothing about the endpoint's health.
 
 ## Result
 
