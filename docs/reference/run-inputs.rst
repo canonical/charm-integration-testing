@@ -22,8 +22,8 @@ not versioned for now. ``model_topology`` is one of:
 * ``cross-model``: separate models share a controller.
 * ``cross-controller``: separate models use separate controllers.
 
-Both cross-model forms require a neighbor. The suite currently calls either
-form CMR, and it requires ``--neighbor-cloud`` for both, since the neighbor
+Both multi-model values require a neighbor. The suite currently calls either
+value CMR, and it requires ``--neighbor-cloud`` for both, since the neighbor
 cloud is an environment input.
 
 .. literalinclude:: run-spec.example.yaml
@@ -44,8 +44,11 @@ must be checked against the spec and live state before mutation.
 The scheduler supplies its built bundles and starts the run at
 ``no_controller``; the run does not rebuild them. Selected tests that cannot
 be reached from the starting state, such as ``test_build_bundle`` in this case,
-are skipped, as tests that become unreachable mid-run already are. Validation
-of supplied state and cleanup ownership of existing resources are open.
+are to be skipped, as tests that become unreachable mid-run already are. The
+suite currently rejects such a selection instead; skipping is proposed in
+`#1384 <https://github.com/canonical/charm-integration-testing/pull/1384>`_.
+Validation of supplied state and cleanup ownership of existing resources are
+open.
 
 Supplied bundles are standard Juju bundles. Because a bundle does not create
 the controllers or models it is deployed to, supplied bundles use placeholder
