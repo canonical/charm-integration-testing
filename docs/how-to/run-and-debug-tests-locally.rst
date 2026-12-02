@@ -9,6 +9,226 @@ the VM, so host-side edits are available inside it.
 The examples below test one endpoint of a target charm against one endpoint of a
 neighbor charm. Run all test commands inside the sandbox VM.
 
+Reproduce a recorded execution
+------------------------------
+
+From Copilot CLI in this checkout, ask ``/reproduce-test EXECUTION_ID``. The shared
+skill gathers execution evidence, establishes the baseline, compares the sandbox
+with the original environment and uses the execution task below. Reload newly
+added skills with ``/skills reload`` and check ``/skills get reproduce-test``.
+See `Copilot CLI skills
+<https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills>`_.
+Other agents can follow ``.agents/skills/reproduce-test/SKILL.md`` directly.
+
+For a fresh session, run ``copilot --name reproduction`` from this checkout,
+without ``--continue`` or ``--resume``, then enter
+``/reproduce-test EXECUTION_ID``. The agent asks which reproduction mode to use.
+Copilot CLI discovers ``.agents/skills/`` directly; do not duplicate the skill
+in another directory to refresh an older session's discovery.
+
+Provide the execution ID, choose original saved-bundle replay or current-code
+generation, and answer the agent's questions. The agent gathers the inputs,
+prepares the preview and constructs the command; you do not need to assemble CLI
+flags or send a follow-up prompt to advance each step.
+
+The agent checks the actual model topology before preparing an environment.
+For cross-model relations (CMR), preserve both bundles and the original
+same-controller or separate-controller topology. Use unique local controller
+and model names rather than attaching to the original CI resources.
+
+Before execution, the agent separates **required prerequisites** from
+**differences you may accept**. Missing artefacts, incompatible dependencies,
+unavailable cloud access, insufficient capacity for known requests, unresolved
+resource ownership and missing required
+tools block execution. Version, topology, configuration and selection differences
+may instead be acceptable for a viable comparison; the agent explains their
+specific impact. Existing constraints, such as no version substitutions, remain
+in force unless you explicitly change them.
+
+Blocker classification must follow the selected runner's behavior and evidence,
+not just the setup catalogue. A conservative disk-space estimate is not a fixed
+minimum; actual requests, reported capacity and transient usage determine the
+assessment. Missing diagnostic tooling may reduce evidence or produce a teardown
+warning without preventing deployment. The agent explains that limitation and
+its mitigation separately from genuine execution prerequisites.
+
+The agent asks whether to proceed with the disclosed differences, prepare a
+closer environment, or stop and save findings. Proceed is offered only when
+prerequisites are resolved, not as a conditional choice while blockers remain.
+Unsupported alternatives that retain the same blocker are not offered as
+workarounds. For validation-only or pre-deployment-stop requests, the agent
+reports findings and prerequisites without asking for execution or preparation
+authorisation or a choice of another mode or topology. Missing measurements and
+unavailable original hashes remain unverified, not demonstrated differences.
+Preparation choices describe their feasibility and
+scope; preparation-only approval does not authorise deployment or unspecified
+changes to shared infrastructure. After preparation, the agent rechecks readiness
+and resumes the decision step itself, requesting execution permission if it was
+not already granted. It does not repeat questions about accepted differences.
+
+The agent waits for your answer and records it with the execution ID, mode,
+preview path/hash, accepted differences and authorised scope in the existing
+investigation notes or run summary. Silence is not approval. Once execution is
+authorised, only new material differences require another consent question;
+new blockers suspend execution. The agent refreshes changed previews and reviews
+them against your recorded decision, without asking you to manage flags.
+It adds ``--accept-differences`` only when your answer covers all remaining
+listed gaps. This flag records consent, not readiness, and cannot waive a
+required prerequisite.
+
+Execution task reference
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The following commands describe the existing task used by the skill; they are
+also available to callers who prefer to operate the CLI directly.
+
+``mise run reproduce-test`` validates inputs and prints a JSON preview by default.
+Save it with ``--plan-output /absolute/preview.json``. After reviewing it, replace
+that option with ``--execute --reviewed-plan /absolute/preview.json`` and
+``--output-dir /absolute/new/run-directory`` before the suite arguments to invoke
+the selected checkout's existing ``scripts/run-tests.sh``. The task supports
+single-model and CMR runs through that runner; environment preparation is separate.
+Choose ``original-saved-bundle`` for a retained bundle, or
+``current-code-generation`` to generate a new bundle from the selected commit.
+
+For a saved-bundle replay, obtain the original CIT commit and bundle checksum from
+the execution evidence and prepare a clean checkout of that commit.
+Keep run-specific bundles, configuration files, diagram outputs, previews and
+logs in a separate working directory outside the selected checkout. Tracked
+changes and Git-reported untracked files block collection and execution; do not
+delete user files to satisfy this check. Ignored files, such as virtual
+environments and caches, are not checked, so this is not full environment isolation.
+For example:
+
+.. code:: bash
+
+   mise run reproduce-test -- \
+     --mode original-saved-bundle \
+     --execution-id "$EXECUTION_ID" \
+     --checkout "$ORIGINAL_CHECKOUT" --commit "$ORIGINAL_COMMIT" \
+     --bundle-sha256 "$ORIGINAL_BUNDLE_SHA256" \
+     --plan-output "$REPLAY_PREVIEW" \
+     --difference "Local Juju patch version differs from CI" \
+     --missing "Original CPU load" \
+     -- --current-state no_controller --target-bundle "$SAVED_BUNDLE" \
+     --target-cloud local-k8s -k 'test_deploy and not old_revision'
+
+Supply the remaining suite options from the original execution after ``--``.
+For CMR, also supply ``--neighbor-cloud``, an absolute ``--neighbor-bundle``,
+``--target-controller``, ``--target-model`` and ``--neighbor-model``. Preserve
+``--same-controller`` when applicable; otherwise specify ``--neighbor-controller``.
+Keep these names identical between bundle generation and deployment.
+Replay requires both ``--bundle-sha256`` and ``--neighbor-bundle-sha256`` before
+``--``. Generation omits both hashes and requires two distinct, unused output
+paths. Both bundles are recorded and checked after execution.
+
+Bootstrap metadata source directories for either controller are also recorded:
+relative paths and file hashes are compared again before execution. These
+directories must exist and contain only regular files and directories;
+symbolic links and special files are rejected.
+Bundle paths must not alias the same file, including through hard links.
+The Mermaid output must also use a distinct, unused path so it cannot overwrite
+either generated bundle or an existing diagram.
+
+Saved CMR bundles may contain ``saas`` offer URLs naming the original CI models.
+Preserve the originals and prepare separate working copies mapping those URLs
+to your local controller/model names, including offers in both directions.
+Pass the originals with ``--input-file`` and the working copies' hashes with the
+bundle hash options. Record the exact mapping with ``--difference`` for review.
+The helper does not rewrite or validate offer URLs: inspect them before running.
+If unchanged bundle bytes are required, stop rather than silently remapping them.
+
+Bundle paths must be absolute. For current-code generation, supply the selected
+current commit, omit ``--bundle-sha256``, use ``--current-state no_bundle`` and
+choose a bundle output path that does not yet exist. Select only the bundle
+generation test, for example with ``-k test_build_bundle``. The selected checkout's
+pytest interprets the options; the helper rejects any resulting schedule containing
+other tests. If the selected test uses the ``bundle_mermaid_output`` fixture,
+also supply ``--mermaid-output /absolute/bundle-diagram.mmd`` after ``--``.
+This is the diagram output, separate from the bundle YAML. The helper rejects
+a missing diagram path before execution; the supplied path is recorded in the
+preview's parsed options and execution arguments. Historical tests that do not
+use this fixture do not require the option.
+Review and execute this generation step separately.
+Inspect the resulting bundle, then prepare a new preview with the same current
+commit and mode, the generated bundle's ``--bundle-sha256``,
+``--current-state no_controller`` and the desired test selection. Deployment uses
+that artefact without regeneration.
+
+The plan records the selected checkout, commit, bundle hash, runner arguments and
+reported differences or missing information. It also runs the selected checkout's
+runner with an observer plugin that enforces collection-only mode after recording
+the caller's parsed options. That checkout's pytest
+parser and scheduler supply the parsed options, configuration settings and ordered test
+list, including injected prerequisites. Python/pytest versions and collection
+hook sources are recorded. No fixture or test body runs during preview.
+
+The preview reports parser values separately from runtime unknowns and lists the
+fixtures that have not run. A parsed ``null`` or ``default`` is not a resolved fixture
+default. Generated names, live queries, deployment extensions, runtime skips and
+recovery remain unresolved; the initial schedule is not a promise of the eventual
+executed tests. Bundle completeness, dependency compatibility and environment
+readiness still require review. Local commit/hash consistency does not establish
+Test Observer provenance or equivalent environments.
+The helper's ``not_verified`` list describes its own coverage; the agent must
+reconcile it with independently recovered evidence.
+
+Collection imports the selected checkout's code and plugins, so use a trusted
+checkout with prepared dependencies. Preview suppresses JUnit/file logging and
+disables the cache provider to avoid changing execution evidence; cache-dependent
+selection is unsupported. Collection errors or unsupported options block execution.
+There is no fallback to the current checkout's parser, scheduler or interpreter.
+Historical checkouts may need Poetry rather than the current ``uv`` toolchain.
+
+Resolve missing inputs and meaningful environment differences before execution.
+Use a working copy of the retained bundle, prepare the selected checkout's
+dependencies and configure the intended cloud credentials in the environment.
+All suite arguments, including config/log paths, are interpreted from that checkout.
+Use absolute paths and unique resource prefixes. The task inherits the prepared
+environment; it does not install dependencies or substitute versions.
+
+Files selected by target/neighbor model-config, controller-bootstrap-config and
+controller-bootstrap-constraints options are hashed automatically, with relative
+paths resolved from the selected checkout. Inline JSON remains inline.
+Declare other external configuration and credential files with repeatable
+``--input-file PATH`` arguments. Their contents are hashed rather than recorded.
+Exported environment variables are also fingerprinted without retaining values;
+any change requires another preview. This does not detect changes to undeclared
+files, installed dependencies, or remote infrastructure. Move ``PYTEST_ADDOPTS``
+and ``PYTEST_PLUGINS`` to explicit suite arguments before preparing the preview.
+Do not supply ``--collect-only`` or ``--co`` through suite arguments or configuration settings.
+The helper previews automatically and rejects these options so that collection
+cannot be recorded as a completed execution.
+When listed gaps or differences remain, obtain the user's consent and pass
+``--accept-differences`` at execution only if that decision covers every remaining
+entry. Keep the decision in the existing notes, not in an edited preview JSON.
+The helper checks the supplied lists but does not classify execution blockers;
+the agent must enforce the readiness gate described above.
+
+The preview also lists detected ``material_gaps`` for selected fixtures: missing
+cloud/charm/application/endpoint inputs, an unpinned downgrade revision, and
+missing validator configuration. These are checked even when ``--missing`` and
+``--difference`` are empty. Resolve required prerequisites; obtain explicit consent
+for remaining viable limitations before execution. Generated names and possible
+runtime skips/recovery are not blanket consent requirements. Detection is not
+exhaustive: original-environment differences,
+unpinned resources and other fixture behaviour not checked by the preview still need explicit
+review and reporting; dynamically requested fixtures may not appear in collection.
+Accepting a gap does not establish readiness or make an
+invalid configuration usable.
+
+Execution repeats collection and compares inputs, settings and the schedule against
+the reviewed preview, creates a new output directory and writes
+``execution.json`` before invoking the runner. Runner output goes to ``runner.log``;
+the record is updated with timestamps, the runner exit code and the resulting
+bundle checksum. Existing output directories are rejected. Suite-specific logs
+and JUnit still require the corresponding suite options. Read those results to
+identify the phase reached; exit code zero alone does not prove the original
+failure fixed. No automatic retries or baseline changes are performed.
+
+Arguments are recorded verbatim: use configuration file paths rather than inline
+credentials. Review the receipt and logs for sensitive data before sharing them.
+
 Start the development sandbox
 -----------------------------
 

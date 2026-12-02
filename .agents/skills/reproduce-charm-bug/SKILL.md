@@ -21,8 +21,8 @@ confirmed cause.
 
 2. **Inspect before provisioning.** Read project and charm instructions, the
    relevant source and tests, and existing diagnostic artifacts. If this is a
-   Test Observer failure, use the `run-charm-tests` skill to map its parameters
-   and reproduce the exact scenario. Check existing controllers, models,
+   Test Observer failure, use the `reproduce-test` skill to choose the baseline,
+   collect the original inputs and execute it. Check existing controllers, models,
    workloads, and available resources before creating anything. Never reuse or
    destroy a model that was not created for this run.
 
