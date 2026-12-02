@@ -18,15 +18,17 @@ In a workflow
 See the `sample workflow
 <https://github.com/canonical/charm-integration-testing/blob/main/.github/workflows/local-clouds-example.yaml>`_.
 The setup action uses the same revision for the checkout and Mise configuration.
-It exports the checkout as ``steps.setup.outputs.path``, configures trust and
+It exports the checkout as ``CHARM_QA_ROOT``, configures trust and
 isolates it from your repository's Mise configuration. Use ``mise -C`` with that
 path to run tasks without changing your other steps' working directories.
 If the framework is already checked out, pass its path as ``working-directory``
 to skip cloning, as ``charm-testing.yaml`` does.
 
 The action installs the requested tools; the remaining steps run ``setup-k8s``
-and the test suite with hard-coded inputs. ``-k test_teardown`` builds the bundle, bootstraps, deploys,
-validates and tears down. Remove ``-k`` to run the full suite.
+and the test suite with hard-coded inputs. ``-k test_teardown`` builds the bundle,
+bootstraps, deploys, validates and tears down. Remove ``-k`` to run the full suite.
+The ``test:suite`` task defaults application names to ``target`` and ``neighbor``,
+and the diagram path to ``generated-bundle.mmd``. Explicit arguments override them.
 
 Use ``--output "$GITHUB_OUTPUT"`` to expose the following values as step
 outputs:
