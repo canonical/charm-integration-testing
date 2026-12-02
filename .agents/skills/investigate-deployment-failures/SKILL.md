@@ -17,9 +17,10 @@ end fixed, tracked, or won't fix (with a reason). Example: SQT-1341
 for epic SQT-1253.
 
 This is a triage campaign: the
-[triage policies](../../../docs/how-to/triage/index.rst) and
-[triage-queue](../triage-queue/SKILL.md) apply. This skill adds
-the counting, grouping, reproduction, and reporting for one charm.
+[triage policies](../../../docs/how-to/triage/index.rst) apply, and
+[triage-result](../triage-result/SKILL.md) triages each
+representative. This skill adds the counting, grouping, reproduction,
+tracking, and reporting for one charm.
 
 **Inputs:** the Jira key of the investigation ticket (preferred), or a charm
 name. Any failure count in the ticket description is context only; the
@@ -40,8 +41,10 @@ PASSED in the same execution. Results with any attached issue are already
 classified and drop out, whatever that issue's labels or state. This
 deliberately departs from the epic's "typical filtering (e.g. excluding open
 wontfix issues)". Results that deploy a
-[known-bad revision](../triage-queue/known-bad-revision.md) drop out once
-attached to its sub-issue; handle any that are not yet tracked that way rather
+[known-bad revision](../../../docs/how-to/triage/known-bad-revisions.rst)
+drop out once attached to its sub-issue; track any that are not yet tracked
+that way with
+[known-bad-revision.md](../triage-queue/known-bad-revision.md) rather
 than grouping them.
 
 - Query with `search_untriaged_test_results`. Unlike `search_test_results`, it
@@ -56,9 +59,10 @@ than grouping them.
   For example, `base64("charm_qa:failure:charm"):base64("<X>")`.
 - `failure:charm` is only recorded for Juju wait timeouts; see
   [failure information](../../../docs/reference/execution-metadata.rst#failure-information).
-- X being noncompliant at timeout does not prove X caused the failure; it may
-  be waiting on another app. Keep the **initial label** (from metadata)
-  separate from the **confirmed cause** (from evidence).
+- X being noncompliant at timeout does not prove X caused the failure; see
+  [triage-result](../triage-result/SKILL.md#pitfalls). Keep the
+  **initial label** (from metadata) separate from the **confirmed cause**
+  (from evidence).
 
 **Signature (failure category):** a subset of Test Observer attachment-rule
 filter fields; results matching the same filter are the same category:
@@ -118,9 +122,10 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    signature's latest occurrence. If a signature has stopped occurring, check
    newer executions of the same target/neighbor pair and merged changes
    (e.g. overrides) before reproducing; it may already be fixed or excluded.
-   Follow [triage-queue](../triage-queue/SKILL.md) steps 2 to 4
-   to look past `JujuWaitTimeoutError` to the app and status actually
-   blocking the deployment. Record the initial label now; the
+   Triage each representative with
+   [triage-result](../triage-result/SKILL.md) to look past
+   `JujuWaitTimeoutError` to the app and status actually blocking the
+   deployment. Record the initial label now; the
    confirmed cause is filled in later from reproduction evidence.
 
 3. **Reproduce each representative** with
@@ -187,8 +192,8 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 7. **Report: GitHub issues and Jira summary.** Give each signature a stable
    ID (`S1`, `S2`, ...) and use it everywhere. Residuals and groups too small
    for a signature get a summary row only, no issue.
-   - **Draft.** For each signature, check existing tracking as in
-     [triage-queue](../triage-queue/SKILL.md) step 5, searching
+   - **Draft.** For each signature, start from the representative's
+     triage-result match, also searching
      for X and for the signature's key status or error text. If found, draft
      a comment there (and a reopen, if it is closed but the signature still
      occurs); otherwise draft a new issue
