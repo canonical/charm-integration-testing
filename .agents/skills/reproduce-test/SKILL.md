@@ -26,6 +26,8 @@ save findings, then stop. Do not ask for permission to advance beyond that scope
 
 Use connected Test Observer and CI tools to retrieve the execution/result,
 original failure phase and signature, linked CI run, bundle and configuration.
+For where CI keeps the bundles, see
+[saved bundles](../../../docs/how-to/run-and-debug-tests-locally.rst#saved-bundles).
 Record sources for the CIT SHA, charm/resource revisions, test selection,
 timeouts, Juju/substrate versions and bootstrap/model settings. Distinguish
 unavailable evidence from evidence not yet fetched. Unknown original values or

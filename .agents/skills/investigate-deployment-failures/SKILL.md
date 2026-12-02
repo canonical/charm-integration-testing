@@ -16,6 +16,11 @@ end fixed, tracked, or won't fix (with a reason). Example: SQT-1341
 (opentelemetry-collector-k8s) is the pilot of the process defined in SQT-1340
 for epic SQT-1253.
 
+This is a triage campaign: the
+[triage policies](../../../docs/how-to/triage/index.rst) and
+[triage-queue](../triage-queue/SKILL.md) apply. This skill adds
+the counting, grouping, reproduction, and reporting for one charm.
+
 **Inputs:** the Jira key of the investigation ticket (preferred), or a charm
 name. Any failure count in the ticket description is context only; the
 baseline is the query below.
@@ -34,7 +39,10 @@ whose execution metadata has `failure:charm` = X, where `test_build_bundle`
 PASSED in the same execution. Results with any attached issue are already
 classified and drop out, whatever that issue's labels or state. This
 deliberately departs from the epic's "typical filtering (e.g. excluding open
-wontfix issues)".
+wontfix issues)". Results that deploy a
+[known-bad revision](../triage-queue/known-bad-revision.md) drop out once
+attached to its sub-issue; handle any that are not yet tracked that way rather
+than grouping them.
 
 - Query with `search_untriaged_test_results`. Unlike `search_test_results`, it
   has no `test_result_statuses` parameter: it returns only FAILED results with
@@ -42,16 +50,12 @@ wontfix issues)".
   (up to 1000) and `offset`. Use
   `template_ids=["charm_integration_testing.test_suite.test_deploy"]` and
   `execution_metadata` entries of the form
-  `base64(category):base64(value)`. Keys in this skill are written without the
-  `charm_qa:` prefix that CI adds when posting them, but Test Observer stores
-  them prefixed, so the filter category must include it. For example,
-  `base64("charm_qa:failure:charm"):base64("<X>")`. An unprefixed category
-  matches nothing.
-- `failure:charm` is only emitted for `JujuWaitTimeoutError`
-  (`record_failure_execution_metadata` in
-  `charm_integration_testing/test_suite/conftest.py`). Other exceptions emit
-  `failure:cli:*`, `failure:validator:interface:*`, `failure:build_bundle:*`,
-  or `resource_discrepancy:*` instead.
+  `base64(category):base64(value)` (canonical/test-observer-mcp#206). Keys in
+  this skill omit the `charm_qa:` prefix, but filters must include it; see
+  [execution metadata in Test Observer](../../../docs/reference/execution-metadata.rst#in-test-observer).
+  For example, `base64("charm_qa:failure:charm"):base64("<X>")`.
+- `failure:charm` is only recorded for Juju wait timeouts; see
+  [failure information](../../../docs/reference/execution-metadata.rst#failure-information).
 - X being noncompliant at timeout does not prove X caused the failure; it may
   be waiting on another app. Keep the **initial label** (from metadata)
   separate from the **confirmed cause** (from evidence).
@@ -93,14 +97,14 @@ Observer attachment rule on the signature's issue.
    own status values match its signature before reproducing it. Record each
    signature's latest occurrence. If a signature has stopped occurring, check
    newer executions of the same target/neighbor pair and merged changes
-   (e.g. overrides) before reproducing; it may already be fixed or excluded. Use `get_test_execution`,
-   `download_and_extract_juju_logs`, `search_juju_logs`, and
-   `read_juju_log_file` to look past `JujuWaitTimeoutError` to the app and
-   status actually blocking the deployment. Record the initial label now; the
+   (e.g. overrides) before reproducing; it may already be fixed or excluded.
+   Follow [triage-queue](../triage-queue/SKILL.md) steps 2 to 4
+   to look past `JujuWaitTimeoutError` to the app and status actually
+   blocking the deployment. Record the initial label now; the
    confirmed cause is filled in later from reproduction evidence.
 
 3. **Reproduce each representative** with `reproduce-test`, which owns
-   bundle and CIT-commit recovery, topology and unique local names (including
+   bundle and test-suite commit recovery, topology and unique local names (including
    `saas` mapping), version and readiness checks, previews, command
    construction and execution. Supply the mode per signature as the stated
    choice, so the loop does not ask for it each time; reproduce-test's own
@@ -111,11 +115,10 @@ Observer attachment rule on the signature's issue.
    the original Juju channel with `mise run juju:channel` (see
    `run-charm-tests`); if it cannot be matched, report it to reproduce-test
    as a material difference.
-   - **Replay (first):** `original-saved-bundle`. CI saves
-     `generated-target-bundle.yaml` and `generated-neighbor-bundle.yaml` in
-     the logs (`download_and_extract_juju_logs`); if that fails, record why
-     (do not bypass access errors) and use the CI job log's
-     `Bundle content:` section (logged text, not the saved file). Bundles
+   - **Replay (first):** `original-saved-bundle`, with the bundles the
+     failing execution deployed; see
+     [where saved bundles are](../../../docs/how-to/run-and-debug-tests-locally.rst#saved-bundles).
+     If they can't be fetched, record why (do not bypass access errors). Bundles
      using `s3-integrator` need local S3 (`setup-s3`). Live data (e.g.
      Charmhub state, charm metadata used by assumes checks) can still differ
      from the original run.
@@ -142,8 +145,8 @@ Observer attachment rule on the signature's issue.
 
    Record per attempt:
    - kind (replay / current-code / fix-verification) and what it checks;
-   - inputs: execution link, bundle source, CIT commit, charm revisions,
-     Juju and Kubernetes versions;
+   - inputs: execution link, bundle source, test suite commit, charm
+     revisions, Juju and Kubernetes versions;
    - environment differences from the original run;
    - phase reached: bundle-gen, deploy, settle, or validate;
    - outcome, one of `same-error` (before a fix: the failure reproduced; in
@@ -175,10 +178,10 @@ Observer attachment rule on the signature's issue.
    longer timeouts, retries, or relaxed checks.
 
 6. **Sandbox verification.** Compare before and after under the same
-   conditions. For a CIT fix, run `reproduce-test` `current-code-generation`
+   conditions. For a test-suite fix, run `reproduce-test` `current-code-generation`
    on the fix's parent commit (before) and on the fix commit (after); a
    replay cannot carry the fix, since `original-saved-bundle` uses the
-   original CIT commit. If only the replay reproduced and the current-code
+   original test-suite commit. If only the replay reproduced and the current-code
    "before" run does not, record `inconclusive` and verify in step 8. For a
    charm fix, use `fix-charm-bug`'s live verification (reproduce-test does
    not substitute charm revisions). Success means the run gets past the
@@ -188,20 +191,23 @@ Observer attachment rule on the signature's issue.
 7. **Report: GitHub issues and Jira summary.** Give each signature a stable
    ID (`S1`, `S2`, ...) and use it everywhere. Residuals and groups too small
    for a signature get a summary row only, no issue.
-   - **Draft.** For each signature, search this repo's issues
-     (`gh issue list --state all --limit 1000 --search "<X> in:title,body"`,
-     plus a search on the signature's key status or error text) and Test Observer `search_issues` for one
-     already covering it. If found, draft a comment there (and a reopen, if it
-     is closed but the signature still occurs); otherwise draft a new issue
+   - **Draft.** For each signature, check existing tracking as in
+     [triage-queue](../triage-queue/SKILL.md) step 5, searching
+     for X and for the signature's key status or error text. If found, draft
+     a comment there (and a reopen, if it is closed but the signature still
+     occurs); otherwise draft a new issue
      following `file-issue` and `file-as-agent` (`bug_report.yml`, label
      `charm-deployment`, plus `bundle-generation` for bundle builder causes;
-     no new labels). Add a category label per
+     no new labels). If the signature is a specific case of a generic issue
+     in this repo, file it as a sub-issue; see
+     [generic-issue-scenarios.md](../triage-queue/generic-issue-scenarios.md).
+     Add a category label per
      `docs/how-to/issue-categories.rst`: `needs clarity` until the cause is
-     confirmed, then `bug` (CIT defect), `enhancement`, or `wontfix`
+     confirmed, then `bug` (test suite defect), `enhancement`, or `wontfix`
      (out-of-scope project limitation only). `needs clarity` may stay
      alongside a category while details are still unclear. Causes outside
-     CIT (charm bug, regressed neighbor, upstream, infrastructure) fit
-     neither `bug` nor `wontfix`: once confirmed and tracked upstream or
+     the test suite (charm bug, regressed neighbor, upstream, infrastructure)
+     fit neither `bug` nor `wontfix`: once confirmed and tracked upstream or
      escalated, remove `needs clarity` and add no category label. Frame the
      issue per that doc's "Framing issues": project-side observation first,
      the charm as evidence, linking the upstream issue or escalation. This
@@ -224,44 +230,19 @@ Observer attachment rule on the signature's issue.
      create one only if none exists. Never post a second summary comment.
      Without Jira MCP, give the user the replacement text and ask them to
      edit that comment in place.
-   - **Link in Test Observer** (requires the VPN), per signature issue:
-     1. `register_issue(issue_url)` gives the issue ID (existing ID if already
-        registered).
-     2. For a reused issue, check the attachment rules on its existing
-        attachments. If one already matches the signature, reuse it and skip
-        to step 4; never create a duplicate. A disabled rule may have been
-        disabled on purpose (failed count check, or its issue closed): before
-        re-enabling it with `update_attachment_rule`, repeat the step 3 count
-        check; its re-enable and the issue's reopen must already be in the
-        approved batch.
-     3. `get_attachment_rule_filters` on the representative result, then
-        run `search_test_results` with the rule's filters to get the expected
-        count (its `execution_metadata` uses base64 `category:value` pairs, as
-        in Definitions). It differs from the baseline, which excludes results
-        with any issue attached and requires a passing `test_build_bundle`.
-        Then
-        `create_attachment_rule(issue_id, enabled=false, ...)` with the
-        signature's filters, so it does not auto-attach before the check:
-        `test_case_names` or `template_ids`, `test_result_statuses=["FAILED"]`,
-        `execution_metadata`, optional `environment_names`. Here
-        `execution_metadata` maps the prefixed category to raw (not base64)
-        values, e.g. `{"charm_qa:failure:charm": ["<X>"],
-        "charm_qa:failure:charm:<X>:status": ["application:error:..."]}`. A rule
-        without filters matches everything; always include a failure-signature
-        dimension. A slightly broad rule is acceptable on an issue expected to
-        be fixed and rerun, but keep rules on won't fix or other long-lived
-        issues narrow to the signature: their rules stay enabled and would
-        otherwise keep hiding unrelated failures from the baseline. If `matching_test_results_count`
-        is 0, or differs from the expected count without an explanation, leave
-        the rule disabled, then STOP and report. Otherwise enable it with
-        `update_attachment_rule(issue_id, attachment_rule_id, enabled=true)`.
-     4. `attach_issue_to_test_results(issue_id, attachment_rule=<rule id>,
-        test_results_filters=<same filters>)` to attach historic results.
-        Always pass `attachment_rule`; filters that do not reproduce the rule
-        over-attach.
-
-     If a call is denied (e.g. 403), stop, ask the user to enable the VPN,
-     and retry. Never skip linking or leave it for triage.
+   - **Link in Test Observer** (requires the VPN) each signature issue with a
+     rule built from the signature's filters (`test_case_names` or
+     `template_ids`, `FAILED`, `execution_metadata`, optional
+     `environment_names`), following
+     [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).
+     The expected count comes from `search_test_results` with the rule's
+     filters; it differs from the baseline, which excludes results with any
+     issue attached and requires a passing `test_build_bundle`. Re-enabling a
+     disabled rule on a reused issue, and reopening that issue, must already
+     be in the approved batch. If the count check fails, leave the rule
+     disabled, then STOP and report. If a call is denied (e.g. 403), stop, ask
+     the user to enable the VPN, and retry. Never skip linking or leave it for
+     triage.
    - **Later updates** (attempts, fixes, PRs, verification): draft an issue comment
      from the update template, body edits refreshing the header fields
      (e.g. confirmed cause, status), label changes, and the matching row edit
@@ -269,20 +250,17 @@ Observer attachment rule on the signature's issue.
      drafts.
    - **Status:** keep status as text in the issue body. Won't fix issues stay
      open as a reference, with their rules enabled. Tracked issues close when
-     the upstream fix lands; fixed ones after step 8 confirms the fix. When
-     closing either, disable its attachment rule with
-     `update_attachment_rule(issue_id, attachment_rule_id, enabled=false)`:
-     Test Observer does not know the issue is closed and would keep attaching
-     new failures, hiding regressions from the baseline.
+     the upstream fix lands; fixed ones after step 8 confirms the fix. Disable
+     the rule of an issue you close.
 
 8. **Pipeline verification (separate entry point,** e.g. "verify SQT-xxxx"),
    after the fix merged. Resume by reading the ticket's Jira summary comment
    (without Jira MCP, ask the user for its text)
    and the signature issues it links. A rerun redeploys the original target
    revision (pinned as a workflow input) but uses current neighbor charms and
-   CIT code.
-   - **Fix in CIT code (overrides, bundle builder, test suite) or a neighbor
-     charm:** request reruns of the representative executions only with
+   test suite code.
+   - **Fix in this repository (overrides, bundle builder, test suite) or a
+     neighbor charm:** request reruns of the representative executions only with
      `create_rerun_requests` (`test_execution_ids`), skipping executions whose
      `get_test_execution` shows `is_rerun_requested` (`get_rerun_requests` is
      capped at 1000 rows, so absence there proves nothing). If the request is
@@ -292,8 +270,8 @@ Observer attachment rule on the signature's issue.
      contains the fix, or verify that revision in the sandbox (as in step 6).
 
    Record one outcome per verification run:
-   - `fix-confirmed`: the run deployed a charm revision and CIT commit that
-     contain the fix, reached deploy, and got past the original error point
+   - `fix-confirmed`: the run deployed a charm revision and test suite commit
+     that contain the fix, reached deploy, and got past the original error point
      with X settled. A different later failure is filed as a new signature
      and does not change this outcome.
    - `same-error`: the run deployed the fix but hit the original error. The
@@ -372,7 +350,7 @@ One new comment on the signature issue per update.
 ```markdown
 **Update <YYYY-MM-DD>:** attempt | fix | PR | verification (rerun / new execution / sandbox)
 **Kind / checks:** <attempt kind and what it checks>
-**Inputs:** <execution, bundle source, CIT commit, charm revisions (and whether they contain the fix), Juju/K8s versions>
+**Inputs:** <execution, bundle source, test suite commit, charm revisions (and whether they contain the fix), Juju/K8s versions>
 **Differences from original:** <list or "none known">
 **Phase reached:** bundle-gen | deploy | settle | validate
 **Outcome:** same-error | not-reproduced | blocked-other-error (<new signature>) | inconclusive | fix-confirmed
@@ -386,7 +364,7 @@ One new comment on the signature issue per update.
 - Every remaining unknown is linked to a follow-up issue or explicitly marked
   won't investigate, with a reason.
 - Every fixed signature has a step 8 verification outcome (reruns only for
-  CIT or neighbor-charm fixes): `fix-confirmed` closes the issue;
+  test suite or neighbor-charm fixes): `fix-confirmed` closes the issue;
   `same-error` keeps it open and sends it back to steps 4–5;
   `blocked-other-error` keeps it open and files the other error as a new
   signature; `inconclusive` keeps it open. Closed issues have their
@@ -445,7 +423,7 @@ Remove this section once both skills are drafted.
   `search_test_results` intersection), date, and counted results.
 - Per signature: filter, representative execution, initial label, confirmed
   cause and class, issue labels, attempts with outcomes, fix, verification
-  run (revision and CIT commit), and status.
+  run (revision and test suite commit), and status.
 - Drafted (or, if approved, filed) signature issues and comments, Test
   Observer rules and attachments, and the Jira summary comment.
 - Path of the local skill notes file.
