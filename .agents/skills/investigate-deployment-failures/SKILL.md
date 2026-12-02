@@ -99,49 +99,46 @@ Observer attachment rule on the signature's issue.
    status actually blocking the deployment. Record the initial label now; the
    confirmed cause is filled in later from reproduction evidence.
 
-3. **Reproduce each representative.** The investigation itself needs no
-   approval, but destructive environment actions (e.g. destroying or
-   replacing an existing sandbox VM) still follow the setup skills' approval
-   rules. Follow
-   `reproduce-charm-bug` rules: isolated model, settle before judging,
-   collect evidence, clean up only run-owned resources. Use `run-charm-tests`
-   to map the execution's parameters.
-   - **Replay attempt (first):** reuse the bundle the failing execution
-     deployed. CI copies `generated-target-bundle.yaml` and
-     `generated-neighbor-bundle.yaml` into `logs/`, uploaded to the `charm-qa`
-     Swift bucket under `<test_observer_environment>/<execution_id>`; fetch
-     them with `download_and_extract_juju_logs`. If that fails, record why
-     (do not bypass access errors) and fall back to the CI job log, which
-     prints both bundles after `Bundle content:`; fetch it with
-     `gh api repos/canonical/charm-integration-testing/actions/jobs/<job_id>/logs`.
-     This is logged text at INFO level, not the saved file; if no
-     `Bundle content:` section is present, record replay as blocked. The
-     neighbor bundle's `saas` URLs name the original models. Replay
-     bootstraps fresh local controllers, so CI resources are not reused: pin
-     `--target-controller`, `--target-model` and `--neighbor-model` to unique
-     local names, keep the original topology (`--same-controller`, or separate
-     controllers with `--neighbor-controller` also pinned), and rewrite every
-     `saas` URL to match. Run with
-     `--target-bundle` / `--neighbor-bundle`, `--current-state no_controller`,
-     and `-k "test_deploy and not old_revision"`. The scheduler then plans
-     bootstrap, create model, and `test_deploy`. Without `-k`,
-     `test_build_bundle` stays selected and the scheduler aborts with
-     "No path from state NO_CONTROLLER". Match the original Juju version with
-     `mise run juju:channel`. Bundles using `s3-integrator` need local S3
-     (`setup-s3`, `S3_CONFIG_<cloud>`). If the bundles can't be fetched,
-     record that and use the current-code attempt. Replay still applies the
-     current overrides and extensions (e.g. `istio_mesh` adds charms, and
-     assumes checks use current overrides), so it is not an exact replay. If
-     those block the deploy, record `blocked-other-error` with the commit that
-     introduced the block; do not edit overrides to get around it.
-   - **Current-code attempt (second, or instead):** generate a new bundle from
-     current code (`--current-state no_bundle`). This answers "does current
-     code still fail". A bundle-generation failure means the original deploy
-     error was never reached.
+3. **Reproduce each representative** with `reproduce-test`, which owns
+   bundle and CIT-commit recovery, topology and unique local names (including
+   `saas` mapping), version and readiness checks, previews, command
+   construction and execution. Supply the mode per signature as the stated
+   choice, so the loop does not ask for it each time; reproduce-test's own
+   decision and authorization gates still apply. Destructive environment
+   actions (e.g. replacing a sandbox VM) follow the setup skills' approval
+   rules. Follow `reproduce-charm-bug` rules: settle before judging, collect
+   evidence, clean up only run-owned resources. Before the preview, select
+   the original Juju channel with `mise run juju:channel` (see
+   `run-charm-tests`); if it cannot be matched, report it to reproduce-test
+   as a material difference.
+   - **Replay (first):** `original-saved-bundle`. CI saves
+     `generated-target-bundle.yaml` and `generated-neighbor-bundle.yaml` in
+     the logs (`download_and_extract_juju_logs`); if that fails, record why
+     (do not bypass access errors) and use the CI job log's
+     `Bundle content:` section (logged text, not the saved file). Bundles
+     using `s3-integrator` need local S3 (`setup-s3`). Live data (e.g.
+     Charmhub state, charm metadata used by assumes checks) can still differ
+     from the original run.
+   - **Current-code (second, or instead if no bundle is available):**
+     `current-code-generation`. This answers "does current code still fail".
+     A bundle-generation failure means the original deploy error was never
+     reached. The suite applies the checkout's current overrides and
+     extensions (e.g. `istio_mesh` adds charms); if they block the deploy,
+     record `blocked-other-error` with the commit that introduced the block;
+     do not edit overrides to get around it.
    - If local reproduction is not feasible (substrate unavailable, e.g.
      OpenStack, or sandbox capacity), record why, then continue at step 4
      (approval) and step 5 (fix, including its STOP before a PR). Skip step 6
      and verify through step 8 after a human merges the fix. Never merge.
+
+   Map reproduce-test results: same failure to `same-error`; a different
+   failure before the original error point to `blocked-other-error`; a
+   different failure after it to `not-reproduced` before a fix, or
+   `fix-confirmed` (per its rule below) in a run that deployed the fix, with
+   the later error filed as a new signature either way; original failure
+   not observed to `not-reproduced` (or `fix-confirmed` per
+   its rule below); target test not reached for another reason (e.g. setup
+   or bootstrap) to `inconclusive`.
 
    Record per attempt:
    - kind (replay / current-code / fix-verification) and what it checks;
@@ -177,9 +174,15 @@ Observer attachment rule on the signature's issue.
    `file-issue`, which have their own authorization rules. Do not default to
    longer timeouts, retries, or relaxed checks.
 
-6. **Sandbox verification.** Repeat the reproducing attempt with the fix under
-   the same conditions. Success means the run gets past the point of the
-   original error. A later, different error is recorded as a new signature,
+6. **Sandbox verification.** Compare before and after under the same
+   conditions. For a CIT fix, run `reproduce-test` `current-code-generation`
+   on the fix's parent commit (before) and on the fix commit (after); a
+   replay cannot carry the fix, since `original-saved-bundle` uses the
+   original CIT commit. If only the replay reproduced and the current-code
+   "before" run does not, record `inconclusive` and verify in step 8. For a
+   charm fix, use `fix-charm-bug`'s live verification (reproduce-test does
+   not substitute charm revisions). Success means the run gets past the
+   point of the original error. A later, different error is recorded as a new signature,
    not a failed fix. A pass or non-reproduction alone is not a fix.
 
 7. **Report: GitHub issues and Jira summary.** Give each signature a stable
@@ -429,6 +432,8 @@ Remove this section once both skills are drafted.
   Skill notes).
 - TODO: dedicated log-triage skill for `JujuWaitTimeoutError` (collecting
   evidence via Skill notes).
+- TODO: `reproduce-test` cannot deploy a patched or substituted charm
+  revision; step 6 uses `fix-charm-bug` for charm fixes.
 - TODO: the baseline counts results with no attached issue, which departs
   from the epic's "typical filtering (e.g. excluding open wontfix issues)";
   align the epic pass-rate definition with it.
