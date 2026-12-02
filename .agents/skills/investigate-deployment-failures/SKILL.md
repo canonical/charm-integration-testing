@@ -170,7 +170,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    | Charm bug | `fix-charm-bug` in the upstream charm repo |
    | Topology, metadata, optional endpoints | `charm-override-investigator` |
    | Regressed neighbor charm | Pin via `charm-override-investigator`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
-   | Bundle generation bug | Change `bundle_builder_x` following repo conventions. TODO: no dedicated skill yet |
+   | Bundle generation bug | Change `bundle_builder_x` following repo conventions; a dedicated skill is tracked in [#1404](https://github.com/canonical/charm-integration-testing/issues/1404) |
    | Upstream (Juju, external) | `file-issue` |
    | Infrastructure | Escalate; record as tracked (escalation link), not ours to fix |
    | Known, not worth fixing | Record status "won't fix (<reason>)"; step 7 files or reuses an issue and leaves it open as the tracking target |
