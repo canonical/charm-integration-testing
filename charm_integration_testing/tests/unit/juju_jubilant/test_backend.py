@@ -32,7 +32,6 @@ from juju import (
 )
 from juju.backend import JujuBackend, JujuSecretNotFoundError
 from juju.version import JujuVersion
-from juju_cmd import JujuCmdBackend
 from juju_jubilant.backend import JubilantBackend, TransientModelUnavailabilityError
 from juju_jubilant.client import JubilantClient
 from juju_jubilant.wait import _parse_bundle
@@ -57,6 +56,22 @@ webapp/0*      active    idle   10.1.2.4  80/tcp    ready
 
 Integration provider  Requirer         Interface  Type     Message
 database:db           webapp:database  pgsql      regular
+
+"""
+
+STATUS_WITH_SINGLE_RELATION_JUJU_4_1 = """Model  Controller  Cloud/Region  Version    Timestamp
+test   k8s         k8s           4.1-beta3  12:34:56+00:00
+
+App       Version  Status  Scale  Charm     Channel  Rev  Address        Exposed  Message
+database  14       active      1  database  stable    12  10.1.2.3       no       ready
+webapp              active      1  webapp    edge      45  10.1.2.4       no       ready
+
+Unit           Workload  Agent  Address   Ports     Message
+database/0*    active    idle   10.1.2.3  5432/tcp  ready
+webapp/0*      active    idle   10.1.2.4  80/tcp    ready
+
+Relation provider  Requirer         Interface  Type     Message
+database:db        webapp:database  pgsql      regular
 
 """
 
@@ -318,10 +333,6 @@ class TestIsK8sCloud:
 
         with pytest.raises(ValueError, match="Cloud 'missing' is not registered with controller"):
             backend.is_k8s_cloud_on_controller("missing", "target-controller")
-
-
-def test_juju_cmd_backend_does_not_require_cloud_detection() -> None:
-    assert "is_k8s_cloud" not in JujuCmdBackend.__abstractmethods__
 
 
 @dataclass
@@ -1834,6 +1845,11 @@ class TestJubilantBackend:
             ("stderr", "expected_error"),
             [
                 ('ERROR secret "my-secret" not found\n', JujuSecretNotFoundError),
+                (
+                    'ERROR getting user secret for label "my-secret": secret with label "my-secret" not found\n',
+                    JujuSecretNotFoundError,
+                ),
+                ('ERROR getting user secret for label "my-secret": permission denied\n', jubilant.CLIError),
                 ('ERROR model "test-model" not found\n', jubilant.CLIError),
             ],
         )
@@ -2661,6 +2677,20 @@ class TestJubilantBackend:
             Params(
                 label="parses_tabular_status",
                 status_output=STATUS_WITH_SINGLE_INTEGRATION,
+                expected_count=1,
+                expected_integrations=[
+                    {
+                        "provider_app": "database",
+                        "provider_endpoint": "db",
+                        "requirer_app": "webapp",
+                        "requirer_endpoint": "database",
+                        "interface": "pgsql",
+                    }
+                ],
+            ),
+            Params(
+                label="parses_juju_4_1_relation_header",
+                status_output=STATUS_WITH_SINGLE_RELATION_JUJU_4_1,
                 expected_count=1,
                 expected_integrations=[
                     {
@@ -3934,7 +3964,6 @@ def test_client_delegates_without_adding_an_abstract_backend_requirement() -> No
     kube = FollowerRestartKubernetesStub()
     client = JujuClient(FollowerRestartBackendStub(kube), logging.getLogger(__name__))
     assert client.restart_follower("target", FOLLOWER_MODEL, FOLLOWER_RESTART_TIMEOUT) == "target/1"
-    assert "restart_follower" not in JujuCmdBackend.__abstractmethods__
     with pytest.raises(NotImplementedError, match="does not support"):
         JujuBackend.restart_follower(client.backend, FOLLOWER_MODEL, "target", FOLLOWER_RESTART_TIMEOUT)
 

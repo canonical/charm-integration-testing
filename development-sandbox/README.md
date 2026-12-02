@@ -43,6 +43,11 @@ inside the sandbox for other CLI arguments.
 
 Run `scripts/sandbox.sh --help` for VM lifecycle and agent options.
 
+## GitHub-hosted agent
+
+To run the agent on a GitHub-hosted runner, see the
+[workflow guide](../docs/how-to/prompt-development-agent.rst).
+
 ## VM setup
 
 `up` installs the stable Mise Snap, then prepares the VM toolchain from the

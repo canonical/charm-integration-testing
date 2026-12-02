@@ -1,6 +1,6 @@
 ---
 name: run-charm-tests
-description: Run charm integration tests to reproduce test failures and issues. Uses the mise test:suite task with Test Observer parameters to recreate exact test scenarios locally.
+description: Run charm integration tests and look up suite options and lifecycle behavior. For reproducing a recorded Test Observer execution, start with the reproduce-test skill.
 ---
 
 # Skill: run-charm-tests
@@ -24,6 +24,13 @@ substrates and logging tools. Run commands from `$PROJECT_ROOT` inside the
 sandbox. The test suite creates controllers according to `--current-state`.
 
 ## Quick Start
+
+### Reproducing a recorded execution
+
+Start with [reproduce-test](../reproduce-test/SKILL.md) for baseline selection,
+evidence collection, environment comparison and the shared execution task.
+The examples below use current-code generation unless stated otherwise;
+`no_bundle` must not be used to replay a retained original bundle.
 
 ### Minimal Example - Single Cloud (LXD)
 ```bash
