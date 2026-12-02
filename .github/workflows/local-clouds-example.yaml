@@ -24,18 +24,18 @@ jobs:
     steps:
       - name: Create a conflicting caller configuration
         run: echo 'this is deliberately invalid toml' > mise.toml
-      - uses: canonical/charm-integration-testing/actions/setup@15a660df0bd33d982c8029c50db1f59092c43e9b
+      - uses: canonical/charm-integration-testing/actions/setup@f67238c112c6baeb9cc5bc2bb8fa39b15a2a30cd
         id: setup
       - name: Install tools
-        run: mise -C "${{ steps.setup.outputs.path }}" run setup -- --group integration
-          local-k8s
+        run: |  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
+          mise -C "${{ steps.setup.outputs.path }}" run setup -- --group integration local-k8s
       - name: Set up Kubernetes
-        run: mise -C "${{ steps.setup.outputs.path }}" run setup-k8s -- --kubeconfig
-          "$KUBECONFIG_local_k8s"
+        run: |  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
+          mise -C "${{ steps.setup.outputs.path }}" run setup-k8s -- --kubeconfig "$KUBECONFIG_local_k8s"
       - name: Run charm tests
         env:
           VALIDATORS_PATH: ${{ steps.setup.outputs.path }}/validators
-        run: |-
+        run: |-  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
           mise -C "${{ steps.setup.outputs.path }}" run test:suite -- \
             -k test_teardown --mermaid-output bundle.mmd \
             --target-cloud local-k8s \
