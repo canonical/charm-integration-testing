@@ -42,7 +42,8 @@ If the push returns a permission or authorization error, stop and report the
 actual error. The denial may be intentional; ask the user whether the push is
 authorized and how they want to proceed. Do not try another credential, remote,
 protocol, or force to get around the denial. If the user confirms access has
-been resolved and explicitly authorizes a retry, use the HTTPS method above.
+been resolved and explicitly authorizes a retry or a different protocol,
+follow their instruction.
 
 ## Content
 
