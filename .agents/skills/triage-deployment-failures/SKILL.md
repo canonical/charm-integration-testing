@@ -101,9 +101,10 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 ## Workflow
 
 0. **Intake (read-only).** Read the supplied investigation and any linked
-   context. Confirm the progress destination and whether the user wants
-   separate signature issues and Test Observer links; do not infer permission
-   to create them from the choice of summary destination. Check related
+   context. Confirm the progress destination; do not infer permission to create
+   issues or Test Observer links from that choice. Unless the user has already
+   specified how to track individual failures, explain the options and ask
+   after grouping and triage, when examples are available. Check related
    issues, open PRs in this repo and the charm's repo, and existing
    `static/charm-overrides/` entries for X. Do not duplicate in-flight work;
    link to it instead.
@@ -156,6 +157,8 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    looks past `JujuWaitTimeoutError` to the app and status actually blocking
    deployment, and returns known-bad revisions and existing issues. Record
    the initial label now; the confirmed cause follows from reproduction.
+   If the user's tracking preferences are unknown, explain the options in
+   step 7 using these findings, then ask which they want.
 
 3. **Reproduce each representative**; this is the reproduction
    `triage-result` calls for. Use [test-reproduce](../test-reproduce/SKILL.md).
@@ -222,7 +225,20 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 7. **Report.** Give each signature a stable ID (`S1`, `S2`, ...) and use it
    everywhere. Residuals and groups too small for a signature get a summary
    row only, no issue. Update the chosen summary under the authorization in
-   step 2. If the user wants separate signature issues, follow the draft and
+   step 2. If the user's preference is not known, explain the choices with
+   examples from the investigation:
+
+   - The summary tracks the whole investigation. Separate signature issues
+     track individual failure groups, reusing existing issues when applicable.
+     A group is a shared symptom, not necessarily a confirmed common cause.
+   - Linking an issue in Test Observer marks matching failed results as
+     tracked; an attachment rule can also link future matches. Only matching
+     issues and results should be linked.
+   - The user can keep findings in the summary without separate issues or
+     Test Observer links, or choose either form of tracking. Ask which they
+     want; these choices do not authorize any writes.
+
+   If the user wants separate signature issues, follow the draft and
    file steps below; otherwise record findings in the chosen tracker without
    creating them. Link results in Test Observer only if requested. SQA
    campaigns normally use both kinds of tracking. Test Observer links need a
