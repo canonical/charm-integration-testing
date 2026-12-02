@@ -2,8 +2,8 @@
 
 Step 8 of [the workflow](SKILL.md), a separate entry point (e.g. "verify
 SQT-xxxx") after the fix merged. Resume by reading the ticket's Jira summary
-comment (without Jira MCP, ask the user for its text) and the signature issues
-it links. A rerun redeploys the original target revision (pinned as a workflow
+comment (without Jira MCP, ask the user for its text) and the issues it
+links. A rerun redeploys the original target revision (pinned as a workflow
 input) but uses current neighbor charms and test suite code.
 
 - **Fix in this repository (overrides, bundle builder, test suite) or a
@@ -17,11 +17,11 @@ input) but uses current neighbor charms and test suite code.
   contains the fix, or verify that revision in the sandbox (as in step 6).
 
 Record one [outcome](SKILL.md#outcomes) per verification run. On `same-error`,
-update the issue's status and next step and return to steps 4 and 5 for a new
+update the signature's summary row and return to steps 4 and 5 for a new
 fix. Only `fix-confirmed` closes the issue.
 
-STOP before posting: show the drafted verification comment on each signature
-issue, body, label and summary-row edits, and which fixed issues to close;
+STOP before posting: show the drafted verification comment on each
+signature's issue, label and summary-row edits, and which fixed issues to close;
 apply them only after the user approves. Closing an issue also disables its
 rule; see
 [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).

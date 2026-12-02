@@ -18,9 +18,9 @@ for epic SQT-1253.
 
 This is a triage campaign: the
 [triage policies](../../../docs/how-to/triage/index.rst) apply, and
-[triage-result](../triage-result/SKILL.md) triages each
-representative. This skill adds the counting, grouping, reproduction,
-tracking, and reporting for one charm.
+[triage-queue](../triage-queue/SKILL.md) scopes, groups, triages and tracks
+the results. This skill defines the queue and its groups for one charm, and
+adds reproduction, fixing, verification and the Jira summary.
 
 **Inputs:** the Jira key of the investigation ticket (preferred), or a charm
 name. Any failure count in the ticket description is context only; the
@@ -40,12 +40,7 @@ whose execution metadata has `failure:charm` = X, where `test_build_bundle`
 PASSED in the same execution. Results with any attached issue are already
 classified and drop out, whatever that issue's labels or state. This
 deliberately departs from the epic's "typical filtering (e.g. excluding open
-wontfix issues)". Results that deploy a
-[known-bad revision](../../../docs/how-to/triage/known-bad-revisions.rst)
-drop out once attached to its sub-issue; track any that are not yet tracked
-that way with
-[known-bad-revision.md](../triage-queue/known-bad-revision.md) rather
-than grouping them.
+wontfix issues)".
 
 - Query with `search_untriaged_test_results`. Unlike `search_test_results`, it
   has no `test_result_statuses` parameter: it returns only FAILED results with
@@ -77,8 +72,9 @@ filter fields; results matching the same filter are the same category:
   (usually the `application:` value), not on the whole set of values;
 - `environment_names`: optional.
 
-Keep signatures attachment-rule compatible: step 7 turns each one into a Test
-Observer attachment rule on the signature's issue.
+Signatures are the groups `triage-queue` uses for this queue. Keep them
+attachment-rule compatible: step 7 turns each one into a Test Observer
+attachment rule on the signature's issue.
 
 ### Outcomes
 
@@ -107,7 +103,8 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    `static/charm-overrides/` entries for X. Do not duplicate in-flight work;
    link to it instead.
 
-1. **Baseline.** Run the counting query with `search_untriaged_test_results`,
+1. **Baseline (scope the queue).** Run the counting query with
+   `search_untriaged_test_results`,
    then intersect execution IDs with PASSED `test_build_bundle` results
    (`search_test_results` with
    `template_ids=["charm_integration_testing.test_suite.test_build_bundle"]`,
@@ -116,21 +113,20 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    bounds), the date run, the resulting executions, and the
    affected bundles (target/neighbor charm pairs, environments).
 
-2. **Group into signatures.** Group by the metadata values above, then pick one
-   representative execution per signature. Check that the representative's
-   own status values match its signature before reproducing it. Record each
+2. **Group and triage** with `triage-queue` steps 2 and 3, using signatures
+   as the groups; its tracking waits for step 7. Check that each
+   representative's own status values match its signature. Record each
    signature's latest occurrence. If a signature has stopped occurring, check
    newer executions of the same target/neighbor pair and merged changes
    (e.g. overrides) before reproducing; it may already be fixed or excluded.
-   Triage each representative with
-   [triage-result](../triage-result/SKILL.md) to look past
-   `JujuWaitTimeoutError` to the app and status actually blocking the
-   deployment. Record the initial label now; the
-   confirmed cause is filled in later from reproduction evidence.
+   `triage-result` looks past `JujuWaitTimeoutError` to the app and status
+   actually blocking the deployment, and returns known-bad revisions and
+   existing issues. Record the initial label now; the confirmed cause is
+   filled in later from reproduction evidence.
 
-3. **Reproduce each representative** with
-   [reproduce-test](../reproduce-test/SKILL.md). State the mode per signature
-   so it does not ask each time; its own gates still apply. Before its
+3. **Reproduce each representative**; this is the reproduction
+   `triage-result` calls for. Use [reproduce-test](../reproduce-test/SKILL.md).
+   State the mode per signature so it does not ask each time; its own gates still apply. Before its
    preview, select the original Juju channel with `mise run juju:channel`;
    report a mismatch as a material difference. Bundles using `s3-integrator`
    need local S3 (`setup-s3`).
@@ -189,44 +185,36 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    charm fix, use `fix-charm-bug`'s live verification (reproduce-test does
    not substitute charm revisions). Record the [outcome](#outcomes).
 
-7. **Report: GitHub issues and Jira summary.** Give each signature a stable
-   ID (`S1`, `S2`, ...) and use it everywhere. Residuals and groups too small
-   for a signature get a summary row only, no issue.
-   - **Draft.** For each signature, start from the representative's
-     triage-result match, also searching
-     for X and for the signature's key status or error text. If found, draft
-     a comment there (and a reopen, if it is closed but the signature still
-     occurs); otherwise draft a new issue
-     following `file-issue`, `file-as-agent` and the
-     [signature issue template](templates.md#signature-issue-template) (label
-     `charm-deployment`, plus `bundle-generation` for bundle builder causes;
-     no new labels). If the signature is a specific case of a generic issue
-     in this repo, file it as a sub-issue; see
-     [generic-issue-scenarios.md](../triage-queue/generic-issue-scenarios.md).
-     Frame and label it per
-     [issue categories](../../../docs/how-to/issue-categories.rst), with
-     `needs clarity` until the cause is confirmed. A cause outside the test
-     suite (charm bug, regressed neighbor, upstream, infrastructure) gets no
-     category once it is tracked upstream or escalated; link the upstream
-     issue, PR or escalation instead of repeating its content. This search
-     and the batch STOP below replace `file-issue`'s per-issue duplicate
-     stop. For each reused issue, also check the attachment rules on its
-     existing attachments now (see Link in Test Observer) so any re-enable
-     and reopen are part of this batch. Use the Jira MCP server to read the ticket's comments, find the
-     summary comment by its `**Summary for <JIRA-KEY>**` heading (page through
-     all comments if the server limits how many it returns), and draft its
-     new text. Without Jira MCP, ask the user for the current summary text
-     (or confirmation that none exists) instead.
+7. **Report: track with `triage-queue` and summarize in Jira.** Give each
+   signature a stable ID (`S1`, `S2`, ...) and use it in the Jira summary.
+   Residuals and groups too small for a signature get a summary row only, no
+   issue.
+   - **Draft** the tracking of each signature with `triage-queue` step 4,
+     without acting on it. Also search for X and for the signature's key
+     status or error text, and draft a reopen if a matching issue is closed
+     but the signature still occurs. New issues in this repository get the
+     `charm-deployment` label, plus `bundle-generation` for bundle builder
+     causes, and `needs clarity` until the cause is confirmed; they link the
+     Jira ticket. This search
+     and the batch STOP below replace `file-issue`'s per-issue
+     duplicate stop. For each reused issue, also check the attachment rules on
+     its existing attachments now (see Link in Test Observer) so any re-enable
+     and reopen are part of this batch. Use the Jira MCP server to read the
+     ticket's comments, find the summary comment by its
+     `**Summary for <JIRA-KEY>**` heading (page through all comments if the
+     server limits how many it returns), and draft its new text. Without Jira
+     MCP, ask the user for the current summary text (or confirmation that none
+     exists) instead.
    - **STOP once for the batch:** show all drafted issues, comments, reopens,
      label changes, the
-     [summary](templates.md#summary-comment-template), and the Test Observer rules below. Act only
-     after approval.
+     [summary](templates.md#summary-comment-template), and the Test Observer
+     rules below. Act only after approval.
    - **File** the issues, comments, and reopens. Edit the existing summary
      comment in place through the Jira MCP server, using its comment ID;
      create one only if none exists. Never post a second summary comment.
      Without Jira MCP, give the user the replacement text and ask them to
      edit that comment in place.
-   - **Link in Test Observer** (requires the VPN) each signature issue with a
+   - **Link in Test Observer** (requires the VPN) each signature's issue with a
      rule built from the signature's filters (`test_case_names` or
      `template_ids`, `FAILED`, `execution_metadata`, optional
      `environment_names`), following
@@ -239,14 +227,13 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      disabled, then STOP and report. If a call is denied (e.g. 403), stop, ask
      the user to enable the VPN, and retry. Never skip linking or leave it for
      triage.
-   - **Later updates** (attempts, fixes, PRs, verification): draft an issue comment
-     from the [update template](templates.md#update-comment-template), body edits refreshing the header fields
-     (e.g. confirmed cause, status), label changes, and the matching row edit
-     in the same summary comment. STOP once per batch of updates and show all
-     drafts.
-   - **Status:** keep status as text in the issue body. Won't fix issues stay
-     open as a reference. Tracked issues close when the upstream fix lands;
-     fixed ones after step 8 confirms the fix.
+   - **Later updates** (attempts, fixes, PRs, verification): draft an issue
+     comment from the [update template](templates.md#update-comment-template),
+     label changes, and the matching row edit in the summary comment. STOP
+     once per batch of updates and show all drafts.
+   - **Status:** the summary row holds each signature's status. Won't fix
+     issues stay open as a reference. Tracked issues close when the upstream
+     fix lands; fixed ones after step 8 confirms the fix.
 
 8. **Pipeline verification** is a separate entry point (e.g. "verify
    SQT-xxxx") after the fix merged; see [verification.md](verification.md).
@@ -260,7 +247,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
   `fix-confirmed` closes its issue.
 
 Exceptions are allowed only when stated explicitly, with a reason, in the
-signature's issue.
+signature's summary row.
 
 ## Guardrails
 
@@ -279,7 +266,7 @@ signature's issue.
 - Per signature: filter, representative execution, initial label, confirmed
   cause and class, issue labels, attempts with outcomes, fix, verification
   run (revision and test suite commit), and status.
-- Drafted (or, if approved, filed) signature issues and comments, Test
+- Drafted (or, if approved, filed) issues and comments, Test
   Observer rules and attachments, and the Jira summary comment.
 - Path of the local [skill notes](skill-notes.md) file.
 - Cleanup status; state clearly what was not committed, pushed, or posted.

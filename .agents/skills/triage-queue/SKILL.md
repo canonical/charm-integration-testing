@@ -26,8 +26,8 @@ authorizes it. Without authorization, report what you would do.
    [execution metadata in Test Observer](../../../docs/reference/execution-metadata.rst#in-test-observer).
    Count executions separately from results.
 2. **Group.** Group results that share the tested charm revision, supporting
-   charm revisions, environment, failing test and failure metadata, and pick
-   one representative per group. A
+   charm revisions, environment, failing test and failure metadata, unless the
+   calling skill defines the groups. Pick one representative per group. A
    shared error does not prove a shared cause; split a group when the
    triage results differ.
 3. **Triage each representative** with
