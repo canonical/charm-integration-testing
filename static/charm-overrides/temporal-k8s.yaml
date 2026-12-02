@@ -4,8 +4,20 @@
 listed: true
 # Remove after: https://github.com/canonical/temporal-k8s-operator/pull/117
 overrides:
-  # Published tracks share the versioned endpoint generation.
-  - requires:
+  # Channels predating temporal-external-host-info (only 1.31/edge has it).
+  - criteria:
+      - any_of:
+          - track: '1.23'
+          - track: '1.24'
+          - track: '1.25'
+          - track: '1.26'
+          - track: '1.27'
+          - track: '1.28'
+          - track: '1.29'
+          - track: '1.30'
+          - track: '1.31'
+            risk: stable
+    requires: &requires
       frontend-certificates:
         optional: true
         limit: 1
@@ -25,19 +37,30 @@ overrides:
       ui:
         optional: true
         features: [ui]
-    provides:
+    provides: &provides
       metrics-endpoint:
         interface: prometheus_scrape
         optional: true
       grafana-dashboard:
         interface: grafana_dashboard
         optional: true
-    configs:
+    configs: &configs
       num-history-shards: [1, 2, 4]
     constraints:
       # num-history-shards must be one of the specified values
-      - config[num-history-shards] in {1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024}
+      - &num_history_shards config[num-history-shards] in {1, 2, 4, 8, 16, 32, 64,
+        128, 256, 512, 1024}
       # admin endpoint must negotiate exactly the admin feature
-      - bool(endpoint[admin]) => features(endpoint[admin]) == {"admin"}
+      - &admin_feature bool(endpoint[admin]) => features(endpoint[admin]) == {"admin"}
       # ui endpoint must negotiate exactly the ui feature
-      - bool(endpoint[ui]) => features(endpoint[ui]) == {"ui"}
+      - &ui_feature bool(endpoint[ui]) => features(endpoint[ui]) == {"ui"}
+  # Latest generation (1.31/edge onwards).
+  - requires: *requires
+    provides: *provides
+    configs: *configs
+    constraints:
+      # temporal-external-host-info requires ingress (charm.py::_external_host_info_status)
+      - bool(endpoint[temporal-external-host-info]) => bool(endpoint[ingress])
+      - *num_history_shards
+      - *admin_feature
+      - *ui_feature

@@ -30,6 +30,13 @@ from validators.test_utils.stubs import (
 TEST_TOKEN = "test-token-abc123"
 
 
+def _canary_rows(ids: list[int], token: str = TEST_TOKEN) -> list[tuple[int, int, str]]:
+    return [
+        (row_id, ref, PostgreSQLClientPersistenceValidator._row_marker(token, row_id, ref))
+        for ref, row_id in enumerate(ids, start=1)
+    ]
+
+
 def _make_validator(
     databag: dict[str, str], endpoint: str = "db", role: RelationRoleStub = RelationRoleStub.requires
 ) -> PostgreSQLClientValidator:
@@ -72,6 +79,7 @@ class CursorStub:
     fetchone_rows: list[tuple[Any, ...] | None] = field(default_factory=list)
     # Rows returned by fetchall().
     fetchall_rows: list[tuple[Any, ...]] = field(default_factory=list)
+    canary_rows: list[tuple[int, int, str]] = field(default_factory=list)
     # Number of execute() calls to allow before raising execute_error.
     execute_succeed_count: int = 0
     _fetch_count: int = field(default=0, init=False, repr=False)
@@ -87,6 +95,8 @@ class CursorStub:
         self._execute_count += 1
 
     def fetchone(self) -> tuple[Any, ...] | None:
+        if self.executed_queries[-1].startswith("SELECT nextval("):
+            return (100,)
         if self._fetch_count < len(self.fetchone_rows):
             row = self.fetchone_rows[self._fetch_count]
             self._fetch_count += 1
@@ -94,6 +104,8 @@ class CursorStub:
         return None
 
     def fetchall(self) -> list[tuple[Any, ...]]:
+        if self.executed_queries[-1].startswith("SELECT id, checkpoint_ref, marker"):
+            return self.canary_rows
         return self.fetchall_rows
 
     def __enter__(self) -> "CursorStub":
@@ -620,9 +632,9 @@ class TestPostgreSQLClientPersistenceValidatorPrepare:
         assert "DROP TABLE IF EXISTS" in queries
         assert "CREATE TABLE" in queries
         assert "INSERT INTO" in queries
-        # The token is written as the row's marker, so checkpoint() can match on it later
         insert_params = conn.cursor_stub.executed_params[-1]
-        assert insert_params[0] == state.token
+        assert insert_params == (100, validator._row_marker(state.token, 100, 1), 1)
+        assert state.token not in insert_params
 
     def test_generates_distinct_identifiers_across_calls(self) -> None:
         # GIVEN
@@ -642,9 +654,7 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
     def test_passes_when_row_count_matches_expected_ref(self) -> None:
         # GIVEN the canary table has exactly the expected number of rows with matching identity
         validator = _make_persistence_validator(VALID_DATABAG)
-        # Schema-resolution query (fetchall) finds one match; then the id=checkpoint_ref
-        # identity-matching count query (fetchone) returns 2.
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(2,)])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1, 2]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -661,10 +671,57 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
         # A new row is still written to continue the chain
         assert any("INSERT INTO" in q for q in cursor.executed_queries)
 
+    def test_accepts_sequence_gaps(self) -> None:
+        validator = _make_persistence_validator(VALID_DATABAG)
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1, 2, 35]))
+
+        with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=ConnStub(cursor)):
+            result, state = validator.checkpoint(PersistenceState(token=TEST_TOKEN, id=42, ref=3))
+
+        assert result.status == "PASS"
+        assert state.ref == 4
+
+    def test_rejects_replaced_row_with_copied_marker(self) -> None:
+        validator = _make_persistence_validator(VALID_DATABAG)
+        rows = _canary_rows([1, 2, 35])
+        rows[1] = (36, rows[1][1], rows[1][2])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=rows)
+        expected = PersistenceState(token=TEST_TOKEN, id=42, ref=3)
+
+        with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=ConnStub(cursor)):
+            result, state = validator.checkpoint(expected)
+
+        assert result.status == "FAIL"
+        assert state == expected
+        assert not any("INSERT INTO" in q for q in cursor.executed_queries)
+
+    def test_rejects_non_ascii_marker(self) -> None:
+        validator = _make_persistence_validator(VALID_DATABAG)
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=[(1, 1, "\u00e9")])
+        expected = PersistenceState(token=TEST_TOKEN, id=42, ref=1)
+
+        with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=ConnStub(cursor)):
+            result, state = validator.checkpoint(expected)
+
+        assert result.status == "FAIL"
+        assert state == expected
+
+    def test_rejects_duplicate_checkpoint_refs(self) -> None:
+        validator = _make_persistence_validator(VALID_DATABAG)
+        rows = _canary_rows([1, 2])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=[rows[0], rows[0], rows[1]])
+        expected = PersistenceState(token=TEST_TOKEN, id=42, ref=3)
+
+        with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=ConnStub(cursor)):
+            result, state = validator.checkpoint(expected)
+
+        assert result.status == "FAIL"
+        assert state == expected
+
     def test_fails_when_row_count_is_lower_than_expected(self) -> None:
         # GIVEN data loss: fewer matching rows than expected
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(1,)])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -701,7 +758,7 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
     def test_uses_canary_table_name_from_expected_identifier(self) -> None:
         # GIVEN
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(1,)])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -716,7 +773,7 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
         # Regression test for: resolving the schema via pg_table_is_visible() depends on the
         # *current* connection's search_path, which can disagree with prepare()'s - causing a false FAIL.
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("some_schema", False)], fetchone_rows=[(1,)])
+        cursor = CursorStub(fetchall_rows=[("some_schema", False)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -734,7 +791,7 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
         # Regression test for: ambiguity must resolve as PostgreSQL would - whichever match is
         # visible under the *current* search_path.
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("stale_schema", False), ("public", True)], fetchone_rows=[(1,)])
+        cursor = CursorStub(fetchall_rows=[("stale_schema", False), ("public", True)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -742,37 +799,27 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
             validator.checkpoint(PersistenceState(token=TEST_TOKEN, id=99, ref=1))
 
         # THEN the visible schema ("public") is used to qualify the count query, not the first row
-        count_query_index = next(i for i, q in enumerate(cursor.executed_queries) if "COUNT(*)" in q)
-        assert '"public".' in cursor.executed_queries[count_query_index]
+        query_index = next(i for i, q in enumerate(cursor.executed_queries) if "SELECT id, checkpoint_ref" in q)
+        assert '"public".' in cursor.executed_queries[query_index]
 
-    def test_filters_row_count_by_token(self) -> None:
+    def test_authenticates_new_row_without_storing_token(self) -> None:
         # GIVEN
-        # Regression test for: checkpoint() previously counted every row in the table, so a table
-        # recreated from scratch with an unrelated but equally-sized set of rows would still pass.
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(1,)])  # schema, then identity-matching count
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
             # WHEN
             validator.checkpoint(PersistenceState(token=TEST_TOKEN, id=99, ref=1))
 
-        # THEN the row count query and the follow-up insert are both scoped to the same token,
-        # which is random per prepare() run so it cannot be reproduced by a recreated table
-        select_index = next(i for i, q in enumerate(cursor.executed_queries) if "COUNT(*)" in q)
+        # THEN the token is not stored, but authenticates the new row's ID and reference
         insert_index = next(i for i, q in enumerate(cursor.executed_queries) if "INSERT INTO" in q)
-        assert "WHERE marker = %s" in cursor.executed_queries[select_index]
-        assert cursor.executed_params[select_index] == (TEST_TOKEN, 1)
-        # INSERT params now include checkpoint_ref and written_at (the token is first)
-        assert cursor.executed_params[insert_index][0] == TEST_TOKEN
+        assert cursor.executed_params[insert_index] == (100, validator._row_marker(TEST_TOKEN, 100, 2), 2)
 
     def test_fails_when_table_was_dropped_and_recreated_with_same_ref(self) -> None:
-        # GIVEN a table dropped and recreated from scratch: the SERIAL sequence resets, so
-        # reinserting rows with the same checkpoint_ref reproduces `id == checkpoint_ref` and the
-        # same row count. Only the random per-run token distinguishes the original canary rows from
-        # the recreated ones, so the count query (scoped to the original token) matches nothing.
+        # GIVEN a recreated table with the same IDs and references but a different token
         validator = _make_persistence_validator(VALID_DATABAG)
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(0,)])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1, 2], token="different-token"))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):
@@ -797,7 +844,7 @@ class TestPostgreSQLClientPersistenceValidatorCheckpoint:
     def test_result_endpoint_and_interface_are_set(self) -> None:
         # GIVEN
         validator = _make_persistence_validator(VALID_DATABAG, endpoint="my-db")
-        cursor = CursorStub(fetchall_rows=[("public",)], fetchone_rows=[(1,)])
+        cursor = CursorStub(fetchall_rows=[("public",)], canary_rows=_canary_rows([1]))
         conn = ConnStub(cursor_stub=cursor)
 
         with patch("validators.postgresql_client.validator.psycopg2.connect", return_value=conn):

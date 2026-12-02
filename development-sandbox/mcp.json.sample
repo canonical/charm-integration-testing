@@ -20,6 +20,14 @@
         "TEST_OBSERVER_API_URL": "https://test-observer-api.canonical.com",
         "TEST_OBSERVER_API_KEY": "YOUR_TEST_OBSERVER_PROD_API_TOKEN"
       }
+    },
+    "PS7 Grafana": {
+      "command": "uvx",
+      "args": ["mcp-grafana"],
+      "env": {
+        "GRAFANA_URL": "https://cos.solutions.qa.canonical.com/k8s-prod-sqa-cos-default-grafana",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "YOUR_PS7_GRAFANA_SERVICE_ACCOUNT_TOKEN"
+      }
     }
   }
 }
