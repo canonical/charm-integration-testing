@@ -1,10 +1,23 @@
 ---
 name: Set up charm-integration-testing
-description: Check out the framework and install its pinned mise, without provisioning
-  tools or clouds
+description: Prepare the framework and mise, optionally installing tools and selecting
+  Juju
 inputs:
   working-directory:
     description: Existing framework checkout to reuse instead of cloning
+    default: ''
+  juju-channel:
+    description: Optional Juju client channel; empty preserves the saved selection
+      or catalogue default
+    default: ''
+  groups:
+    description: Space-separated setup groups from mise-tasks/setup
+    default: ''
+  tools:
+    description: Space-separated tool identifiers from mise.toml
+    default: ''
+  packages:
+    description: Space-separated system package identifiers from mise.toml
     default: ''
 outputs:
   path:
@@ -51,3 +64,25 @@ runs:
         cache: false
         env: false
         export_path: false
+    - name: Select Juju channel
+      if: ${{ inputs.juju-channel != '' }}
+      shell: bash
+      working-directory: ${{ steps.config.outputs.path }}
+      env:
+        REQUESTED_CHANNEL: ${{ inputs.juju-channel }}
+      run: mise run juju:channel -- "$REQUESTED_CHANNEL"
+    - name: Install requested tools and packages
+      if: ${{ inputs.groups != '' || inputs.tools != '' || inputs.packages != '' }}
+      shell: bash
+      working-directory: ${{ steps.config.outputs.path }}
+      env:
+        SETUP_GROUPS: ${{ inputs.groups }}
+        SETUP_TOOLS: ${{ inputs.tools }}
+        SETUP_PACKAGES: ${{ inputs.packages }}
+      run: |-
+        # Split space-separated inputs without expanding filesystem globs.
+        set -f
+        mise run setup -- \
+          ${SETUP_GROUPS:+--group $SETUP_GROUPS} \
+          ${SETUP_TOOLS:+--tools $SETUP_TOOLS} \
+          ${SETUP_PACKAGES:+--packages $SETUP_PACKAGES}

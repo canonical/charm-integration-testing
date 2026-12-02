@@ -3,7 +3,10 @@ Set up local Juju clouds in CI
 
 Product-team workflows can run this repository's Mise setup tasks directly to
 prepare a local Kubernetes or LXD cloud for Juju. The optional setup action
-checks out the framework and installs its pinned Mise; provisioning stays in tasks.
+checks out the framework and installs its pinned Mise. Optional ``groups``,
+``tools`` and ``packages`` inputs call the shared setup task; ``juju-channel``
+selects a Juju client channel before installing them. With none of these inputs,
+the action installs only Mise. Cloud provisioning stays in tasks.
 
 The tasks change the host. Concierge sets the ``iptables`` ``FORWARD`` policy to
 ``ACCEPT`` and may refresh existing snaps. Run them only on disposable runners or
@@ -19,10 +22,10 @@ It exports the checkout as ``steps.setup.outputs.path``, configures trust and
 isolates it from your repository's Mise configuration. Use ``mise -C`` with that
 path to run tasks without changing your other steps' working directories.
 If the framework is already checked out, pass its path as ``working-directory``
-to skip cloning, as this repository's internal setup action does.
+to skip cloning, as ``charm-testing.yaml`` does.
 
-The remaining steps install tools, run ``setup-k8s`` and run the test suite with
-hard-coded inputs. ``-k test_teardown`` builds the bundle, bootstraps, deploys,
+The action installs the requested tools; the remaining steps run ``setup-k8s``
+and the test suite with hard-coded inputs. ``-k test_teardown`` builds the bundle, bootstraps, deploys,
 validates and tears down. Remove ``-k`` to run the full suite.
 
 Use ``--output "$GITHUB_OUTPUT"`` to expose the following values as step

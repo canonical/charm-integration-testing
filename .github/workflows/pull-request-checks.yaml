@@ -18,8 +18,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up mise
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           tools: aqua:gitleaks/gitleaks
       - name: Scan git history for secrets
         env:
@@ -36,8 +37,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up mise
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: development
       - name: Run linter
         run: mise run lint
@@ -49,8 +51,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up mise
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: development
       - name: Run Charm Integration Testing Unit Tests
         run: mise run test:charm-integration-testing
@@ -69,8 +72,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up mise
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: development
       - name: Run Validators Unit Tests
         run: mise run test:validators
@@ -83,8 +87,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up mise
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: development
       - name: Run Bundle Builder X Tests
         env:
