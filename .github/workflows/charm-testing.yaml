@@ -163,8 +163,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up project tools
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: integration
           # Remove once 4/stable serves stable 4.1: https://github.com/canonical/charm-integration-testing/issues/1309
           juju-channel: ${{ inputs.juju_channel == '4/stable' && '4.1/edge' || inputs.juju_channel }}

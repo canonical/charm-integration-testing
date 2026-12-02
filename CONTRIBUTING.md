@@ -44,7 +44,7 @@ executing them rather than relying on host tools. Groups control installation,
 not PATH isolation; installed catalogue tools are available together.
 Use setup rather than bare `mise install`, which installs the entire catalogue.
 
-The [CI setup action](.github/actions/setup-mise/action.yaml) wraps the same task
+The [CI setup action](actions/setup/action.yaml) wraps the same task
 and activates installed tools for later steps. Its [workflow callers](.github/workflows/)
 select the groups and clients they need; cloud access and Swift reporting install
 their clients independently. Mise-action caching remains disabled.
@@ -77,7 +77,7 @@ Later setup runs on that machine, including jobs on persistent CI runners, use
 the saved selection. Without one, setup uses the channel in `mise.toml`. A failed
 install does not replace the previous selection.
 
-The `setup-mise` action applies a nonempty `juju-channel` input before
+The `setup` action applies a nonempty `juju-channel` input before
 installing groups. The charm-testing workflow forwards `juju_channel`;
 omitted or empty inputs preserve the saved selection or catalogue default.
 The action does not use a `JUJU_CHANNEL` environment variable.
