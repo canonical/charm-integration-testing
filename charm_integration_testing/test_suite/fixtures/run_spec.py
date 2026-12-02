@@ -85,7 +85,8 @@ _DEPRECATED_OPTIONS = {
 
 def _deprecated_option(config: pytest.Config, dest: str) -> str | None:
     value = getattr(config.option, dest)
-    return None if value in (None, False, "default") else value
+    # The workflow always forwards these options, as "default" or empty when unset.
+    return None if value in (None, False, "", "default") else value
 
 
 def _deprecated_revision(config: pytest.Config, dest: str) -> int | None:
@@ -136,7 +137,7 @@ def _spec_from_options(config: pytest.Config) -> RunSpec:
 def _load_spec(config: pytest.Config, path: Path) -> RunSpec:
     try:
         spec = RunSpec.from_file(path)
-    except (OSError, yaml.YAMLError, ValidationError) as exc:
+    except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
         pytest.exit(f"Invalid run spec {path}: {exc}", returncode=4)
 
     conflicting = sorted(

@@ -34,6 +34,11 @@ jobs:
           run_spec: ${{ inputs.run_spec }}
         run: |
           channel=$(yq --exit-status '.target.channel' <<< "$run_spec")
+          # Test Observer needs both track and risk, so require the track/risk form.
+          if [[ ! "$channel" =~ ^[^/]+/(stable|candidate|beta|edge)$ ]]; then
+            echo "::error::target.channel must be <track>/<risk>, got '$channel'"
+            exit 1
+          fi
           {
             echo "charm=$(yq --exit-status '.target.charm' <<< "$run_spec")"
             echo "revision=$(yq --exit-status '.target.revision' <<< "$run_spec")"
