@@ -18,6 +18,7 @@ Concierge sets the host's iptables FORWARD policy to ACCEPT.
 --kubeconfig     Copy the kubeconfig to PATH and use the copy (default: use $HOME/.kube/config)
 --no-chaos-mesh  Skip Chaos Mesh
 --output         Append cloud-name, kubeconfig-path and platform as key=value lines
+                 Also includes CLOUD_NAME and KUBECONFIG_<cloud_name> for environment files
 USAGE
 }
 
@@ -85,12 +86,17 @@ if [[ "$chaos_mesh" == true ]]; then
     "$project_root/mise-tasks/setup-chaos-mesh" "$kubeconfig"
 fi
 
+kubeconfig_variable="KUBECONFIG_${cloud_name//-/_}"
 if [[ -n "$output" ]]; then
+    if [[ "$cloud_name" == *$'\n'* || "$kubeconfig" == *$'\n'* ]]; then
+        die "Output values must not contain newlines"
+    fi
     printf 'cloud-name=%s\nkubeconfig-path=%s\nplatform=kubernetes\n' \
         "$cloud_name" "$kubeconfig" >> "$output"
+    printf 'CLOUD_NAME=%s\n%s=%s\n' \
+        "$cloud_name" "$kubeconfig_variable" "$kubeconfig" >> "$output"
 fi
 
-kubeconfig_variable="KUBECONFIG_${cloud_name//-/_}"
 cat <<NEXT
 
 Kubernetes cloud $cloud_name is ready. To run tests against it:
