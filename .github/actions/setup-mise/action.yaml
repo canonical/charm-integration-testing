@@ -19,16 +19,10 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Read pinned mise version
-      id: version
-      shell: bash
-      run: echo "version=$(cat .mise-version)" >> "$GITHUB_OUTPUT"
-    - name: Install mise
-      uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d  # v5.2.4
+    - name: Set up mise
+      uses: ./actions/setup
       with:
-        version: ${{ steps.version.outputs.version }}
-        install: false
-        cache: false
+        working-directory: ${{ github.workspace }}
     - name: Select Juju channel
       if: ${{ inputs.juju-channel != '' }}
       shell: bash
