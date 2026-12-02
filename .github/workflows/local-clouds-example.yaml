@@ -1,6 +1,6 @@
 ---
 # Sample for product teams; see docs/how-to/set-up-local-clouds-in-ci.rst.
-name: Local clouds example
+name: Local clouds example (run-spec smoke)
 on:
   workflow_dispatch:
 permissions:
