@@ -9,7 +9,7 @@ jobs:
   local-clouds:
     runs-on: ubuntu-24.04
     env:
-      KUBECONFIG_local_k8s: ${{ runner.temp }}/kubeconfig
+      KUBECONFIG_local_k8s: ${{ github.workspace }}/kubeconfig
     steps:
       - uses: canonical/charm-integration-testing/actions/setup@15a660df0bd33d982c8029c50db1f59092c43e9b
         id: setup
