@@ -2,8 +2,8 @@ Set up local Juju clouds in CI
 ==============================
 
 Product-team workflows can run this repository's Mise setup tasks directly to
-prepare a local Kubernetes or LXD cloud for Juju. No GitHub Actions from this
-repository are needed.
+prepare a local Kubernetes or LXD cloud for Juju. The optional setup action
+checks out the framework and installs its pinned Mise; provisioning stays in tasks.
 
 The tasks change the host. Concierge sets the ``iptables`` ``FORWARD`` policy to
 ``ACCEPT`` and may refresh existing snaps. Run them only on disposable runners or
@@ -14,17 +14,16 @@ In a workflow
 
 See the `sample workflow
 <https://github.com/canonical/charm-integration-testing/blob/main/.github/workflows/local-clouds-example.yaml>`_.
-It:
+The setup action uses the same revision for the checkout and Mise configuration.
+It exports the checkout as ``steps.setup.outputs.path``, configures trust and
+isolates it from your repository's Mise configuration. Use ``mise -C`` with that
+path to run tasks without changing your other steps' working directories.
+If the framework is already checked out, pass its path as ``working-directory``
+to skip cloning, as this repository's internal setup action does.
 
-1. Checks out this repository into ``cit/``. The sample uses ``github.sha`` to
-   test itself; replace it with a pinned commit of this repository when copying.
-2. Installs the Mise version from ``cit/.mise-version``.
-3. Trusts only ``cit/``, and sets ``MISE_CEILING_PATHS`` to the workspace so
-   that a ``mise.toml`` in your own repository is not merged in.
-4. Installs the tools, runs ``setup-k8s``, then runs the test suite against one
-   hard-coded charm pair. ``-k test_teardown`` runs the shortest test path that
-   includes a deployment: it builds the bundle, bootstraps, deploys, integrates and
-   tears down. Remove ``-k`` to run the full suite.
+The remaining steps install tools, run ``setup-k8s`` and run the test suite with
+hard-coded inputs. ``-k test_teardown`` builds the bundle, bootstraps, deploys,
+validates and tears down. Remove ``-k`` to run the full suite.
 
 Use ``--output "$GITHUB_OUTPUT"`` to expose the following values as step
 outputs:
