@@ -38,6 +38,9 @@ GIT_CONFIG_GLOBAL=/dev/null git -c credential.helper='!gh auth git-credential' \
 HTTPS-to-SSH) from changing the transport; it does not modify Git
 configuration, persist credentials, or change the configured remote.
 
+If the push returns a permission or authorization error, stop and report it;
+do not retry with another credential, remote, protocol, or force.
+
 ## Content
 
 - Read and follow the target repository's current template and contribution
