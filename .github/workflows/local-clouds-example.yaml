@@ -2,15 +2,28 @@
 # Sample for product teams; see docs/how-to/set-up-local-clouds-in-ci.rst.
 name: Local clouds example
 on:
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  existing-checkout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mise
+        with:
+          tools: aqua:jqlang/jq
+      - run: jq --version
   local-clouds:
     runs-on: ubuntu-24.04
     env:
       KUBECONFIG_local_k8s: ${{ runner.temp }}/kubeconfig
     steps:
+      - name: Create a conflicting caller configuration
+        run: echo 'this is deliberately invalid toml' > mise.toml
       - uses: canonical/charm-integration-testing/actions/setup@15a660df0bd33d982c8029c50db1f59092c43e9b
         id: setup
       - name: Install tools
