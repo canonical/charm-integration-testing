@@ -39,9 +39,7 @@ to every step and file in this skill.
 5. **Investigate.** Decide the owner. Use
    [reproduce-test](../reproduce-test/SKILL.md) or
    [reproduce-charm-bug](../reproduce-charm-bug/SKILL.md) when a live
-   reproduction is needed and feasible. Use only run-owned models and
-   resources, verify both Juju status and workload health, and clean up only
-   what you created.
+   reproduction is needed and feasible.
 6. **Track it.** File or reuse an issue, register it in Test Observer, and
    attach the reviewed results; see
    [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).

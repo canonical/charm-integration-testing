@@ -73,7 +73,7 @@ Charm Information
      - No
      - ``postgresql``
    * - ``charm:<name>:revision``
-     - Revision number for a specific charm, whether it is the tested charm or a supporting one. Dynamic category based on charm name (e.g., ``charm:postgresql:revision``). Collected at start and end of test, once the model has applications.
+     - Revision number for a specific charm. Dynamic category based on charm name (e.g., ``charm:postgresql:revision``). Collected at start and end of test.
      - No
      - ``123``
    * - ``charm:<name>:track``
@@ -97,7 +97,7 @@ Integration Information
      - Normalized
      - Example Value
    * - ``integration``
-     - Integrations between charms involved in the test model, including cross-model relations (CMRs) where one side is a remote SAAS entry backed by a consumed offer. Each integration is recorded in the format ``<provider>:<provider_endpoint>/<interface>/<requirer>:<requirer_endpoint>``. Collected at start and end of test. Peer integrations are automatically excluded. For CMRs, the remote side's charm is resolved by checking the offering model's status, so it is recorded identically to a same-model integration (i.e. by charm name, not by the offer URL). Offer URLs embed randomly generated controller/model names and are never used for this value, since that would make it unique per run and useless for matching. If the offering model can't be reached to resolve the charm, the offer's local alias is recorded instead, in the form ``offer:<alias>:<endpoint>``. Not recorded on Juju 4.1 before `#1363 <https://github.com/canonical/charm-integration-testing/pull/1363>`_.
+     - Integrations between charms involved in the test model, including cross-model relations (CMRs) where one side is a remote SAAS entry backed by a consumed offer. Each integration is recorded in the format ``<provider>:<provider_endpoint>/<interface>/<requirer>:<requirer_endpoint>``. Collected at start and end of test. Peer integrations are automatically excluded. For CMRs, the remote side's charm is resolved by checking the offering model's status, so it is recorded identically to a same-model integration (i.e. by charm name, not by the offer URL). Offer URLs embed randomly generated controller/model names and are never used for this value, since that would make it unique per run and useless for matching. If the offering model can't be reached to resolve the charm, the offer's local alias is recorded instead, in the form ``offer:<alias>:<endpoint>``.
      - No
      - ``postgresql:db/postgresql/app:database``
 
@@ -335,10 +335,8 @@ so the metadata describes the whole execution rather than one test result. An
 attachment rule that matches execution metadata matches every result in a
 matching execution unless it also filters by test case or result status.
 
-A test execution is one run of a test plan against the tested charm revision,
-which is the artefact version; each test case is a test result.
-A run that fails before the model has applications records no charm
-revisions, only the artefact version.
+The tested charm revision is the artefact version. A run that fails before the
+model has applications records no ``charm:<name>:revision`` values.
 
 Implementation Details
 ----------------------
