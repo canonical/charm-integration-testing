@@ -20,6 +20,13 @@ for epic SQT-1253.
 name. Any failure count in the ticket description is context only; the
 baseline is the query below.
 
+**Prerequisites:** the Test Observer and Jira MCP servers (in the dev sandbox,
+add the `Jira (SQA)` and `Test Observer MCP (local, prod)` entries from
+`development-sandbox/mcp.json.sample` to `development-sandbox/mcp.json`), the
+VPN for Test Observer writes, and `gh` authenticated for this repo. If the
+Jira MCP server is unavailable, follow the step 7 and 8 fallbacks: the user
+supplies the current summary text and applies your edits to that comment.
+
 ## Definitions
 
 **Counted failure:** a FAILED `test_deploy` result with no issue attached,
@@ -74,7 +81,9 @@ Observer attachment rule on the signature's issue.
 
 1. **Baseline.** Run the counting query with `search_untriaged_test_results`,
    then intersect execution IDs with PASSED `test_build_bundle` results
-   (`search_test_results`). Record the exact filters of both queries as used
+   (`search_test_results` with
+   `template_ids=["charm_integration_testing.test_suite.test_build_bundle"]`,
+   `test_result_statuses=["PASSED"]`, and the same metadata filters). Record the exact filters of both queries as used
    (including the encoded metadata filters and any `families` or date
    bounds), the date run, the resulting executions, and the
    affected bundles (target/neighbor charm pairs, environments).
@@ -109,9 +118,10 @@ Observer attachment rule on the signature's issue.
      `Bundle content:` section is present, record replay as blocked. The
      neighbor bundle's `saas` URLs name the original models. Replay
      bootstraps fresh local controllers, so CI resources are not reused: pin
-     `--target-controller`, `--target-model` and `--neighbor-model` to local
-     names, keep the original topology (`--same-controller` or separate
-     controllers), and rewrite every `saas` URL to match. Run with
+     `--target-controller`, `--target-model` and `--neighbor-model` to unique
+     local names, keep the original topology (`--same-controller`, or separate
+     controllers with `--neighbor-controller` also pinned), and rewrite every
+     `saas` URL to match. Run with
      `--target-bundle` / `--neighbor-bundle`, `--current-state no_controller`,
      and `-k "test_deploy and not old_revision"`. The scheduler then plans
      bootstrap, create model, and `test_deploy`. Without `-k`,
@@ -139,8 +149,8 @@ Observer attachment rule on the signature's issue.
      Juju and Kubernetes versions;
    - environment differences from the original run;
    - phase reached: bundle-gen, deploy, settle, or validate;
-   - outcome, one of `same-error` (in a step 8 run that deployed the fix: the
-     fix failed), `not-reproduced`, `blocked-other-error` (a different error
+   - outcome, one of `same-error` (before a fix: the failure reproduced; in
+     any run that deployed the fix, step 6 or 8: the fix failed), `not-reproduced`, `blocked-other-error` (a different error
      before the original error point; the other error becomes a new
      signature and a fix stays unconfirmed), `inconclusive`, or
      `fix-confirmed` (from a before/after pair under the same conditions, or
@@ -195,23 +205,32 @@ Observer attachment rule on the signature's issue.
      search and the batch STOP below replace `file-issue`'s per-issue
      duplicate stop. If the cause is upstream (charm repo, Juju), link the
      upstream issue or PR instead of repeating its content; a charm defect is
-     reported to its maintainers with `file-issue` upstream. Use the Jira MCP server to read the ticket's comments, find the
+     reported to its maintainers with `file-issue` upstream. For each reused
+     issue, also check the attachment rules on its existing attachments now
+     (see Link in Test Observer, sub-step 2) so any re-enable and reopen are
+     part of this batch. Use the Jira MCP server to read the ticket's comments, find the
      summary comment by its `**Summary for <JIRA-KEY>**` heading (page through
      all comments if the server limits how many it returns), and draft its
-     new text.
+     new text. Without Jira MCP, ask the user for the current summary text
+     (or confirmation that none exists) instead.
    - **STOP once for the batch:** show all drafted issues, comments, reopens,
      label changes, the summary, and the Test Observer rules below. Act only
      after approval.
    - **File** the issues, comments, and reopens. Edit the existing summary
      comment in place through the Jira MCP server, using its comment ID;
      create one only if none exists. Never post a second summary comment.
+     Without Jira MCP, give the user the replacement text and ask them to
+     edit that comment in place.
    - **Link in Test Observer** (requires the VPN), per signature issue:
      1. `register_issue(issue_url)` gives the issue ID (existing ID if already
         registered).
      2. For a reused issue, check the attachment rules on its existing
-        attachments. If one already matches the signature, reuse it
-        (re-enable it with `update_attachment_rule` if disabled) and skip to
-        step 4; never create a duplicate.
+        attachments. If one already matches the signature, reuse it and skip
+        to step 4; never create a duplicate. A disabled rule may have been
+        disabled on purpose (failed count check, or its issue closed): before
+        re-enabling it with `update_attachment_rule`, repeat the step 3 count
+        check; its re-enable and the issue's reopen must already be in the
+        approved batch.
      3. `get_attachment_rule_filters` on the representative result, then
         run `search_test_results` with the rule's filters to get the expected
         count (its `execution_metadata` uses base64 `category:value` pairs, as
@@ -255,6 +274,7 @@ Observer attachment rule on the signature's issue.
 
 8. **Pipeline verification (separate entry point,** e.g. "verify SQT-xxxx"),
    after the fix merged. Resume by reading the ticket's Jira summary comment
+   (without Jira MCP, ask the user for its text)
    and the signature issues it links. A rerun redeploys the original target
    revision (pinned as a workflow input) but uses current neighbor charms and
    CIT code.
