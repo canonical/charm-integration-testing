@@ -11,7 +11,7 @@ Before implementing or reviewing repository changes, read `.github/copilot-instr
 
 Understand the goal, constraints, and expected outcomes before implementing. Ask clarifying questions when ambiguity materially affects behavior or design; otherwise, make reasonable assumptions and proceed.
 
-**Never `git push` unless the user explicitly authorizes pushing.** When authorized, push as described in [pushing](file-as-agent/SKILL.md#pushing).
+**Never `git push` unless the user explicitly authorizes pushing.** When authorized, push as described in [pushing](github-rules/SKILL.md#pushing).
 
 ## Tone and Style
 
@@ -57,26 +57,26 @@ $PROJECT_ROOT/
 
 Use the matching skill for detailed procedures and commands:
 
-- Reproduce or fix a live charm bug: `reproduce-charm-bug`, `fix-charm-bug`.
-- Recreate a Test Observer charm run: `reproduce-test`; use `run-charm-tests`
+- Reproduce or fix a live charm bug: `charm-bug-reproduce`, `charm-bug-fix`.
+- Recreate a Test Observer charm run: `test-reproduce`; use `test-run`
   for suite option reference and general test execution.
 - Investigate and fix deployment failures caused by one charm (Jira ticket):
   `triage-deployment-failures`.
 - Triage one failed charm test result: `triage-result`; triage and track
   a queue of failures: `triage-queue`.
-- Test or develop an endpoint validator: `test-validator`, `develop-validator`.
+- Test or develop an endpoint validator: `validator-test`, `validator-develop`.
 - Set up a test substrate: `setup-charm-tests`, `setup-k8s`, `setup-lxd`.
-- File an issue or PR: `file-issue`, `file-pr`, with shared rules in
-  `file-as-agent`.
+- File an issue or PR: `github-file-issue`, `github-file-pr`, with shared
+  rules in `github-rules`.
 - Summarize pull requests in a table: `github-pr-table`.
-- Review PR feedback: `review-pr`.
+- Review PR feedback: `github-review-pr`.
 
 When adding or changing documentation, instructions, or skills, follow
 [where documentation goes](../../CONTRIBUTING.md#where-documentation-goes).
 
 For any GitHub content filed or posted on the user's behalf, follow
-`file-as-agent` for identity and AI disclosure. For PR review comments and
-replies, use the footer wording in `review-pr`.
+`github-rules` for identity and AI disclosure. For PR review comments and
+replies, use the footer wording in `github-review-pr`.
 
 ---
 

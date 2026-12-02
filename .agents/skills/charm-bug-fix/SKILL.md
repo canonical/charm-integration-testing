@@ -1,5 +1,5 @@
 ---
-name: fix-charm-bug
+name: charm-bug-fix
 description: Diagnose and fix an existing Juju charm bug, then verify the same failure scenario against the patched charm in a live deployment when feasible. Use when asked to fix a charm bug, not to develop a new charm feature.
 ---
 
@@ -23,7 +23,7 @@ verification of the behavior under repair.
    issues and active PR diffs before changing the surface.
 
 2. **Reproduce the published baseline when feasible.** Follow
-   `reproduce-charm-bug` for an isolated live deployment of the reported
+   `charm-bug-reproduce` for an isolated live deployment of the reported
    revision. Preserve its commands and evidence so the same observable scenario
    can be repeated after the change. If baseline reproduction is blocked or
    inconclusive, continue diagnostics where useful, but label uncertainty and
@@ -73,7 +73,7 @@ verification of the behavior under repair.
 
 9. **Stop at the requested boundary.** Do not file a PR, push, force-push, or
    create a commit unless the user asks. If asked to prepare or open a PR, use
-   `file-pr`; follow its authorization and template rules.
+   `github-file-pr`; follow its authorization and template rules.
 
 ## #890 lessons
 

@@ -62,7 +62,7 @@ client supports an experiment, it skips when requested. Missing Kubernetes
 configuration and API errors fail rather than skip. CRD presence does not
 prove that a chaos experiment will succeed.
 
-Follow [run-charm-tests](../run-charm-tests/SKILL.md) for complete single-cloud
+Follow [test-run](../test-run/SKILL.md) for complete single-cloud
 and cross-model test commands.
 
 ---

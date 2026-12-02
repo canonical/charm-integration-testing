@@ -42,8 +42,8 @@ The policies are defined in
    [generic issue scenarios policy](../../../docs/how-to/triage/generic-issue-scenarios.rst).
 5. **Investigate.** Decide the owner. Unless existing tracking or the logs
    already confirm the cause, reproduce it with
-   [reproduce-test](../reproduce-test/SKILL.md) or
-   [reproduce-charm-bug](../reproduce-charm-bug/SKILL.md); if you cannot, say
+   [test-reproduce](../test-reproduce/SKILL.md) or
+   [charm-bug-reproduce](../charm-bug-reproduce/SKILL.md); if you cannot, say
    why.
 
 ## Pitfalls

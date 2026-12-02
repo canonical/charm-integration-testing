@@ -7,5 +7,5 @@ issue and checked its sub-issues.
 
 If a sub-issue already covers the scenario, use it. Otherwise file one with
 the content the policy lists, following the duplicate handling in
-[file-issue](../file-issue/SKILL.md) if a match may exist, and
+[github-file-issue](../github-file-issue/SKILL.md) if a match may exist, and
 [link it](linking-sub-issues.md) as a sub-issue of the generic issue.
