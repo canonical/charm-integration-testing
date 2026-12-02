@@ -44,10 +44,6 @@ authorized and how they want to proceed. Do not try another credential, remote,
 protocol, or force to get around the denial. If the user confirms access has
 been resolved and explicitly authorizes a retry, use the HTTPS method above.
 
-Do not assume an unspecified failure was an authorization error. Preserve the
-output and identify the command and transport that failed. If the details are
-unavailable, say so and ask the user rather than inventing a cause.
-
 ## Content
 
 - Read and follow the target repository's current template and contribution
