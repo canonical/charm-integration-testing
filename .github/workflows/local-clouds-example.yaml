@@ -11,21 +11,17 @@ jobs:
     env:
       KUBECONFIG_local_k8s: ${{ github.workspace }}/kubeconfig
     steps:
-      - uses: canonical/charm-integration-testing/actions/setup@3fe56daef351420f3dba7cff6b544bca78942b0a
-        id: setup
+      - uses: canonical/charm-integration-testing/actions/setup@fcc565cbb0f0b5930c992f0bccdaf2ccd6f9c8dc
         with:
           groups: integration local-k8s
       - name: Set up Kubernetes
-        run: |  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
-          mise -C "${{ steps.setup.outputs.path }}" run setup-k8s -- --kubeconfig "$KUBECONFIG_local_k8s"
+        run: mise -C "$CHARM_QA_ROOT" run setup-k8s -- --kubeconfig "$KUBECONFIG_local_k8s"
       - name: Run charm tests
-        env:
-          VALIDATORS_PATH: ${{ steps.setup.outputs.path }}/validators
-        run: |-  # zizmor: ignore[template-injection] -- The pinned setup action returns a trusted path.
-          mise -C "${{ steps.setup.outputs.path }}" run test:suite -- \
-            -k test_teardown --mermaid-output bundle.mmd \
+        run: |-
+          export VALIDATORS_PATH="$CHARM_QA_ROOT/validators"
+          mise -C "$CHARM_QA_ROOT" run test:suite -- -k test_teardown \
             --target-cloud local-k8s \
             --target-charm postgresql-k8s --target-channel 14/stable \
-            --target-application target --target-endpoint database \
+            --target-endpoint database \
             --neighbor-charm data-integrator \
-            --neighbor-application neighbor --neighbor-endpoint postgresql
+            --neighbor-endpoint postgresql
