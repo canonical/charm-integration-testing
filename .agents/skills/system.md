@@ -75,6 +75,7 @@ Use the matching skill for detailed procedures and commands:
 - Set up a test substrate: `setup-charm-tests`, `setup-k8s`, `setup-lxd`.
 - File an issue or PR: `file-issue`, `file-pr`, with shared rules in
   `file-as-agent`.
+- Summarize pull requests in a table: `github-pr-table`.
 - Review PR feedback: `review-pr`.
 
 For any GitHub content filed or posted on the user's behalf, follow
