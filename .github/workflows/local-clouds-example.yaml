@@ -13,7 +13,11 @@ jobs:
         with:
           groups: integration local-k8s
       - name: Set up Kubernetes
-        run: mise -C "$CHARM_QA_ROOT" run setup-k8s -- --output "$GITHUB_ENV"
+        run: mise -C "$CHARM_QA_ROOT" run setup-k8s -- --cloud-name example-k8s --output "$GITHUB_ENV"
+      - name: Verify the environment handoff
+        run: |
+          test "$CLOUD_NAME" = example-k8s
+          test -r "$KUBECONFIG_example_k8s"
       - name: Run charm tests
         run: |-
           export VALIDATORS_PATH="$CHARM_QA_ROOT/validators"
