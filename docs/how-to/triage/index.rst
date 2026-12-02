@@ -27,9 +27,6 @@ Evidence
 Attaching issues to results
 ---------------------------
 
-Attaching an issue to a test result classifies the failure; it does not prove
-that every attached result has the same cause.
-
 - Attach an issue only to results it explains. Reuse a matching attachment
   rule on the issue rather than creating a duplicate.
 - Keep attachment rules narrow, using the
@@ -43,7 +40,6 @@ that every attached result has the same cause.
   attach the historical results it matches.
 - Keep rules on long-lived issues, such as won't fix, narrow to the failure
   signature: they stay enabled and would otherwise hide unrelated failures.
-- Do not replace an existing accurate attachment with a broader one.
 - Preserve the original results. Do not mark failures as passed or request
   reruns to hide them.
 - When an issue is closed, disable its attachment rule so new failures return
