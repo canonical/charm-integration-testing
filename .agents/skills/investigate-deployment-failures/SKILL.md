@@ -333,9 +333,22 @@ value from the signature issue template, then a short detail with links. Write
 
 Fill `bug_report.yml`: this record goes under Bug Description; put
 reproduction steps, log excerpts, and the Test Observer rule in the remaining
-fields.
+fields. Write the opening paragraph for readers who don't know the
+investigation ticket: what breaks, in which charm, channel, or bundle setup,
+and its impact, without jargon.
 
 ```markdown
+<What goes wrong and why, in plain words: e.g. "The bundle builder can relate
+X's `<endpoint>` without `<required endpoint>`, so X stays blocked and
+`test_deploy` fails for every bundle that does this.">
+
+Below is the investigation record from [<JIRA-KEY>](<Jira link>), which
+investigates `test_deploy` failures caused by <X>. Failures are grouped into
+signatures: the test case plus the Test Observer metadata (failing charm and
+its status) they share. The ID is the signature's label in that ticket;
+the baseline counts the failed `test_deploy` results with no issue attached
+in Test Observer.
+
 **ID:** S<n> (<short name>)
 **Signature:** `test_deploy` | `failure:charm: <X>` | `failure:charm:<X>:status: <value>` | env: <optional>
 **Representative execution(s):** <links>
