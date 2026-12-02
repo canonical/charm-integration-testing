@@ -20,7 +20,7 @@ jobs:
   local-clouds:
     runs-on: ubuntu-24.04
     env:
-      KUBECONFIG_local_k8s: ${{ runner.temp }}/kubeconfig
+      KUBECONFIG_local_k8s: ${{ github.workspace }}/kubeconfig
     steps:
       - name: Create a conflicting caller configuration
         run: echo 'this is deliberately invalid toml' > mise.toml
