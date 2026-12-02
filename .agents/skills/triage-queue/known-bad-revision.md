@@ -1,14 +1,9 @@
 # Known-bad revision
 
-Steps for the
-[known-bad revisions policy](../../../docs/how-to/triage/known-bad-revisions.rst).
-
-## Verify
-
-1. Find the original bug report and the merged fix.
-2. Inspect the published archives to find which exact revisions lack the fix,
-   and read the channel map for every base and track; see
-   [charmhub.md](charmhub.md).
+Tracking steps for the
+[known-bad revisions policy](../../../docs/how-to/triage/known-bad-revisions.rst),
+after [triage-result](../triage-result/SKILL.md) has verified which
+revisions lack the fix.
 
 ## Track
 
