@@ -12,6 +12,11 @@ per signature after diagnosing it (steps 2–3) and after any `bundle_builder_x`
 fix (step 5). These notes stay local; never post or commit them. Keep each item
 to one line; write "n/a" when it does not apply.
 
+- **Tracking authorization:** date; summary destination and automatic
+  create/update permission; signature issue repository and permitted writes;
+  Test Observer result links and rule permissions; exclusions or undecided
+  choices. Check this entry before each automatic write and update it when
+  the user changes the scope.
 - **Log triage:** logs and files that helped; searches or patterns that found
   the blocking cause; chain from the timeout to the cause (status, app, log
   line); dead ends; whether the initial label named the wrong charm.

@@ -101,13 +101,30 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 ## Workflow
 
 0. **Intake (read-only).** Read the supplied investigation and any linked
-   context. Confirm the progress destination; do not infer permission to create
-   issues or Test Observer links from that choice. Unless the user has already
-   specified how to track individual failures, explain the options and ask
-   after grouping and triage, when examples are available. Check related
-   issues, open PRs in this repo and the charm's repo, and existing
-   `static/charm-overrides/` entries for X. Do not duplicate in-flight work;
-   link to it instead.
+   context. In one request, ask for any choices not already provided:
+
+   - The summary destination and whether to create and update it automatically.
+   - Whether to track individual failure groups in separate GitHub issues,
+     reusing existing issues, and which repository to use for new issues.
+     Offer `canonical/charm-integration-testing` for SQA campaigns; do not
+     assume it for other investigations.
+   - Whether to link matching results in Test Observer and whether to create
+     rules for future matches. Explain that rules may affect future results.
+   - Whether issue and Test Observer writes need approval for each batch, or
+     may be performed automatically within the selected scope.
+
+   Briefly explain that the summary tracks the investigation, while issues
+   track individual groups and Test Observer links mark results as tracked.
+   A shared symptom does not establish a common cause. A preference alone is
+   not authorization to write. Record the choices and explicit authorization
+   scope in the local investigation notes; preserve them across the campaign
+   and do not ask again unless the scope changes or a decision is ambiguous.
+   If the user needs examples to choose, continue read-only through grouping
+   and triage, then ask only for the unresolved choices.
+
+   Check related issues, open PRs in this repo and the charm's repo, and
+   existing `static/charm-overrides/` entries for X. Do not duplicate
+   in-flight work; link to it instead.
 
 1. **Baseline (scope the queue).** Run the counting query with
    `search_untriaged_test_results`,
@@ -139,26 +156,23 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      without overwriting unrelated content; create a file only if absent.
 
    If the intended summary is ambiguous, ask the user which to update rather
-   than creating another. Show the draft and existing content, if any, then
-   ask to create or update it. Also offer:
-   "If you want me to automatically create and update this summary as the
-   investigation progresses, I can do that." Act only with explicit
-   authorization; create or reuse the local investigation notes and record
-   whether it covers this write only or subsequent updates to this destination.
-   Do not treat it as permission for other Jira, GitHub or
-   Test Observer writes. If declined, keep the draft and continue without
-   posting or repeatedly asking. After attempts, fixes or other material
-   progress, refresh the summary and apply it under the authorized scope, or
-   ask for approval for updates when only the initial write was approved.
-   Read the current content before an update so intervening edits are not
-   silently overwritten.
+   than creating another. With explicit automatic authorization from intake,
+   create or update the unambiguous summary without another prompt. Otherwise,
+   show the draft and existing content, if any, and ask to create or update it;
+   offer automatic future updates if not already decided. Do not treat summary
+   authorization as permission for other Jira, GitHub or Test Observer writes.
+   If declined, keep the draft and continue without posting or repeatedly asking.
+   After attempts, fixes or other material progress, refresh the summary and
+   apply it under the authorized scope, or ask for approval when needed.
+   Read the current content before drafting and again before an update; if
+   it changed, re-draft or ask rather than overwriting the intervening edit.
 
    Triage each representative with `triage-queue` step 3. `triage-result`
    looks past `JujuWaitTimeoutError` to the app and status actually blocking
    deployment, and returns known-bad revisions and existing issues. Record
    the initial label now; the confirmed cause follows from reproduction.
-   If the user's tracking preferences are unknown, explain the options in
-   step 7 using these findings, then ask which they want.
+   If intake left tracking choices unresolved, use these findings to explain
+   them and ask only for those choices.
 
 3. **Reproduce each representative**; this is the reproduction
    `triage-result` calls for. Use [test-reproduce](../test-reproduce/SKILL.md).
@@ -225,20 +239,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 7. **Report.** Give each signature a stable ID (`S1`, `S2`, ...) and use it
    everywhere. Residuals and groups too small for a signature get a summary
    row only, no issue. Update the chosen summary under the authorization in
-   step 2. If the user's preference is not known, explain the choices with
-   examples from the investigation:
-
-   - The summary tracks the whole investigation. Separate signature issues
-     track individual failure groups, reusing existing issues when applicable.
-     A group is a shared symptom, not necessarily a confirmed common cause.
-   - Linking an issue in Test Observer marks matching failed results as
-     tracked; an attachment rule can also link future matches. Only matching
-     issues and results should be linked.
-   - The user can keep findings in the summary without separate issues or
-     Test Observer links, or choose either form of tracking. Ask which they
-     want; these choices do not authorize any writes.
-
-   If the user wants separate signature issues, follow the draft and
+   step 2. If the user wants separate signature issues, follow the draft and
    file steps below; otherwise record findings in the chosen tracker without
    creating them. Link results in Test Observer only if requested. SQA
    campaigns normally use both kinds of tracking. Test Observer links need a
@@ -256,19 +257,21 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      `github-file-issue`'s per-issue duplicate stop. For each reused issue,
      also check existing attachment rules so any re-enable and reopen are
      part of this batch.
-   - **STOP once for the batch:** show all drafted issues, comments, reopens,
-     label changes, the
-     [summary](templates.md#summary-template), and any Test Observer rules below. Act only
-     after approval, except for summary updates explicitly authorized for
-     automatic posting in step 2.
+   - **Approve the batch:** show drafted issues, comments, reopens, label
+     changes, the [summary](templates.md#summary-template), and any Test
+     Observer links or rules. Act on writes explicitly authorized for
+     automatic execution at intake; otherwise STOP once for approval of the
+     remaining batch. Never infer authorization for a different repository,
+     upstream issue, PR, rule, or other action from the tracking choices.
    - **File** the approved issues, comments, and reopens. Update the selected
      summary in place as described in step 2.
-   - **Link in Test Observer, if requested** (requires the VPN), each signature issue with a
-     rule built from the signature's filters (`test_case_names` or
-     `template_ids`, `FAILED`, `execution_metadata`, optional
-     `environment_names`), following
+   - **Link in Test Observer, if requested** (requires the VPN), only results
+     explained by the issue. Create a rule for future matches only if separately
+     requested and its filters distinguish the failure from unrelated cases.
+     Build it from the signature's filters (`test_case_names` or `template_ids`,
+     `FAILED`, `execution_metadata`, optional `environment_names`), following
      [attaching issues to results](../../../docs/how-to/triage/index.rst#attaching-issues-to-results).
-     The expected count comes from `search_test_results` with the rule's
+     For a rule, the expected count comes from `search_test_results` with its
      filters; it differs from the baseline, which excludes results with any
      issue attached and requires a passing `test_build_bundle`. Re-enabling a
      disabled rule on a reused issue, and reopening that issue, must already
@@ -278,10 +281,9 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      triage.
    - **Later updates** (attempts, fixes, PRs, verification): draft an issue
      comment from the [update template](templates.md#update-comment-template),
-     label changes, and the matching row edit in the summary. STOP
-     once per batch of updates and show all drafts, except that summary
-     updates explicitly authorized for automatic posting may be applied
-     without another approval.
+     label changes, and the matching row edit in the summary. Apply writes
+     covered by explicit automatic authorization; otherwise STOP once per
+     batch of updates and show the remaining drafts for approval.
    - **Status:** the summary row holds each signature's status. Won't fix
      issues stay open as a reference. Tracked issues close when the upstream
      fix lands; fixed ones after step 8 confirms the fix.
