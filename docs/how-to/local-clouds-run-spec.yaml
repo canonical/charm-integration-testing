@@ -1,0 +1,11 @@
+---
+target:
+  charm: postgresql-k8s
+  application: target
+  channel: 14/stable
+  endpoint: database
+neighbor:
+  charm: data-integrator
+  application: neighbor
+  endpoint: postgresql
+tests: [test_deploy]

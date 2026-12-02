@@ -30,8 +30,9 @@ runs:
   using: composite
   steps:
     - name: Set up yq
-      uses: ./.github/actions/setup-mise
+      uses: ./actions/setup
       with:
+        working-directory: ${{ github.workspace }}
         tools: aqua:mikefarah/yq
     - name: Pick compatible runner
       id: pick

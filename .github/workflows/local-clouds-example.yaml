@@ -1,0 +1,21 @@
+---
+# Sample for product teams; see docs/how-to/set-up-local-clouds-in-ci.rst.
+name: Local clouds example
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-clouds:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: canonical/charm-integration-testing/actions/setup@43027b365a08dcc3fce4328a3c9ae97c9a83c3ca
+        with:
+          groups: integration local-k8s
+      - name: Set up Kubernetes
+        run: mise -C "$CHARM_QA_ROOT" run setup-k8s -- --output "$GITHUB_ENV"
+      - name: Run charm tests
+        run: |-
+          mise -C "$CHARM_QA_ROOT" run test:suite -- \
+            --target-cloud "$CLOUD_NAME" \
+            --run-spec "$CHARM_QA_ROOT/docs/how-to/local-clouds-run-spec.yaml"

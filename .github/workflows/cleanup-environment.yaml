@@ -92,8 +92,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up project tools
-        uses: ./.github/actions/setup-mise
+        uses: ./actions/setup
         with:
+          working-directory: ${{ github.workspace }}
           groups: cleanup
       - name: Get environment info
         id: env_info

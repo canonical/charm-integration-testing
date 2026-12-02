@@ -1,0 +1,90 @@
+---
+name: Set up charm-integration-testing
+description: Prepare the framework and mise, optionally installing tools and selecting
+  Juju
+inputs:
+  working-directory:
+    description: Existing framework checkout to reuse instead of cloning
+    default: ''
+  juju-channel:
+    description: Optional Juju client channel; empty preserves the saved selection
+      or catalogue default
+    default: ''
+  groups:
+    description: Space-separated setup groups from mise-tasks/setup
+    default: ''
+  tools:
+    description: Space-separated tool identifiers from mise.toml
+    default: ''
+  packages:
+    description: Space-separated system package identifiers from mise.toml
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Read action revision
+      id: revision
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+      run: echo "ref=$ACTION_REF" >> "$GITHUB_OUTPUT"
+    - name: Check out the framework
+      if: ${{ inputs.working-directory == '' }}
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: canonical/charm-integration-testing
+        ref: ${{ steps.revision.outputs.ref }}
+        path: charm-integration-testing
+        persist-credentials: false
+    - name: Configure mise
+      id: config
+      shell: bash
+      env:
+        CHECKOUT: ${{ inputs.working-directory || format('{0}/charm-integration-testing', github.workspace) }}
+      run: |  # zizmor: ignore[github-env] -- Export only validated checkout paths for later mise commands.
+        root="$(realpath "$CHECKOUT")"
+        validators="${VALIDATORS_PATH-$root/validators}"
+        overrides="${CHARM_OVERRIDES_PATH-$root/static/charm-overrides}"
+        if [[ "$root" == *$'\n'* || "$validators" == *$'\n'* || "$overrides" == *$'\n'* ]]; then
+          echo "::error::Setup paths must not contain newlines."
+          exit 1
+        fi
+        version="$(cat "$root/.mise-version")"
+        echo "path=$root" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "CHARM_QA_ROOT=$root" >> "$GITHUB_ENV"
+        echo "VALIDATORS_PATH=$validators" >> "$GITHUB_ENV"
+        echo "CHARM_OVERRIDES_PATH=$overrides" >> "$GITHUB_ENV"
+        echo "MISE_CEILING_PATHS=$(dirname "$root")" >> "$GITHUB_ENV"
+        echo "MISE_TRUSTED_CONFIG_PATHS=$root" >> "$GITHUB_ENV"
+    - name: Install mise
+      uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d  # v5.2.4
+      with:
+        version: ${{ steps.config.outputs.version }}
+        working_directory: ${{ steps.config.outputs.path }}
+        install: false
+        cache: false
+        env: false
+        export_path: false
+    - name: Select Juju channel
+      if: ${{ inputs.juju-channel != '' }}
+      shell: bash
+      working-directory: ${{ steps.config.outputs.path }}
+      env:
+        REQUESTED_CHANNEL: ${{ inputs.juju-channel }}
+      run: mise run juju:channel -- "$REQUESTED_CHANNEL"
+    - name: Install requested tools and packages
+      if: ${{ inputs.groups != '' || inputs.tools != '' || inputs.packages != '' }}
+      shell: bash
+      working-directory: ${{ steps.config.outputs.path }}
+      env:
+        SETUP_GROUPS: ${{ inputs.groups }}
+        SETUP_TOOLS: ${{ inputs.tools }}
+        SETUP_PACKAGES: ${{ inputs.packages }}
+      run: |-
+        # Split space-separated inputs without expanding filesystem globs.
+        set -f
+        mise run setup -- \
+          ${SETUP_GROUPS:+--group $SETUP_GROUPS} \
+          ${SETUP_TOOLS:+--tools $SETUP_TOOLS} \
+          ${SETUP_PACKAGES:+--packages $SETUP_PACKAGES}

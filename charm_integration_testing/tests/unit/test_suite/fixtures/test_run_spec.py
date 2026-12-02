@@ -57,6 +57,28 @@ def test_documented_example_is_valid() -> None:
     assert spec.target.charm == "postgresql-k8s"
 
 
+def test_task_accepts_run_spec() -> None:
+    root = _SUITE.parents[1]
+    result = subprocess.run(
+        [
+            "bash",
+            str(root / "scripts" / "run-tests.sh"),
+            "--collect-only",
+            "-q",
+            "--run-spec",
+            str(root / "docs" / "how-to" / "local-clouds-run-spec.yaml"),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "test_deploy.py::test_deploy" in result.stdout
+    assert "test_deploy_target_old_revision.py" not in result.stdout
+
+
 @pytest.mark.parametrize(
     "data",
     [

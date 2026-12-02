@@ -10,4 +10,5 @@ running and debugging tests and charms.
    run-and-debug-tests-locally
    prompt-development-agent
    use-bundle-builder-x
+   set-up-local-clouds-in-ci
    issue-categories
