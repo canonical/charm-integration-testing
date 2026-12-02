@@ -61,7 +61,7 @@ Use the matching skill for detailed procedures and commands:
 - Recreate a Test Observer charm run: `reproduce-test`; use `run-charm-tests`
   for suite option reference and general test execution.
 - Investigate and fix deployment failures caused by one charm (Jira ticket):
-  `investigate-deployment-failures`.
+  `triage-deployment-failures`.
 - Triage one failed charm test result: `triage-result`; triage and track
   a queue of failures: `triage-queue`.
 - Test or develop an endpoint validator: `test-validator`, `develop-validator`.
