@@ -71,7 +71,7 @@ before publishing it.
   or replace global Git configuration just to make a commit succeed. Include
   the required Copilot co-author trailer when committing unless the user opts
   out.
-- Push only as described in `file-as-agent`.
+- Push only as described in [pushing](../file-as-agent/SKILL.md#pushing).
 - Create the PR only when requested and when the branch is available remotely.
   Use the target template, choose draft status if requested, and verify the
   resulting PR URL, base/head, title, and body.
