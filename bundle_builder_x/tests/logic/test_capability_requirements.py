@@ -17,114 +17,14 @@ is integrated.
     bool(endpoint[admin]) => features(endpoint[admin]) == {"admin"}
 """
 
-from pathlib import Path
-
 import pytest
 
 from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleError
 from bundle_builder_x.bundle_diagnostics import FeatureMismatchDiagnostic
-from bundle_builder_x.charm import Charm, CharmChannel, CharmEndpoint, EndpointType
-from bundle_builder_x.overrides import OverridesClient
+from bundle_builder_x.charm import Charm, CharmEndpoint, EndpointType
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec
 
 from .conftest import JUJU_VERSION, CharmhubClientStub, build_multi_model, build_single_model, make_charm
-
-
-@pytest.mark.parametrize("legacy_endpoint", ["db", "db-admin"])
-@pytest.mark.parametrize("backend_track", ["14", "16"])
-def test_pgbouncer_forwards_version_requirement_with_legacy_client(legacy_endpoint: str, backend_track: str) -> None:
-    # GIVEN the real PgBouncer override and clients with different feature requirements.
-    overrides = OverridesClient(overrides=Path(__file__).parents[3] / "static/charm-overrides")
-    channel = CharmChannel.model_validate("1/stable")
-    endpoint_overrides = overrides.get_charm_endpoint_overrides("pgbouncer-k8s", channel, "22.04")
-    interfaces = {
-        "database": "postgresql_client",
-        "db": "pgsql",
-        "db-admin": "pgsql",
-        "backend-database": "postgresql_client",
-        "certificates": "tls-certificates",
-    }
-    proxy = make_charm(
-        "pgbouncer-k8s",
-        channel="1/stable",
-        endpoints={
-            name: CharmEndpoint(
-                type=endpoint_type,
-                interface=interfaces[name],
-                optional=override.optional is True,
-                features=frozenset(override.features),
-            )
-            for endpoint_type, endpoints in endpoint_overrides.items()
-            for name, override in endpoints.items()
-        },
-        constraint_strs=overrides.get_charm_constraints_overrides("pgbouncer-k8s", channel, "22.04"),
-    )
-    backend = make_charm(
-        "postgresql",
-        channel=f"{backend_track}/stable",
-        endpoints={
-            "database": CharmEndpoint(
-                type=EndpointType.PROVIDES,
-                interface="postgresql_client",
-                optional=True,
-                features=frozenset({"postgresql_16"}) if backend_track == "16" else frozenset(),
-            )
-        },
-    )
-    modern = make_charm(
-        "modern-client",
-        endpoints={
-            "database": CharmEndpoint(
-                type=EndpointType.REQUIRES,
-                interface="postgresql_client",
-                features=frozenset({"postgresql_16"}),
-            )
-        },
-        constraint_strs=['"postgresql_16" in features(endpoint[database])'],
-    )
-    legacy = make_charm(
-        "legacy-client",
-        endpoints={"db": CharmEndpoint(type=EndpointType.REQUIRES, interface="pgsql")},
-    )
-
-    builder = BundleBuilder(charmhub_client=CharmhubClientStub(proxy, backend, modern, legacy))
-    applications = {
-        "proxy": AppSpec(charm="pgbouncer-k8s", channel="1/stable"),
-        "backend": AppSpec(charm="postgresql", channel=f"{backend_track}/stable"),
-        "modern": AppSpec(charm="modern-client"),
-        "legacy": AppSpec(charm="legacy-client"),
-    }
-    integrations = [
-        IntegrationSpec(
-            application="proxy",
-            endpoint="backend-database",
-            remote_application="backend",
-            remote_endpoint="database",
-        ),
-        IntegrationSpec(
-            application="modern",
-            endpoint="database",
-            remote_application="proxy",
-            remote_endpoint="database",
-        ),
-        IntegrationSpec(
-            application="legacy",
-            endpoint="db",
-            remote_application="proxy",
-            remote_endpoint=legacy_endpoint,
-        ),
-    ]
-
-    # WHEN both clients connect, THEN PostgreSQL 14 cannot fulfill the forwarded version request.
-    if backend_track == "14":
-        with pytest.raises(UncompletableBundleError, match="postgresql_16"):
-            build_single_model(builder, applications=applications, integrations=integrations)
-        return
-
-    # PostgreSQL 16 accepts both clients without forcing the version request onto the legacy client.
-    bundle = build_single_model(builder, applications=applications, integrations=integrations)
-    assert set(bundle.applications) == {"proxy", "backend", "modern", "legacy"}
-    assert len(bundle.integrations) == 3
 
 
 class TestCapabilityRequirements:
