@@ -25,10 +25,10 @@ The policies are defined in
    [execution metadata](../../../docs/reference/execution-metadata.rst).
 2. **Check for a known-bad revision.** Search the sub-issues of
    [#235](https://github.com/canonical/charm-integration-testing/issues/235)
-   for the exact charm and revision of every charm deployed, tested or
-   supporting. If one matches, return it and stop. If the failure is a charm
-   bug with a merged fix, check whether the deployed revision lacks it and
-   list the published revisions, per track and base, that also lack it; see
+   for the exact revision of every charm deployed: the artefact version for
+   the tested charm, `charm:<name>:revision` for supporting charms. If one
+   matches, return it and stop. If the failure is a charm bug with a merged
+   fix, check whether the deployed revision lacks it and list the published revisions, per track and base, that also lack it; see
    [charmhub.md](charmhub.md) and the
    [known-bad revisions policy](../../../docs/how-to/triage/known-bad-revisions.rst).
 3. **Find the first failure.** Read the full JUnit traceback, the CI log

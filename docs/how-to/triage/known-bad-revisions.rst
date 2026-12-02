@@ -23,10 +23,10 @@ A revision is not known bad only because its channel is old, because it
 failed, or because it has an open bug without a fix.
 
 Attach the sub-issue to the failed results of the known-bad revisions without
-a failure signature, scoped by exact revision with
-``charm_qa:charm:<name>:revision``. If the tested charm can fail before it is
-deployed, add a rule on its artefact and exact artefact versions. For example,
-the rule for
-`#1377 <https://github.com/canonical/charm-integration-testing/issues/1377>`_
-matches ``charm_qa:charm:forgejo-k8s:revision`` in ``[4, 9]`` on failed
-results, so it also covers runs where ``forgejo-k8s`` is a supporting charm.
+a failure signature. Scope the tested charm by its artefact and exact artefact
+versions, and a supporting charm by exact revision with
+``charm_qa:charm:<name>:revision``. Do not scope the tested charm by its
+revision metadata: it includes the
+:ref:`downgrade revision <execution-metadata-test-observer>`, so the rule
+would also match fixed revisions. Review and attach individually a result
+where a known-bad revision was only the downgrade revision.
