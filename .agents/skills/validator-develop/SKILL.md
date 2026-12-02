@@ -1,5 +1,5 @@
 ---
-name: develop-validator
+name: validator-develop
 description: Develop a new Juju charm integration validator from scratch. Use when asked to create, write, or build a new validator for an interface.
 ---
 
@@ -142,7 +142,7 @@ under `validators/<name>/` with passing `dev-validate` output.
    ```
 
 3. Deploy the provider and requirer in a dedicated `<interface>-test` model,
-   following steps 2 and 3 of [test-validator](../test-validator/SKILL.md).
+   following steps 2 and 3 of [validator-test](../validator-test/SKILL.md).
 
 4. Create the validator package skeleton:
    - `validators/<name>/__init__.py`
@@ -219,11 +219,11 @@ under `validators/<name>/` with passing `dev-validate` output.
 
 9. Produce workload-up and workload-down verification evidence with
     `sandbox:verify-validator`, following step 5 of
-    [test-validator](../test-validator/SKILL.md). Include the `summary.txt` and
+    [validator-test](../validator-test/SKILL.md). Include the `summary.txt` and
     `report.json` paths in your completion summary.
 
 10. When done, destroy the dedicated model as in step 7 of
-    [test-validator](../test-validator/SKILL.md).
+    [validator-test](../validator-test/SKILL.md).
 
 ## Common patterns
 

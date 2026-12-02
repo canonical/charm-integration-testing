@@ -158,6 +158,6 @@ to load) keeps its tracking entry, so orphaned canary data isn't silently forgot
 Writing a new persistence validator
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See the ``develop-persistence-validator`` skill
-(``.agents/skills/develop-persistence-validator/SKILL.md``) for a full walkthrough, using
+See the ``validator-develop-persistence`` skill
+(``.agents/skills/validator-develop-persistence/SKILL.md``) for a full walkthrough, using
 ``validators/postgresql_client`` as the reference implementation.

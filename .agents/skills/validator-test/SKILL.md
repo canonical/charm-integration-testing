@@ -1,5 +1,5 @@
 ---
-name: test-validator
+name: validator-test
 description: Test an existing Juju charm integration validator against a deployed charm. Use when asked to test, verify, or run an existing validator.
 ---
 
@@ -69,7 +69,7 @@ it passes at the requested level. Report any failures with diagnostic detail.
    - Show `juju debug-log` output if relevant.
    - Describe what the failure indicates about the validator or the charm.
    - Do NOT modify validator code unless instructed. If you are asked to fix the
-     validator, follow the patterns and notes in the `/develop-validator` skill.
+     validator, follow the patterns and notes in the `/validator-develop` skill.
 
 7. Clean up:
    ```

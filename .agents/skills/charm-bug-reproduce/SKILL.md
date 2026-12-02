@@ -1,5 +1,5 @@
 ---
-name: reproduce-charm-bug
+name: charm-bug-reproduce
 description: Reproduce and diagnose a reported Juju charm bug in a live deployment without changing charm source. Use when asked to investigate or reproduce a charm failure before implementing a fix.
 ---
 
@@ -21,7 +21,7 @@ confirmed cause.
 
 2. **Inspect before provisioning.** Read project and charm instructions, the
    relevant source and tests, and existing diagnostic artifacts. If this is a
-   Test Observer failure, use the `reproduce-test` skill to choose the baseline,
+   Test Observer failure, use the `test-reproduce` skill to choose the baseline,
    collect the original inputs and execute it. Check existing controllers, models,
    workloads, and available resources before creating anything. Never reuse or
    destroy a model that was not created for this run.

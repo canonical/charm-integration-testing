@@ -1,5 +1,5 @@
 ---
-name: file-issue
+name: github-file-issue
 description: File a GitHub issue (bug report or enhancement proposal) on any repository, not just canonical/charm-integration-testing. Use when asked to open, file, or create an issue for a bug, failure, or enhancement idea, whether in this repo or another one (e.g. an upstream charm repo).
 ---
 
@@ -12,7 +12,7 @@ issue template (if it has one), and file it via `gh`. The audience is a
 human maintainer who will triage it, not a chat transcript, so the issue
 must read as something a person would write.
 
-Before filing, read the shared rules in `../file-as-agent/SKILL.md`.
+Before filing, read the shared rules in `../github-rules/SKILL.md`.
 
 This applies to **any repository**: the current one
 (`canonical/charm-integration-testing`), another Canonical repo, an
@@ -121,7 +121,7 @@ templates can change and differ repo to repo.
 - Link, don't dump: if there's a Test Observer artefact, CI run, or PR
   discussion behind this, link it instead of copy-pasting everything.
 
-Follow `file-as-agent` for the verified GitHub identity and AI disclosure.
+Follow `github-rules` for the verified GitHub identity and AI disclosure.
 
 ---
 
@@ -136,7 +136,7 @@ gh issue create --repo <owner/repo> \
   --title "<short, specific title>" \
   --label bug \
   --body "$(cat <<'EOF'
-<AI disclosure from file-as-agent>
+<AI disclosure from github-rules>
 
 ### <field label from the repo's own template>
 ...

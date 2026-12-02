@@ -1,5 +1,5 @@
 ---
-name: file-pr
+name: github-file-pr
 description: Prepare or open a focused GitHub pull request with accurate evidence and repository-specific conventions. Use when asked to create a PR or prepare its title and description.
 ---
 
@@ -14,7 +14,7 @@ before publishing it.
 
 ## Before preparing the PR
 
-1. Read `../file-as-agent/SKILL.md`. Confirm the target repository, base branch,
+1. Read `../github-rules/SKILL.md`. Confirm the target repository, base branch,
    source branch, and requested action. Do not assume the current checkout is the
    PR target. If the code originated in another repository or standalone charm,
    inspect the destination's current implementation and adapt to its APIs and
@@ -40,8 +40,8 @@ before publishing it.
 
 5. For a bug-fix PR, establish what was reproduced and how the fix was verified.
    Prefer a baseline reproduction followed by the same live scenario with the
-   patched artifact when feasible; use `reproduce-charm-bug` and
-   `fix-charm-bug` for that work. If the live test was blocked or not run, say
+   patched artifact when feasible; use `charm-bug-reproduce` and
+   `charm-bug-fix` for that work. If the live test was blocked or not run, say
    so plainly and report the phase reached. Do not attribute upstream or
    previous-branch test results to this patch.
 
@@ -52,14 +52,14 @@ before publishing it.
   behavior changed, and why. Link the issue using the target repo's convention.
 - In Tests, list exact commands with their actual result. Distinguish unit,
   lint/type/build, integration, and live deployment evidence. Report live
-  tests as `reproduce-charm-bug` describes.
+  tests as `charm-bug-reproduce` describes.
 - State whether docs were updated. Check how this repository actually handles
   changelogs; do not create a new changelog file just because a generic
   checklist mentions one.
 - Keep paragraphs concise and avoid line-wrapping prose manually when GitHub
   renders it normally. Link detailed reports rather than copying them into the
   description.
-- Include the verified AI disclosure according to `file-as-agent` and the target
+- Include the verified AI disclosure according to `github-rules` and the target
   repository's rules.
 
 ## Create, push, and verify
@@ -71,7 +71,7 @@ before publishing it.
   or replace global Git configuration just to make a commit succeed. Include
   the required Copilot co-author trailer when committing unless the user opts
   out.
-- Push only as described in [pushing](../file-as-agent/SKILL.md#pushing).
+- Push only as described in [pushing](../github-rules/SKILL.md#pushing).
 - Create the PR only when requested and when the branch is available remotely.
   Use the target template, choose draft status if requested, and verify the
   resulting PR URL, base/head, title, and body.

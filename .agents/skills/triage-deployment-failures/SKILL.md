@@ -129,7 +129,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    confirmed cause is filled in later from reproduction evidence.
 
 3. **Reproduce each representative** with
-   [reproduce-test](../reproduce-test/SKILL.md). State the mode per signature
+   [test-reproduce](../test-reproduce/SKILL.md). State the mode per signature
    so it does not ask each time; its own gates still apply. Before its
    preview, select the original Juju channel with `mise run juju:channel`;
    report a mismatch as a material difference. Bundles using `s3-integrator`
@@ -167,26 +167,26 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 
    | Cause class | Route |
    | --- | --- |
-   | Charm bug | `fix-charm-bug` in the upstream charm repo |
-   | Topology, metadata, optional endpoints | `charm-override-investigator` |
-   | Regressed neighbor charm | Pin via `charm-override-investigator`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
+   | Charm bug | `charm-bug-fix` in the upstream charm repo |
+   | Topology, metadata, optional endpoints | `charm-override-investigate` |
+   | Regressed neighbor charm | Pin via `charm-override-investigate`; no pin without an upstream issue and a review date. If nothing moves in about 3 months, the charm becomes a delisting candidate |
    | Bundle generation bug | Change `bundle_builder_x` following repo conventions; a dedicated skill is tracked in [#1404](https://github.com/canonical/charm-integration-testing/issues/1404) |
-   | Upstream (Juju, external) | `file-issue` |
+   | Upstream (Juju, external) | `github-file-issue` |
    | Infrastructure | Escalate; record as tracked (escalation link), not ours to fix |
    | Known, not worth fixing | Record status "won't fix (<reason>)"; step 7 files or reuses an issue and leaves it open as the tracking target |
 
-   STOP before opening a PR or filing an upstream issue; use `file-pr` or
-   `file-issue`, which have their own authorization rules. Do not default to
+   STOP before opening a PR or filing an upstream issue; use `github-file-pr` or
+   `github-file-issue`, which have their own authorization rules. Do not default to
    longer timeouts, retries, or relaxed checks. After a `bundle_builder_x`
    fix, add [skill notes](skill-notes.md).
 
 6. **Sandbox verification.** Compare before and after under the same
-   conditions. For a test-suite fix, run `reproduce-test` `current-code-generation`
+   conditions. For a test-suite fix, run `test-reproduce` `current-code-generation`
    on the fix's parent commit (before) and on the fix commit (after); a
    replay cannot carry the fix, since `original-saved-bundle` uses the
    original test-suite commit. If only the replay reproduced and the current-code
    "before" run does not, record `inconclusive` and verify in step 8. For a
-   charm fix, use `fix-charm-bug`'s live verification (reproduce-test does
+   charm fix, use `charm-bug-fix`'s live verification (test-reproduce does
    not substitute charm revisions). Record the [outcome](#outcomes).
 
 7. **Report: GitHub issues and Jira summary.** Give each signature a stable
@@ -197,7 +197,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      for X and for the signature's key status or error text. If found, draft
      a comment there (and a reopen, if it is closed but the signature still
      occurs); otherwise draft a new issue
-     following `file-issue`, `file-as-agent` and the
+     following `github-file-issue`, `github-rules` and the
      [signature issue template](templates.md#signature-issue-template) (label
      `charm-deployment`, plus `bundle-generation` for bundle builder causes;
      no new labels). If the signature is a specific case of a generic issue
@@ -209,7 +209,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
      suite (charm bug, regressed neighbor, upstream, infrastructure) gets no
      category once it is tracked upstream or escalated; link the upstream
      issue, PR or escalation instead of repeating its content. This search
-     and the batch STOP below replace `file-issue`'s per-issue duplicate
+     and the batch STOP below replace `github-file-issue`'s per-issue duplicate
      stop. For each reused issue, also check the attachment rules on its
      existing attachments now (see Link in Test Observer) so any re-enable
      and reopen are part of this batch. Use the Jira MCP server to read the ticket's comments, find the

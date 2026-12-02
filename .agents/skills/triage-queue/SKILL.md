@@ -14,7 +14,7 @@ this skill finds the results, groups them, and acts on the triage results.
 The policies are defined in
 [triage policies](../../../docs/how-to/triage/index.rst). Use
 [issue categories](../../../docs/how-to/issue-categories.rst) for framing and
-labels, and [file-issue](../file-issue/SKILL.md) when filing.
+labels, and [github-file-issue](../github-file-issue/SKILL.md) when filing.
 
 Only file issues, link sub-issues, or write to Test Observer when the user
 authorizes it. Without authorization, report what you would do.
