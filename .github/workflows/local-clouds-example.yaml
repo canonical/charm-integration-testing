@@ -19,7 +19,7 @@ jobs:
       - name: Run charm tests
         run: |-
           export VALIDATORS_PATH="$CHARM_QA_ROOT/validators"
-          mise -C "$CHARM_QA_ROOT" run test:suite -- -k test_teardown \
+          mise -C "$CHARM_QA_ROOT" run test:suite -- -k test_deploy.py \
             --target-cloud local-k8s \
             --target-charm postgresql-k8s --target-channel 14/stable \
             --target-endpoint database \

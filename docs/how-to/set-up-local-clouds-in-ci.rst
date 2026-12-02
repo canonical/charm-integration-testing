@@ -25,8 +25,8 @@ If the framework is already checked out, pass its path as ``working-directory``
 to skip cloning, as ``charm-testing.yaml`` does.
 
 The action installs the requested tools; the remaining steps run ``setup-k8s``
-and the test suite with hard-coded inputs. ``-k test_teardown`` builds the bundle,
-bootstraps, deploys, validates and tears down. Remove ``-k`` to run the full suite.
+and the test suite with hard-coded inputs. ``-k test_deploy.py`` builds the bundle,
+bootstraps, deploys and validates. Remove ``-k`` to run the full suite.
 The ``test:suite`` task defaults application names to ``target`` and ``neighbor``,
 and the diagram path to ``generated-bundle.mmd``. Explicit arguments override them.
 
