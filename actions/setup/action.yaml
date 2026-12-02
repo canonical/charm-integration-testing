@@ -19,10 +19,6 @@ inputs:
   packages:
     description: Space-separated system package identifiers from mise.toml
     default: ''
-outputs:
-  path:
-    description: Absolute path to the framework checkout
-    value: ${{ steps.config.outputs.path }}
 runs:
   using: composite
   steps:
@@ -51,8 +47,10 @@ runs:
           echo "::error::The checkout path must not contain newlines."
           exit 1
         fi
+        version="$(cat "$root/.mise-version")"
         echo "path=$root" >> "$GITHUB_OUTPUT"
-        echo "version=$(cat "$root/.mise-version")" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "CHARM_QA_ROOT=$root" >> "$GITHUB_ENV"
         echo "MISE_CEILING_PATHS=$(dirname "$root")" >> "$GITHUB_ENV"
         echo "MISE_TRUSTED_CONFIG_PATHS=$root" >> "$GITHUB_ENV"
     - name: Install mise
