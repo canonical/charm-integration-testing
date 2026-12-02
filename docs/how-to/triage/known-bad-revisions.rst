@@ -26,8 +26,7 @@ Attach the sub-issue to the failed results of the known-bad revisions without
 a failure signature, scoped by exact revision with
 ``charm_qa:charm:<name>:revision``. If the tested charm can fail before it is
 deployed, add a rule on its artefact and exact artefact versions. For example,
+the rule for
 `#1377 <https://github.com/canonical/charm-integration-testing/issues/1377>`_
-covers ``forgejo-k8s`` revisions 4 and 9, which report "Waiting for ingress
-relation" without an ingress relation. Its rule matches
-``charm_qa:charm:forgejo-k8s:revision`` in ``[4, 9]`` on failed results,
-including runs testing ``postgresql-k8s``.
+matches ``charm_qa:charm:forgejo-k8s:revision`` in ``[4, 9]`` on failed
+results, so it also covers runs where ``forgejo-k8s`` is a supporting charm.
