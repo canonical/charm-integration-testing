@@ -147,8 +147,8 @@ is the source of truth; AI instructions link to it rather than restating it.
 
 When deciding where something belongs:
 
-- If a human contributor needs it, put it in `docs/` or `CONTRIBUTING.md`, and
-  link to it from AI instructions.
+- If a human contributor needs it, put it in human documentation (`README.md`,
+  `CONTRIBUTING.md` or `docs/`), and link to it from AI instructions.
 - Put agent behavior in AI files: tool usage, guardrails, and step-by-step
   procedures that people would not follow by hand.
 - Use path-scoped instructions for rules about how code is written, and skills
