@@ -8,7 +8,6 @@
 cd "$(dirname "$0")/.."
 uv run --no-sync --all-packages pytest \
     charm_integration_testing/test_suite \
-    --target-application target \
-    --neighbor-application neighbor \
+    --charm-overrides "${CHARM_OVERRIDES_PATH-./static/charm-overrides/}" \
     --mermaid-output generated-bundle.mmd \
     "$@"

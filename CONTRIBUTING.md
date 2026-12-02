@@ -48,6 +48,10 @@ The [CI setup action](actions/setup/action.yaml) wraps the same task
 and activates installed tools for later steps. Its [workflow callers](.github/workflows/)
 select the groups and clients they need; cloud access and Swift reporting install
 their clients independently. Mise-action caching remains disabled.
+The action exports `CHARM_QA_ROOT`, `VALIDATORS_PATH` and `CHARM_OVERRIDES_PATH`.
+Validator and override paths default to the framework checkout and preserve
+caller-supplied values. The test task reads the override path; an explicit
+`--charm-overrides` takes precedence.
 
 Installing system packages does not initialize substrates or register clouds.
 Run the relevant `local-k8s` or `local-lxd` setup group first, then

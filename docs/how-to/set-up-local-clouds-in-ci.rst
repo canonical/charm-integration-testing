@@ -21,14 +21,21 @@ The setup action uses the same revision for the checkout and Mise configuration.
 It exports the checkout as ``CHARM_QA_ROOT``, configures trust and
 isolates it from your repository's Mise configuration. Use ``mise -C`` with that
 path to run tasks without changing your other steps' working directories.
+It also exports ``VALIDATORS_PATH`` and ``CHARM_OVERRIDES_PATH`` for the bundled
+validators and overrides, preserving any values the caller has already set.
 If the framework is already checked out, pass its path as ``working-directory``
 to skip cloning, as ``charm-testing.yaml`` does.
 
 The action installs the requested tools; the remaining steps run ``setup-k8s``
-and the test suite with hard-coded inputs. ``-k test_deploy.py`` builds the bundle,
-bootstraps, deploys and validates. Remove ``-k`` to run the full suite.
-The ``test:suite`` task defaults application names to ``target`` and ``neighbor``,
-and the diagram path to ``generated-bundle.mmd``. Explicit arguments override them.
+and the test suite with this :doc:`run spec </reference/run-spec>`:
+
+.. literalinclude:: local-clouds-run-spec.yaml
+   :language: yaml
+
+The spec selects deployment; the scheduler adds bundle building, bootstrap and
+model creation. Deployment also validates the endpoints. Omit ``tests`` for the
+full suite. The task defaults the diagram path to ``generated-bundle.mmd`` and
+reads ``CHARM_OVERRIDES_PATH``; explicit arguments override those defaults.
 
 The example passes ``--output "$GITHUB_ENV"`` to ``setup-k8s``. This makes
 ``CLOUD_NAME`` and ``KUBECONFIG_<cloud_name>`` available to later steps, which

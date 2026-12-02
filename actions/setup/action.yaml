@@ -43,14 +43,18 @@ runs:
         CHECKOUT: ${{ inputs.working-directory || format('{0}/charm-integration-testing', github.workspace) }}
       run: |  # zizmor: ignore[github-env] -- Export only validated checkout paths for later mise commands.
         root="$(realpath "$CHECKOUT")"
-        if [[ "$root" == *$'\n'* ]]; then
-          echo "::error::The checkout path must not contain newlines."
+        validators="${VALIDATORS_PATH-$root/validators}"
+        overrides="${CHARM_OVERRIDES_PATH-$root/static/charm-overrides}"
+        if [[ "$root" == *$'\n'* || "$validators" == *$'\n'* || "$overrides" == *$'\n'* ]]; then
+          echo "::error::Setup paths must not contain newlines."
           exit 1
         fi
         version="$(cat "$root/.mise-version")"
         echo "path=$root" >> "$GITHUB_OUTPUT"
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "CHARM_QA_ROOT=$root" >> "$GITHUB_ENV"
+        echo "VALIDATORS_PATH=$validators" >> "$GITHUB_ENV"
+        echo "CHARM_OVERRIDES_PATH=$overrides" >> "$GITHUB_ENV"
         echo "MISE_CEILING_PATHS=$(dirname "$root")" >> "$GITHUB_ENV"
         echo "MISE_TRUSTED_CONFIG_PATHS=$root" >> "$GITHUB_ENV"
     - name: Install mise
