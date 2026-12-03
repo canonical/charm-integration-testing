@@ -61,6 +61,39 @@ class TestCharmChannel:
 
 
 class TestCharmAssumesEntry:
+    def test_services_selects_a_satisfied_alternative(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="k8s-api"),
+                    CharmAssumesEntry(feature="arch=amd64"),
+                    CharmAssumesEntry(
+                        any_of=frozenset(
+                            {
+                                CharmAssumesEntry(feature="s3-api"),
+                                CharmAssumesEntry(feature="other-api"),
+                            }
+                        )
+                    ),
+                }
+            )
+        )
+        features = frozenset({"k8s-api", "arch=amd64", "s3-api"})
+
+        assert entry.services(JujuVersion.parse("3.6.4"), features) == frozenset({"s3-api"})
+
+    def test_services_does_not_report_unneeded_alternative(self) -> None:
+        entry = CharmAssumesEntry(
+            any_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="s3-api"),
+                    CharmAssumesEntry(op=">=", required_version=JujuVersion.parse("3.0.0")),
+                }
+            )
+        )
+
+        assert entry.services(JujuVersion.parse("3.6.4"), frozenset({"s3-api"})) == frozenset()
+
     def test_satisfaction_matches_reported_failures(self) -> None:
         entry = CharmAssumesEntry(
             all_of=frozenset(

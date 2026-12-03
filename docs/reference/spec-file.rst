@@ -4,6 +4,8 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
+The Python ``Bundle.services`` attribute reports the services required by the
+charms selected for that model, including dependencies.
 
 Structure
 ---------
