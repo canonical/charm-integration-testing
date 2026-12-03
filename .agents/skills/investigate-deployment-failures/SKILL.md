@@ -190,7 +190,9 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
    Residuals and groups too small for a signature get a summary row only, no
    issue.
    - **Draft** the tracking of each signature with `triage-queue` step 4,
-     without acting on it. Also search for X and for the signature's key
+     without acting on it. Each signature keeps its own issue in this
+     repository even when the owner is upstream; that issue links the
+     upstream issue, PR or escalation. Also search for X and for the signature's key
      status or error text, and draft a reopen if a matching issue is closed
      but the signature still occurs. New issues in this repository get the
      `charm-deployment` label, plus `bundle-generation` for bundle builder
