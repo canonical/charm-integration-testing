@@ -9,7 +9,7 @@ import pytest
 import yaml
 import z3  # type: ignore[import-untyped]
 
-from bundle_builder_x.charm import Charm, CharmChannel, CharmEndpoint, EndpointType
+from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointType
 from bundle_builder_x.constraints import add_constraints
 from bundle_builder_x.domain import (
     Domain,
@@ -60,6 +60,26 @@ def _solve(domain: object) -> z3.ModelRef:
 
 
 class TestExtractSingleModel:
+    def test_rejects_missing_features_for_assumptions(self) -> None:
+        from bundle_builder_x.domain import add_charm_to_domain
+
+        model_ref = ModelRef(name="m")
+        domain = _make_domain(
+            {
+                model_ref: DomainModel(
+                    arch="amd64",
+                    platform="kubernetes",
+                    juju_version=_JUJU,
+                    applications={"app": DomainApplication(charm="app")},
+                )
+            }
+        )
+        charm = _make_charm("app").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+        add_charm_to_domain(charm, domain, model_ref)
+
+        with pytest.raises(ValueError, match="model offered features must be supplied"):
+            extract_solution(_solve(domain), domain, logger=_LOGGER)
+
     def test_pinned_app_maps_to_named_application(self) -> None:
         # GIVEN a domain with one pinned application
         from bundle_builder_x.domain import add_charm_to_domain

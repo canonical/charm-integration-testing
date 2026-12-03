@@ -327,8 +327,8 @@ class CharmhubClient:
 
         if juju_version is None and platform is None and features is None:
             return charm
-        if features is None:
-            raise ValueError("features must be supplied when checking environment compatibility")
+        if not features:
+            raise ValueError("non-empty features must be supplied when checking environment compatibility")
         if not charm.assumes.satisfied_by(juju_version, features):
             raise AssumesMismatchError(
                 request=request,

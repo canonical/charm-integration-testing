@@ -416,6 +416,22 @@ class TestCharmhubClient:
             # THEN the same charm is returned unchanged
             assert result is charm
 
+        @pytest.mark.parametrize("features", [None, frozenset()])
+        def test_rejects_missing_environment_features(self, features: frozenset[str] | None) -> None:
+            client = _client({})
+            charm = client._build_charm(
+                charm_name="ceph-mon",
+                channel=_CHANNEL,
+                revision=1,
+                ubuntu_version="22.04",
+                ubuntu_arch="amd64",
+                metadata=_METADATA_REQUIRES,
+                config_schema=_EMPTY_CONFIG,
+            ).model_copy(update={"platforms": ["machine"]})
+
+            with pytest.raises(ValueError, match="non-empty features"):
+                client._ensure_compatibility(charm, juju_version=None, platform="machine", features=features)
+
     # ---------------------------------------------------------------------------
     # TestCharmFromStoreDefaultChannelOverride
     # ---------------------------------------------------------------------------

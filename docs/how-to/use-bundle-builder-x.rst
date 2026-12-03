@@ -25,7 +25,7 @@ one. See :doc:`/reference/spec-file` for the full format. A minimal example:
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api, arch=amd64, juju=3.6.29, s3-api]
        applications:
          db:
            charm: postgresql-k8s
