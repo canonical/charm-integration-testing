@@ -5,7 +5,7 @@ Tracking steps for the
 after [triage-result](../triage-result/SKILL.md) has found the generic
 issue and checked its sub-issues.
 
-1. If no sub-issue covers the scenario, file one with the content the policy
-   lists. Follow the duplicate handling in
-   [file-issue](../file-issue/SKILL.md) if a match may exist.
-2. [Link it](linking-sub-issues.md) as a sub-issue of the generic issue.
+If a sub-issue already covers the scenario, use it. Otherwise file one with
+the content the policy lists, following the duplicate handling in
+[file-issue](../file-issue/SKILL.md) if a match may exist, and
+[link it](linking-sub-issues.md) as a sub-issue of the generic issue.
