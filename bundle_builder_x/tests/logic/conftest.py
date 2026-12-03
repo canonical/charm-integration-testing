@@ -58,6 +58,7 @@ class CharmhubClientStub(CharmhubClient):
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         candidates = self._by_name.get(charm_name, [])
         if not candidates:
@@ -125,6 +126,7 @@ class StrictChannelCatalog(CharmhubClientStub):
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         matches = [
             c

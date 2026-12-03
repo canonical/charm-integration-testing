@@ -103,6 +103,7 @@ class _FakeCharmhubClient(CharmhubClient):
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         self.charm_from_store_calls.append(
             {
