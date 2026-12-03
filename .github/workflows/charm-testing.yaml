@@ -43,7 +43,7 @@ on:
         type: boolean
         default: false
       run_spec:
-        description: Run spec YAML (see docs/reference/run-inputs.rst). Replaces the
+        description: Run spec YAML (see docs/reference/run-spec.rst). Replaces the
           charm inputs and same_controller, which must then be left unset.
         required: false
         default: ''
