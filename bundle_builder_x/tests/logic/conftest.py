@@ -24,9 +24,6 @@ from bundle_builder_x.constraints_dsl import parse_constraint
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
-# A representative Juju version string used by all logic tests.
-# Uses an explicit version (no "/") so DomainBuilder parses it directly
-# without calling the Snapstore API.
 JUJU_VERSION = "3.6.0"
 
 
