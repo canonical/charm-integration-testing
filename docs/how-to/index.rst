@@ -11,3 +11,4 @@ running and debugging tests and charms.
    prompt-development-agent
    use-bundle-builder-x
    issue-categories
+   triage/index

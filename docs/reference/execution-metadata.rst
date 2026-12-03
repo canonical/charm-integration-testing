@@ -323,6 +323,24 @@ Execution metadata is written to JUnit XML files as properties:
 
 The values are JSON-encoded arrays to support multiple values per category.
 
+.. _execution-metadata-test-observer:
+
+In Test Observer
+~~~~~~~~~~~~~~~~
+
+CI posts the metadata of all test cases in a run to the Test Observer test
+execution, prefixing each category with ``charm_qa:``, for example
+``charm_qa:charm:postgresql:revision``. Values are merged across test cases,
+so the metadata describes the whole execution rather than one test result. An
+attachment rule that matches execution metadata matches every result in a
+matching execution unless it also filters by test case or result status.
+
+The tested charm revision is the artefact version. Its
+``charm:<name>:revision`` values also include the older revision that
+downgrade tests deploy, for example ``["287", "301"]`` for revision 301. A run
+that fails before the model has applications records no
+``charm:<name>:revision`` values.
+
 Implementation Details
 ----------------------
 
