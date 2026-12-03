@@ -86,6 +86,7 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
+from test_suite.fixtures.bundle import _legacy_offered_features
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.remote_logging import (
@@ -778,6 +779,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_arch=target_arch,
                 platform=target_platform,
                 juju_version=bundle_juju_version,
+                features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                 charm_track=resolved_channel.track,
                 charm_risk=resolved_channel.risk,
                 charm_branch=resolved_channel.branch or None,

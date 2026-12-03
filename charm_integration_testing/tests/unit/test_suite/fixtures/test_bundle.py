@@ -103,6 +103,7 @@ class Catalog(CharmhubClient):
     ):
         self.last_platform = platform
         self.last_juju_version = juju_version
+        self.last_features = features
         self.last_revision = charm_revision
         self.last_track = charm_track
         self.last_risk = charm_risk
@@ -154,9 +155,11 @@ class CountingBuilder(BundleBuilder):
     def __init__(self, charmhub_client: CharmhubClient):
         super().__init__(charmhub_client=charmhub_client)
         self.builds = 0
+        self.spec = None
 
     def build(self, spec):
         self.builds += 1
+        self.spec = spec
         return super().build(spec)
 
 @pytest.fixture(scope="session")
@@ -196,6 +199,10 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
             assert app["channel"] == str(target_resolved_charm.channel)
             assert app["base"] == "ubuntu@" + target_resolved_charm.ubuntu_version
             assert bundle_builder.builds == 1
+            features = [model.features for model in bundle_builder.spec.models]
+            assert features[0] == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
+            if len(features) == 2:
+                assert features[1] == {"lxd-api", "arch=arm64", "juju=3.6.29", "juju", "s3-api"}
         """,
         test_03_restore="""
         import logging
@@ -287,7 +294,16 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
         str(pytester.path / "bundle.mmd"),
     ]
     if cmr:
-        args += ["--neighbor-cloud", "localhost", "--target-channel", "1/stable", "--target-revision", "200"]
+        args += [
+            "--neighbor-cloud",
+            "localhost",
+            "--target-channel",
+            "1/stable",
+            "--target-revision",
+            "200",
+            "--neighbor-arch",
+            "arm64",
+        ]
 
     # WHEN selection runs before bundle export, using real fixtures and the real solver
     result = pytester.runpytest(*args, "-q")
@@ -355,6 +371,7 @@ def test_resumed_run_uses_saved_target_selectors(
             assert charmhub_client.last_risk == {expected_risk!r}
             assert charmhub_client.last_platform == "machine"
             assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
+            assert charmhub_client.last_features == {{"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}}
 
         def test_restore(target_resolved_charm_for_refresh):
             if {requested_revision!r} is None:
@@ -575,6 +592,7 @@ def test_observer_client():
             assert target_downgrade_revision == 50
             assert charmhub_client.last_platform == "machine"
             assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
+            assert charmhub_client.last_features == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
         """
     )
 
