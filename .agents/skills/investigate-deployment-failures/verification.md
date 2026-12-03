@@ -18,7 +18,8 @@ input) but uses current neighbor charms and test suite code.
 
 Record one [outcome](SKILL.md#outcomes) per verification run. On `same-error`,
 update the signature's summary row and return to steps 4 and 5 for a new
-fix. Only `fix-confirmed` closes the issue.
+fix. Only `fix-confirmed` closes a fixed issue; tracked issues close when
+their upstream fix lands (step 7).
 
 STOP before posting: show the drafted verification comment on each
 signature's issue, label and summary-row edits, and which fixed issues to close;
