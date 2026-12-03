@@ -494,6 +494,40 @@ def test_unselected_multi_requires_test_is_not_injected(pytester: Pytester) -> N
     result.stdout.no_fnmatch_line("*test_advance PASSED*")
 
 
+def test_planner_runs_starting_state_checks_before_leaving(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.DEPLOYED_HA)
+            def test_ha_check():
+                pass
+
+            @pytest.mark.state(requires=State.DEPLOYED_HA, provides=State.DEPLOYED)
+            def test_scale_down():
+                pass
+
+            @pytest.mark.state(requires=State.DEPLOYED)
+            def test_deployed_check():
+                pass
+
+            @pytest.mark.state(requires=State.DEPLOYED, provides=State.DEPLOYED_HA)
+            def test_scale_up():
+                pass
+            """
+        )
+    )
+
+    result = pytester.runpytest("-v", "--current-state", "deployed_ha", "-k", "not test_scale_up")
+
+    result.assert_outcomes(passed=3, deselected=1)
+    result.stdout.fnmatch_lines(["*test_ha_check PASSED*", "*test_scale_down PASSED*", "*test_deployed_check PASSED*"])
+    result.stdout.no_fnmatch_line("*test_scale_up*PASSED*")
+
+
 def test_planner_backtracks_between_selected_transitions_at_start(pytester: Pytester) -> None:
     pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
     pytester.makepyfile(
