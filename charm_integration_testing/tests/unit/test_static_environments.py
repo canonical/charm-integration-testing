@@ -19,6 +19,10 @@ def test_static_environments_have_valid_feature_and_cmr_metadata() -> None:
         assert all(isinstance(feature, str) and feature for feature in features), name
         assert len(features) == len(set(features)), name
         assert sum(feature.startswith("arch=") for feature in features) <= 1, name
+        if "arch" in environment:
+            assert [feature for feature in features if feature.startswith("arch=")] == [
+                f"arch={environment['arch']}"
+            ], name
 
         group = environment["cmr-group"]
         assert isinstance(group, str) and group, name
