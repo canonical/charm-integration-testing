@@ -51,10 +51,8 @@ before publishing it.
 - Keep the title short and specific. Describe the observable problem, the
   behavior changed, and why. Link the issue using the target repo's convention.
 - In Tests, list exact commands with their actual result. Distinguish unit,
-  lint/type/build, integration, and live deployment evidence. For live tests,
-  state the tested revision/artifact, substrate, phase reached, and full success
-  conditions checked. A bootstrap or deploy failure is not a pass for the
-  operation under test.
+  lint/type/build, integration, and live deployment evidence. Report live
+  tests as `reproduce-charm-bug` describes.
 - State whether docs were updated. Check how this repository actually handles
   changelogs; do not create a new changelog file just because a generic
   checklist mentions one.
@@ -73,9 +71,7 @@ before publishing it.
   or replace global Git configuration just to make a commit succeed. Include
   the required Copilot co-author trailer when committing unless the user opts
   out.
-- Do not push without explicit user authorization. If authorized, push only the
-  specified branch/repository. A force push needs explicit force-push
-  authorization; use a lease and stop if authorization fails.
+- Push only as described in [pushing](../file-as-agent/SKILL.md#pushing).
 - Create the PR only when requested and when the branch is available remotely.
   Use the target template, choose draft status if requested, and verify the
   resulting PR URL, base/head, title, and body.

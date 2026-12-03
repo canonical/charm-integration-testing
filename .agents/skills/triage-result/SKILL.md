@@ -1,6 +1,6 @@
 ---
 name: triage-result
-description: Triage one failed charm integration test result. Find the first failure, check for known-bad revisions and existing issues, decide the owner, and return a triage result. Does not file issues or write to Test Observer. Use when a parent workflow, such as triage-queue, or the user needs one result triaged.
+description: Triage one failed charm integration test result. Find the first failure, check for known-bad revisions and existing issues, decide the owner, and return a triage result. Does not file issues or write to Test Observer. Use when a parent workflow, such as triage-queue or investigate-deployment-failures, or the user needs one result triaged.
 ---
 
 # Triage a charm test

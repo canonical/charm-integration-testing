@@ -1,6 +1,6 @@
 ---
 name: reproduce-test
-description: Reproduce a Test Observer charm execution using an explicitly selected original or current-code baseline. Use an execution ID or result link to collect evidence, compare environments, run the selected CIT checkout, and report the outcome.
+description: Reproduce a Test Observer charm execution using an explicitly selected original or current-code baseline. Use an execution ID or result link to collect evidence, compare environments, run the selected test suite checkout, and report the outcome.
 ---
 
 # Reproduce a Test Observer execution
@@ -14,10 +14,10 @@ Do not modify charm source as part of reproduction.
 
 Before gathering inputs, use the user's stated choice or ask them to choose:
 
-- `original-saved-bundle`: use the original saved bundle and its CIT commit.
+- `original-saved-bundle`: use the original saved bundle and its test suite commit.
   Do not regenerate the bundle or substitute current revisions.
-- `current-code-generation`: generate a bundle with a specified current CIT
-  commit. Explain that this checks current behavior, not the original inputs.
+- `current-code-generation`: generate a bundle with a specified current test
+  suite commit. Explain that this checks current behavior, not the original inputs.
 
 For preview-only requests, collect evidence, prepare the supported preview and
 save findings, then stop. Do not ask for permission to advance beyond that scope.
@@ -26,34 +26,29 @@ save findings, then stop. Do not ask for permission to advance beyond that scope
 
 Use connected Test Observer and CI tools to retrieve the execution/result,
 original failure phase and signature, linked CI run, bundle and configuration.
-Record sources for the CIT SHA, charm/resource revisions, test selection,
+For where CI keeps the bundles, see
+[saved bundles](../../../docs/how-to/run-and-debug-tests-locally.rst#saved-bundles).
+Record sources for the test suite commit, charm/resource revisions, test selection,
 timeouts, Juju/substrate versions and bootstrap/model settings. Distinguish
 unavailable evidence from evidence not yet fetched. Unknown original values or
 checksums are not verified differences; never fill gaps by guessing.
 
-Use a clean, separate checkout of the full selected SHA without resetting the
-user's checkout. Preserve the original bundle and use a byte-identical working
-copy with its SHA256 recorded. Inspect all applications, relations and resource
-pins; disclose unresolved resource selections rather than claiming exact replay.
-Keep run-specific bundles, configuration files, diagram outputs, previews and
-logs outside the selected checkout. The helper rejects tracked changes and
-Git-reported untracked files before collection and again before execution.
-Do not delete user files to satisfy this check. Ignored files such as virtual
-environments remain outside this check; it does not guarantee full isolation.
+Prepare the checkout and run files as the
+[execution task reference](../../../docs/how-to/run-and-debug-tests-locally.rst#execution-task-reference)
+describes, without resetting the user's checkout. Preserve the original bundle
+and use a byte-identical working copy with its SHA256 recorded. Inspect all
+applications, relations and resource pins; disclose unresolved resource
+selections rather than claiming exact replay.
 
 Determine topology from arguments and both bundles. For CMR, preserve the original
 clouds and same-controller versus separate-controller topology. Supply explicit,
 unique run-owned controller/model names and both absolute bundle paths; retain
 the same names from generation through deployment. Do not reuse live CI resources.
-For saved-bundle replay, preserve both originals. If their `saas` URLs reference
-CI models, prepare separate working copies with only those references mapped to
-the local identities. Inspect every offer URL, including bidirectional relations.
-Fingerprint originals with `--input-file`, supply the working copies' hashes with
-`--bundle-sha256` and `--neighbor-bundle-sha256`, and disclose the exact mapping
-with `--difference`. Never describe rewritten copies as byte-identical originals.
-If the user requires unchanged bytes and local references cannot match, stop and
-explain the conflict. The helper does not rewrite or validate offer URLs; verify
-them against the explicit controller/model arguments before execution.
+For saved-bundle replay, map `saas` URLs that reference CI models as the
+execution task reference describes. Inspect every offer URL, including
+bidirectional relations, and verify them against the explicit controller/model
+arguments before execution. Never describe rewritten copies as byte-identical
+originals.
 
 ## Check readiness and obtain decisions
 
@@ -93,41 +88,20 @@ New blockers suspend execution. If the user chooses to stop, save findings and s
 
 ## Preview and execute
 
-Read the [execution guide](../../../docs/how-to/run-and-debug-tests-locally.rst)
-for command options. Use this repository's `mise run reproduce-test --` entry
-point even when the selected historical checkout predates it.
+Build the replay, generation and execution commands from the
+[execution task reference](../../../docs/how-to/run-and-debug-tests-locally.rst#execution-task-reference).
+Use this repository's `mise run reproduce-test --` entry point even when the
+selected historical checkout predates it.
 
-- Replay: provide the saved bundle hash and `--current-state no_controller`.
-- Generate: use a new output path, `--current-state no_bundle` and
-  `-k test_build_bundle`. When the selected test uses `bundle_mermaid_output`,
-  also pass `--mermaid-output PATH` for its diagram, separate from the bundle.
-  Inspect the generated applications, resources and
-  relations before deployment. Keep `current-code-generation` mode, use that
-  exact bundle's hash and `no_controller` for the deployment preview; never
-  regenerate the inspected bundle.
-
-Save with `--plan-output PATH`. Review `material_gaps` and report other material
-unknowns/differences with `--missing`/`--difference`; automatic detection is limited.
-The helper hashes model/bootstrap configuration files automatically. Register
-other external inputs, including kubeconfigs, with `--input-file PATH`.
-Use file paths for secrets because arguments are recorded verbatim.
-Move `PYTEST_ADDOPTS` and `PYTEST_PLUGINS` into explicit suite arguments.
-Do not supply `--collect-only` or `--co`; the helper previews automatically.
-
-Preview uses the selected checkout's parser and scheduler without running fixtures
-or test bodies, but imports its code/plugins: use a trusted checkout and prepared
-dependencies. Cache-dependent selection is unsupported. Parsed options and initial
-schedules do not resolve fixture defaults, live revisions, runtime skips or
-recovery. Verify provenance, environment readiness and unresolved inputs separately;
-do not assume historical runners behave like current code or silently fall back.
-
-When authorized and ready, execute the same inputs with `--execute`,
-`--reviewed-plan PATH` and a new absolute `--output-dir`. Add
-`--accept-differences` only when consent covers every remaining reported or detected
-material gap; never remove an unaccepted entry to bypass the gate. The helper
-does not classify readiness blockers, so this flag does not establish readiness.
-Input changes require a fresh preview; inspect it while retaining still-applicable
-consent. Do not automatically retry with changed conditions after failure.
+- For generation, inspect the generated applications, resources and relations
+  before deployment, then deploy that exact bundle; never regenerate it.
+- Report material unknowns and differences that the preview did not detect
+  with `--missing`/`--difference`.
+- Add `--accept-differences` only when consent covers every remaining material
+  gap; never remove an unaccepted entry to bypass the gate. It does not
+  establish readiness.
+- Input changes require a fresh preview; keep still-applicable consent. Do not
+  automatically retry with changed conditions after failure.
 
 ## Report the outcome
 
