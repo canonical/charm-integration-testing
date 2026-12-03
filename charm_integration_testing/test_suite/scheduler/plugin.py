@@ -635,9 +635,22 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     #    - pure_clusters: state → [selected pure tests]
     #    - selected_transitions: StateTransition → [selected transition items]
     #      Multiple tests may share the same edge; all must run.
+    #    Include state changes from selected multi-requires tests in the
+    #    reachability check, without making them injectable bridges.
     # ------------------------------------------------------------------
     pure_clusters: dict[State, list[pytest.Item]] = defaultdict(list)
     selected_transitions: dict[StateTransition, list[pytest.Item]] = defaultdict(list)
+    unplannable: list[pytest.Item] = []
+
+    reachability_graph = StateGraph()
+    for transition, candidates in all_transitions.items():
+        for candidate in candidates:
+            reachability_graph.register_transition(transition, candidate)
+    for item, marker in selected_marked:
+        if not marker.bridge_only and not marker.is_transition:
+            for req_state in marker.requires:
+                if req_state != marker.provides:
+                    reachability_graph.register_transition(StateTransition(req_state, marker.provides), item)
 
     for item, marker in selected_marked:
         if marker.bridge_only:
@@ -646,11 +659,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 item.nodeid,
             )
             continue
-        if marker.is_transition:
-            for req_state in marker.requires:
+        reachable = [s for s in marker.requires if reachability_graph.shortest_path(current_state, s) is not None]
+        if not reachable:
+            logger.warning(
+                "No path from state %r to any of %r: %r will be skipped.",
+                current_state.value,
+                [s.value for s in marker.requires],
+                item.nodeid,
+            )
+            unplannable.append(item)
+            continue
+        if any(req_state != marker.provides for req_state in marker.requires):
+            for req_state in reachable:
                 selected_transitions[StateTransition(from_state=req_state, to_state=marker.provides)].append(item)
         else:
-            for req_state in marker.requires:
+            for req_state in reachable:
                 pure_clusters[req_state].append(item)
 
     # ------------------------------------------------------------------
@@ -663,15 +686,23 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             selected_transitions=selected_transitions,
             all_transitions=all_transitions,
             full_graph=full_graph,
+            allow_partial=True,
         )
     except _UnreachableStateError as exc:
         logger.error("Scheduler cannot build an execution plan: %s", exc)
         pytest.exit(str(exc), returncode=3)
 
     # ------------------------------------------------------------------
-    # 5. Commit new order: scheduled items first, then any unmarked items.
+    # 5. Run initially unreachable items first, then the plan, any remaining
+    #    selected items, and finally unmarked items.
     # ------------------------------------------------------------------
-    items[:] = ordered + unmarked
+    planned = {id(item) for item in ordered}
+    remaining = [
+        item
+        for item, marker in selected_marked
+        if not marker.bridge_only and item not in unplannable and id(item) not in planned
+    ]
+    items[:] = unplannable + ordered + remaining + unmarked
 
 
 # ---------------------------------------------------------------------------
@@ -834,21 +865,22 @@ def _build_execution_plan(
     selected_transitions: dict[StateTransition, list[pytest.Item]],
     all_transitions: dict[StateTransition, list[pytest.Item]],
     full_graph: StateGraph,
+    allow_partial: bool = False,
 ) -> list[pytest.Item]:
     r"""Build an ordered item list using backtracking with memoization and cycle detection.
 
     Uses exhaustive backtracking to reorder user-selected tests and inject
     bridging transitions needed to satisfy state constraints:
 
-    1. Run any pure tests already reachable at ``current_state`` for free.
-    2. Recursively try each remaining destination state in sorted order: find
+    1. Recursively try each remaining destination state in sorted order: find
        the shortest path via Dijkstra, inject bridging tests, run the
-       destination's selected tests, and recurse. Backtrack on failure.
-    3. Dead-end branches are memoized by ``(state, frozenset(remaining))`` so
+       destination's pure tests and one selected transition, and recurse.
+       Backtrack on failure, trying each transition at the destination.
+    2. Dead-end branches are memoized by ``(state, frozenset(scheduled))`` so
        they aren't re-explored; an in-flight ``visiting`` set breaks cycles by
        returning ``None`` if the same key is re-entered mid-search.
-    4. Raise ``_UnreachableStateError`` if no ordering bridges all gaps, or if
-       ``full_graph.unreachable_states`` shows a destination is unreachable.
+    3. If no complete plan is found, return the best explored plan when
+       ``allow_partial`` is set, otherwise raise an error.
 
     Multiple user-selected tests on the same edge all run, with bridging
     re-navigation between them.
@@ -862,15 +894,16 @@ def _build_execution_plan(
         all_transitions: Every transition test in the full suite, keyed by
             :class:`StateTransition`.  Used for bridging only.
         full_graph: State graph built from all collected transition tests.
+        allow_partial: Return the best partial plan if no complete plan exists.
 
     Returns:
         Ordered list of pytest items forming a valid execution plan that
-        satisfies all state constraints encountered along the chosen path.
+        satisfies all state constraints encountered along the chosen path. With
+        ``allow_partial``, the caller must handle unscheduled selected items.
 
     Raises:
-        _UnreachableStateError: If no ordering of destinations can be found
-            that bridges all gaps from *current_state* using available transitions,
-            or if a required state is unreachable from *current_state*.
+        _UnreachableStateError: If no complete ordering exists and partial
+            plans are not allowed.
     """
 
     def _all_selected_at(s: State) -> list[pytest.Item]:
@@ -886,31 +919,12 @@ def _build_execution_plan(
             all_destinations.add(st.from_state)
         return {s for s in all_destinations if any(it not in scheduled for it in _all_selected_at(s))}
 
-    def _run_selected_at(s: State, plan: list[pytest.Item], scheduled: set[pytest.Item]) -> State:
-        """Schedule all unscheduled pure tests at state *s*, then one transition.
-
-        Pure tests are appended first: they don't change state so all of them
-        can run in one visit.  For transitions, only the first unscheduled item
-        is run before returning.  This lets the outer loop re-navigate back to
-        *s* (via a bridging redeploy, etc.) before running the next transition
-        test on the same edge, ensuring each one starts from a freshly prepared
-        environment.
-
-        Returns the resulting state: unchanged if only pure tests ran, or the
-        ``to_state`` of the transition that was executed.
-        """
+    def _run_pure_at(s: State, plan: list[pytest.Item], scheduled: set[pytest.Item]) -> None:
+        """Schedule all pure tests at *s* before choosing a transition."""
         for item in pure_clusters.get(s, []):
             if item not in scheduled:
                 plan.append(item)
                 scheduled.add(item)
-        for st, items in list(selected_transitions.items()):
-            if st.from_state == s:
-                for item in items:
-                    if item not in scheduled:
-                        plan.append(item)
-                        scheduled.add(item)
-                        return st.to_state  # one transition at a time; re-navigate for the next
-        return s
 
     def _inject_bridge(
         path: list[tuple[StateTransition, pytest.Item]],
@@ -920,16 +934,9 @@ def _build_execution_plan(
     ) -> None:
         """Inject one bridging transition item per edge along *path*.
 
-        For each edge, always use a bridge-only transition from the full
-        suite rather than consuming any user-selected transition tests.
-        This ensures that selected transition tests are only scheduled via
-        ``_run_selected_at`` when their destination state is being targeted,
-        so that all pure tests at intermediate states can run before any
-        selected transition out of those states.
-        Bridge-only transitions are NOT added to ``scheduled``, so the same
-        bridging test can be injected again if the scheduler needs to cross
-        the same edge multiple times (e.g. when two selected tests share an
-        edge and each needs a fresh environment).
+        Prefer an unscheduled selected test for each edge, otherwise inject a
+        transition from the full suite. Injected bridges are not marked as
+        scheduled and may be used again when the plan revisits an edge.
 
         Injected item IDs are recorded in *injected_ids* rather than applied
         immediately. ``_mark_as_injected`` must only be called after the
@@ -956,10 +963,11 @@ def _build_execution_plan(
                     injected_ids.add(id(bridge_item))
                     plan.append(bridge_item)
 
-    # Keys are (current_state, remaining_destinations). We only memoize dead ends.
-    dead_end_memo: set[tuple[State, frozenset[State]]] = set()
-    # Keys currently on the recursion stack; used to break in-flight cycles.
-    visiting: set[tuple[State, frozenset[State]]] = set()
+    dead_end_memo: set[tuple[State, frozenset[pytest.Item]]] = set()
+    visiting: set[tuple[State, frozenset[pytest.Item]]] = set()
+    best_plan: list[pytest.Item] = []
+    best_scheduled: set[pytest.Item] = set()
+    best_injected: set[int] = set()
 
     def _backtrack_search(
         current_state: State,
@@ -979,12 +987,15 @@ def _build_execution_plan(
         if this branch is a dead end.  ``injected_ids`` is a per-branch copy so
         that abandoned branches cannot permanently mark pytest items as injected.
         """
+        nonlocal best_plan, best_scheduled, best_injected
+        if len(scheduled) > len(best_scheduled):
+            best_plan, best_scheduled, best_injected = current_plan[:], scheduled.copy(), injected_ids.copy()
         remaining_destinations = _unscheduled_destinations(scheduled)
         if not remaining_destinations:
             # All destinations have been scheduled; return the plan.
             return current_plan, injected_ids
 
-        memo_key = (current_state, frozenset(remaining_destinations))
+        memo_key = (current_state, frozenset(scheduled))
 
         # Already determined this branch is a dead end.
         if memo_key in dead_end_memo:
@@ -1018,15 +1029,27 @@ def _build_execution_plan(
                 # Inject bridging transitions to reach the target.
                 _inject_bridge(raw_path, branch_plan, branch_scheduled, branch_injected)
 
-                # Run the user-selected items at this destination.
-                new_state = _run_selected_at(target_state, branch_plan, branch_scheduled)
-
-                # Recurse; remaining destinations are recomputed from unscheduled items.
-                result = _backtrack_search(new_state, branch_plan, branch_scheduled, branch_injected)
-
-                if result is not None:
-                    # Found a valid complete path on this branch.
-                    return result
+                _run_pure_at(target_state, branch_plan, branch_scheduled)
+                choices = [
+                    (transition, item)
+                    for transition, candidates in selected_transitions.items()
+                    if transition.from_state == target_state
+                    for item in candidates
+                    if item not in branch_scheduled
+                ]
+                if not choices:
+                    result = _backtrack_search(target_state, branch_plan, branch_scheduled, branch_injected)
+                    if result is not None:
+                        return result
+                for transition, item in choices:
+                    result = _backtrack_search(
+                        transition.to_state,
+                        branch_plan + [item],
+                        branch_scheduled | {item},
+                        branch_injected.copy(),
+                    )
+                    if result is not None:
+                        return result
 
                 # This branch led to a dead end; backtrack and try the next destination.
 
@@ -1037,16 +1060,13 @@ def _build_execution_plan(
             visiting.discard(memo_key)
 
     # ------------------------------------------------------------------
-    # Initialize: handle destinations reachable at the starting state for free.
+    # Initialize the search.
     # ------------------------------------------------------------------
     plan: list[pytest.Item] = []
     scheduled: set[pytest.Item] = set()
     state = current_state
-
+    _run_pure_at(state, plan, scheduled)
     remaining = _unscheduled_destinations(scheduled)
-    if state in remaining:
-        state = _run_selected_at(state, plan, scheduled)
-        remaining = _unscheduled_destinations(scheduled)
 
     # ------------------------------------------------------------------
     # Use exhaustive backtracking to find a valid ordering of destinations.
@@ -1054,14 +1074,18 @@ def _build_execution_plan(
     if remaining:
         backtrack_result = _backtrack_search(state, plan, scheduled, set())
         if backtrack_result is None:
-            raise _UnreachableStateError(
-                f"No path from state '{state}' to any of the remaining required states "
-                f"{sorted(remaining)}.  "
-                "No valid ordering of destinations could bridge this gap.  "
-                "Add a transition test for the missing edge or set --current-state "
-                "to a state closer to the required one."
-            )
-        plan, final_injected_ids = backtrack_result
+            if not allow_partial:
+                raise _UnreachableStateError(
+                    f"No path from state '{state}' to any of the remaining required states "
+                    f"{sorted(remaining)}.  "
+                    "No valid ordering of destinations could bridge this gap.  "
+                    "Add a transition test for the missing edge or set --current-state "
+                    "to a state closer to the required one."
+                )
+            logger.warning("Some selected tests cannot be ordered into the plan and may be skipped.")
+            plan, final_injected_ids = best_plan, best_injected
+        else:
+            plan, final_injected_ids = backtrack_result
         # Apply injected labels only now, after the final plan is committed.
         # Doing this inside speculative backtracking branches would permanently
         # mutate pytest items even when those branches are later abandoned.
