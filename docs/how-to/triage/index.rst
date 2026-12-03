@@ -27,15 +27,15 @@ Evidence
 Attaching issues to results
 ---------------------------
 
-- Attach an issue only to results it explains. Reuse a matching attachment
-  rule on the issue rather than creating a duplicate.
-- Keep attachment rules narrow, using the
+- Attach an issue to the results that show its failure. Reuse a matching
+  attachment rule on the issue rather than creating a duplicate.
+- Scope attachment rules by the failure signature: the test case and a
+  ``charm_qa:failure:*`` value from the
   :ref:`execution metadata in Test Observer <execution-metadata-test-observer>`.
-  Every rule matches only ``FAILED`` results. Scope the tested charm by
-  artefact and exact artefact version, using a track only when the failure
-  applies to every revision in it; a supporting charm by
-  ``charm_qa:charm:<name>:revision``; and the failure signature by a
-  ``charm_qa:failure:*`` value with the test case.
+  Every rule matches only ``FAILED`` results. A rule may match the symptom
+  rather than only the confirmed cause, within reason, because the results
+  attached to an issue are rerun when it is fixed. Specify charm revisions
+  only for :doc:`known-bad revisions <known-bad-revisions>`.
 - Create a new rule disabled and compare its match count with your own
   search. Enable it only if they agree; otherwise report the difference. Then
   attach the historical results it matches.
@@ -43,6 +43,16 @@ Attaching issues to results
   signature: they stay enabled and would otherwise hide unrelated failures.
 - Preserve the original results. Do not mark failures as passed or request
   reruns to hide them.
+- When an issue is fixed, rerun the executions attached to it.
 - When an issue is closed, disable its attachment rule so new failures return
   to triage. Test Observer does not track the issue's state. Keep the
   historical attachments.
+
+Scenarios
+---------
+
+.. toctree::
+   :maxdepth: 1
+
+   known-bad-revisions
+   generic-issue-scenarios
