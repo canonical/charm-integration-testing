@@ -1265,6 +1265,10 @@ class JubilantBackend(JujuBackend):
                 namespace=controller_k8s_namespace, statefulset_name="controller", timeout_seconds=600
             )
 
+    def controller_exists(self, controller: str) -> bool:
+        controllers = json.loads(self.client.model(None).cli("controllers", "--format", "json", include_model=False))
+        return controller in controllers["controllers"]
+
     def kill_controller(self, controller: str) -> None:
         self.client.model(None).cli(
             "kill-controller", controller, "--no-prompt", "--timeout", "2m", include_model=False
