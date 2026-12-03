@@ -1,6 +1,6 @@
 ---
 name: triage-result
-description: Triage one failed charm integration test result. Find the first failure, check for known-bad revisions and existing issues, decide the owner, and return a triage result. Does not file issues or write to Test Observer. Use when a parent workflow, such as triage-queue or investigate-deployment-failures, or the user needs one result triaged.
+description: Triage one failed charm integration test result. Find the first failure, check for known-bad revisions and existing issues, decide the owner, and return a triage result. Does not file issues or write to Test Observer. Use when a parent workflow, such as triage-queue or triage-deployment-failures, or the user needs one result triaged.
 ---
 
 # Triage a charm test
@@ -42,8 +42,8 @@ The policies are defined in
    [generic issue scenarios policy](../../../docs/how-to/triage/generic-issue-scenarios.rst).
 5. **Investigate.** Decide the owner. Unless existing tracking or the logs
    already confirm the cause, reproduce it with
-   [reproduce-test](../reproduce-test/SKILL.md) or
-   [reproduce-charm-bug](../reproduce-charm-bug/SKILL.md); if you cannot, say
+   [test-reproduce](../test-reproduce/SKILL.md) or
+   [charm-bug-reproduce](../charm-bug-reproduce/SKILL.md); if you cannot, say
    why.
 
 ## Pitfalls

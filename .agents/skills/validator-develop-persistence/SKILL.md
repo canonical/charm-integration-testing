@@ -1,5 +1,5 @@
 ---
-name: develop-persistence-validator
+name: validator-develop-persistence
 description: Develop a new Juju charm data persistence (canary/integrity) validator from scratch, or add persistence support to an existing endpoint validator. Use when asked to create, write, or build a validator that verifies data survives disruptive operations (pod deletion, scaling, migration, upgrades, etc.).
 ---
 
@@ -8,7 +8,7 @@ description: Develop a new Juju charm data persistence (canary/integrity) valida
 ## How persistence validators work
 
 Persistence validators are a second, parallel kind of validator alongside the
-functional (`BaseValidator`) ones described in the `develop-validator` skill.
+functional (`BaseValidator`) ones described in the `validator-develop` skill.
 Where a functional validator answers "is this relation healthy right now?", a
 persistence validator answers "did the data behind this relation survive a
 disruption?" across the lifetime of a test run.
@@ -303,11 +303,11 @@ rather than registering multiple entry points for the same interface.
    `validators/<name>/` (with `pyproject.toml`, `__init__.py`, etc.). If it
    doesn't, create the package skeleton and register it in the root
    `pyproject.toml` and `validators/runner/pyproject.toml` (reusing only the
-   packaging/dependency-registration steps from the `develop-validator`
+   packaging/dependency-registration steps from the `validator-develop`
    skill), which persistence validators rely on for entry-point discovery
    just as functional validators do. Whether or not the package is new, make
    sure `validators-base` is declared in its `pyproject.toml` `dependencies`
-   (see `develop-validator`'s self-review checklist) - the generated
+   (see `validator-develop`'s self-review checklist) - the generated
    class imports `validators.base` directly, and a persistence-only package
    has no other dependency that would pull it in. A functional validator
    (`endpoint_validators` entry point) is *not* a hard prerequisite: the
@@ -363,7 +363,7 @@ rather than registering multiple entry points for the same interface.
    you just created the package from scratch in step 1, make sure the
    root workspace source mapping and `validators/runner` registration are also
    done (per
-   `develop-validator`); they're required for entry-point discovery
+   `validator-develop`); they're required for entry-point discovery
    regardless of which entry-point group(s) the package declares. Either
    way, run `uv lock` if dependencies changed, then
    `mise run setup -- --group development` after *any* change to a package's

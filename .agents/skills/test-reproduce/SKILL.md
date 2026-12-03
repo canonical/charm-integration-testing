@@ -1,11 +1,11 @@
 ---
-name: reproduce-test
+name: test-reproduce
 description: Reproduce a Test Observer charm execution using an explicitly selected original or current-code baseline. Use an execution ID or result link to collect evidence, compare environments, run the selected test suite checkout, and report the outcome.
 ---
 
 # Reproduce a Test Observer execution
 
-Example: `/reproduce-test <execution-id>`.
+Example: `/test-reproduce <execution-id>`.
 Own evidence gathering, previews, command construction and execution; the user
 chooses the mode and answers material questions, rather than assembling flags.
 Do not modify charm source as part of reproduction.

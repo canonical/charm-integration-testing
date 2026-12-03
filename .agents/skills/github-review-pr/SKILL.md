@@ -1,5 +1,5 @@
 ---
-name: review-pr
+name: github-review-pr
 description: Review a pull request, address inline reviewer comments, post replies, and apply fixes. Use when asked to review PR feedback, respond to comments, or fix issues raised in a PR.
 ---
 
@@ -229,7 +229,7 @@ that threads need manual resolution.
 
 ## Step 6 — Push (if applicable)
 
-Push only as described in [pushing](../file-as-agent/SKILL.md#pushing). If the
+Push only as described in [pushing](../github-rules/SKILL.md#pushing). If the
 user has not authorized a push, leave the commit local and report that it was
 not pushed.
 

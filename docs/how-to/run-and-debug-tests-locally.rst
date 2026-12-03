@@ -12,17 +12,17 @@ neighbor charm. Run all test commands inside the sandbox VM.
 Reproduce a recorded execution
 ------------------------------
 
-From Copilot CLI in this checkout, ask ``/reproduce-test EXECUTION_ID``. The shared
+From Copilot CLI in this checkout, ask ``/test-reproduce EXECUTION_ID``. The shared
 skill gathers execution evidence, establishes the baseline, compares the sandbox
 with the original environment and uses the execution task below. Reload newly
-added skills with ``/skills reload`` and check ``/skills get reproduce-test``.
+added skills with ``/skills reload`` and check ``/skills get test-reproduce``.
 See `Copilot CLI skills
 <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills>`_.
-Other agents can follow ``.agents/skills/reproduce-test/SKILL.md`` directly.
+Other agents can follow ``.agents/skills/test-reproduce/SKILL.md`` directly.
 
 For a fresh session, run ``copilot --name reproduction`` from this checkout,
 without ``--continue`` or ``--resume``, then enter
-``/reproduce-test EXECUTION_ID``. The agent asks which reproduction mode to use.
+``/test-reproduce EXECUTION_ID``. The agent asks which reproduction mode to use.
 Copilot CLI discovers ``.agents/skills/`` directly; do not duplicate the skill
 in another directory to refresh an older session's discovery.
 

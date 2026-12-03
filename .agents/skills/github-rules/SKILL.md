@@ -1,11 +1,11 @@
 ---
-name: file-as-agent
-description: Shared rules for creating or posting GitHub content as an AI assistant on a user's behalf. Use alongside file-issue or file-pr, not as a substitute for their issue- or PR-specific workflow.
+name: github-rules
+description: Shared rules for creating or posting GitHub content as an AI assistant on a user's behalf. Use alongside github-file-issue or github-file-pr, not as a substitute for their issue- or PR-specific workflow.
 ---
 
 # Shared filing rules
 
-Read this skill before using `file-issue` or `file-pr`. Those skills define
+Read this skill before using `github-file-issue` or `github-file-pr`. Those skills define
 issue- and pull-request-specific checks; this file defines the common standards.
 
 ## Target, identity, and authorization

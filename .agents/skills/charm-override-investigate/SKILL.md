@@ -1,5 +1,5 @@
 ---
-name: charm-override-investigator
+name: charm-override-investigate
 description: 'Charm Override Investigator - investigates charm metadata and creates per-charm override YAML files in static/charm-overrides/. USE FOR: creating a new override from scratch, updating after an upstream PR lands, fixing broken constraints, auditing against live metadata, recording expected resource inconsistencies (e.g. a retained PVC) so the resource tracker does not flag them. GUIDED WORKFLOWS: write_new_override, update_existing_override, validate_override, write_resource_inconsistency_override. INPUTS: charm name, optional upstream PR URL, optional track filter. OUTPUTS: PR-ready YAML with evidence comments.'
 tools: ['github/*']
 ---
@@ -354,7 +354,7 @@ add the override, validate with and without it, and confirm the expected result.
      If this is missing, the client is silently `None`: `test_pod_deletion` fails with
      "KubernetesClient was not instantiated correctly", no snapshots are collected, and
      `test_resource_consistency_report` passes vacuously - a false green that proves nothing.
-   The actual test runs go through the `/run-charm-tests` skill (`mise run test:suite`);
+   The actual test runs go through the `/test-run` skill (`mise run test:suite`);
    follow that skill for the full set of required parameters (e.g. `--target-application`,
    `--mermaid-output`, and the empty `--*-controller-bootstrap-constraints`). The commands in
    the next steps show only the flags specific to this workflow.
