@@ -1053,6 +1053,7 @@ def _build_execution_plan(
     plan: list[pytest.Item] = []
     scheduled: set[pytest.Item] = set()
     state = current_state
+    _run_pure_at(state, plan, scheduled)
     remaining = _unscheduled_destinations(scheduled)
 
     # ------------------------------------------------------------------
