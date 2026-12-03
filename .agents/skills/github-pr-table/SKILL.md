@@ -20,7 +20,7 @@ This skill only reads GitHub; it does not change PRs or post the table.
 2. **Collect PRs.** Query each repository, following all pages. For example,
    `gh api --paginate --slurp 'repos/OWNER/REPO/pulls?state=open&per_page=100'`
    returns all open PRs; filter by author and `draft` locally. For each match,
-   use `gh pr view NUMBER --repo OWNER/REPO --json url,title,body,additions,deletions,reviewDecision,headRefName,baseRefName,state,mergedAt`
+   use `gh pr view NUMBER --repo OWNER/REPO --json url,title,body,additions,deletions,reviewDecision,reviewRequests,reviews,isDraft,headRefName,baseRefName,state,mergedAt`
    to retrieve the details. For a different requested state, adjust the query.
    If a repository or field cannot be read, report the limitation instead of
    presenting an incomplete result as complete.
@@ -39,9 +39,12 @@ This skill only reads GitHub; it does not change PRs or post the table.
    - **Title / description:** the title, optionally with a concise summary.
    - **Lines changed:** additions and deletions separately, as `+N / -N`.
    - **Stack group:** the shared label and position, or blank.
-   - **Status:** `:merged:` for merged PRs, otherwise `:approved:` only when
-     GitHub's current `reviewDecision` is `APPROVED`; otherwise blank. A blank
-     does not mean approved.
+   - **Status:** `:merged:` for merged PRs. For open PRs, show `:draft:` if
+     draft, `:approved:` if the current `reviewDecision` is `APPROVED`, or
+     `:changes-requested:` if it is `CHANGES_REQUESTED`. Also show
+     `:git-rereview-requested:` when a currently requested individual reviewer
+     has previously submitted a review; a first review request alone is not a
+     rereview. Multiple statuses can apply; otherwise leave the cell blank.
 
 Escape Markdown table delimiters in PR titles and summaries. State any
 uncertainties or inaccessible data alongside the table. If there are no
