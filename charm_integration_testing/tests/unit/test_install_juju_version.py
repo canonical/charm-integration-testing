@@ -32,7 +32,7 @@ class InstallJujuVersionTests(unittest.TestCase):
                     result = subprocess.CompletedProcess([], 0 if installed else 1, "Name Version Rev\njuju 3.6.28 9\n")
                     response = io.BytesIO(json.dumps({"channel-map": entries}).encode())
                     with (
-                        patch.object(installer.subprocess, "run", side_effect=[result, None]) as run,
+                        patch.object(installer.subprocess, "run", side_effect=[result, None, None]) as run,
                         patch.object(
                             installer.subprocess,
                             "check_output",
@@ -46,19 +46,26 @@ class InstallJujuVersionTests(unittest.TestCase):
                     ):
                         installer.install("3.6.29")
                     self.assertEqual(
-                        run.call_args_list[-1],
+                        run.call_args_list[-2],
                         call(["sudo", "snap", operation, "juju", f"--revision={revision}"], check=True),
+                    )
+                    self.assertEqual(
+                        run.call_args_list[-1], call(["sudo", "snap", "refresh", "--hold", "juju"], check=True)
                     )
 
     def test_reuses_installed_version_without_querying_store(self) -> None:
         result = subprocess.CompletedProcess([], 0, "Name Version Rev\njuju 3.6.29 10\n")
         with (
-            patch.object(installer.subprocess, "run", return_value=result) as run,
-            patch.object(installer.subprocess, "check_output", side_effect=["amd64\n", "3.6.29-genericlinux-amd64\n"]),
+            patch.object(installer.subprocess, "run", side_effect=[result, None]) as run,
+            patch.object(
+                installer.subprocess,
+                "check_output",
+                side_effect=["amd64\n", "Name Version Rev\njuju 3.6.29 10\n", "3.6.29-genericlinux-amd64\n"],
+            ),
             patch.object(installer.urllib.request, "urlopen") as urlopen,
         ):
             installer.install("3.6.29")
-        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args_list[-1], call(["sudo", "snap", "refresh", "--hold", "juju"], check=True))
         urlopen.assert_not_called()
 
     def test_unavailable_version_fails_without_installing(self) -> None:
@@ -88,9 +95,23 @@ class InstallJujuVersionTests(unittest.TestCase):
     def test_detects_mismatched_client_even_if_snap_version_matches(self) -> None:
         result = subprocess.CompletedProcess([], 0, "Name Version Rev\njuju 3.6.29 10\n")
         with (
-            patch.object(installer.subprocess, "run", return_value=result),
-            patch.object(installer.subprocess, "check_output", side_effect=["amd64\n", "3.6.30-genericlinux-amd64\n"]),
+            patch.object(installer.subprocess, "run", side_effect=[result, None]),
+            patch.object(
+                installer.subprocess,
+                "check_output",
+                side_effect=["amd64\n", "Name Version Rev\njuju 3.6.29 10\n", "3.6.30-genericlinux-amd64\n"],
+            ),
             self.assertRaisesRegex(ValueError, "Expected Juju client 3.6.29"),
+        ):
+            installer.install("3.6.29")
+
+    def test_hold_failure_fails_setup(self) -> None:
+        result = subprocess.CompletedProcess([], 0, "Name Version Rev\njuju 3.6.29 10\n")
+        failure = subprocess.CalledProcessError(1, ["snap", "refresh", "--hold", "juju"])
+        with (
+            patch.object(installer.subprocess, "run", side_effect=[result, failure]),
+            patch.object(installer.subprocess, "check_output", return_value="amd64\n"),
+            self.assertRaises(subprocess.CalledProcessError),
         ):
             installer.install("3.6.29")
 
@@ -114,7 +135,7 @@ class InstallJujuVersionTests(unittest.TestCase):
             b'{"channel-map": [{"version": "3.6.29", "revision": 10, "channel": {"architecture": "amd64"}}]}'
         )
         with (
-            patch.object(installer.subprocess, "run", side_effect=[result, None]),
+            patch.object(installer.subprocess, "run", side_effect=[result, None, None]),
             patch.object(
                 installer.subprocess, "check_output", side_effect=["amd64\n", "Name Version Rev\njuju 3.6.30 12\n"]
             ),

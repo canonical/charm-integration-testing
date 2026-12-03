@@ -48,19 +48,21 @@ def install(version: str) -> None:
     architecture = subprocess.check_output(["dpkg", "--print-architecture"], text=True)  # nosec B603, B607
     architecture = architecture.strip()
     installed = subprocess.run(["snap", "list", "juju"], capture_output=True, text=True, check=False)  # nosec B603, B607
+    installed_version = None
     if installed.returncode == 0:
         lines = installed.stdout.splitlines()
         if len(lines) != 2 or len(lines[1].split()) < 3:
             raise ValueError("Unexpected output from snap list juju")
-        if lines[1].split()[1] == version:
-            verify_client_version(version, architecture)
-            print(f"Juju {version} is already installed")
-            return
+        installed_version = lines[1].split()[1]
+    if installed_version != version:
+        revision = resolve_revision(version, architecture)
+        operation = "refresh" if installed.returncode == 0 else "install"
+        print(f"Installing Juju {version} ({architecture}, snap revision {revision})", flush=True)
+        subprocess.run(["sudo", "snap", operation, "juju", f"--revision={revision}"], check=True)  # nosec B603, B607
+    else:
+        print(f"Juju {version} is already installed")
 
-    revision = resolve_revision(version, architecture)
-    operation = "refresh" if installed.returncode == 0 else "install"
-    print(f"Installing Juju {version} ({architecture}, snap revision {revision})", flush=True)
-    subprocess.run(["sudo", "snap", operation, "juju", f"--revision={revision}"], check=True)  # nosec B603, B607
+    subprocess.run(["sudo", "snap", "refresh", "--hold", "juju"], check=True)  # nosec B603, B607
     listing = subprocess.check_output(["snap", "list", "juju"], text=True)  # nosec B603, B607
     actual = listing.splitlines()[1].split()[1]
     if actual != version:

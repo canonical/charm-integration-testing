@@ -89,6 +89,8 @@ The charm-testing workflow also accepts `juju_version`. When set, setup installs
 that exact version instead of the channel and fails if it cannot resolve it in
 the Snap Store channel map. The channel remains the Test Observer identity.
 Later setup tasks in the job honor the same version via `CIT_JUJU_VERSION`.
+Pinned installs hold the Juju snap against automatic refresh until you release
+it with `sudo snap refresh --unhold juju`.
 
 ## Linting and Formatting
 
