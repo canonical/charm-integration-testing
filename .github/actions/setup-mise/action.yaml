@@ -30,7 +30,7 @@ runs:
         install: false
         cache: false
     - name: Select Juju channel
-      if: ${{ inputs.juju-channel != '' }}
+      if: ${{ inputs.juju-channel != '' && env.CIT_JUJU_VERSION == '' }}
       shell: bash
       env:
         REQUESTED_CHANNEL: ${{ inputs.juju-channel }}

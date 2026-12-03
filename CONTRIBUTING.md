@@ -85,6 +85,11 @@ The action does not use a `JUJU_CHANNEL` environment variable.
 Channels are not revision pins and do not change controllers or agents; use fresh
 test controllers when trying another major version.
 
+The charm-testing workflow also accepts `juju_version`. When set, setup installs
+that exact version instead of the channel and fails if it cannot resolve it in
+the Snap Store channel map. The channel remains the Test Observer identity.
+Later setup tasks in the job honor the same version via `CIT_JUJU_VERSION`.
+
 ## Linting and Formatting
 
 Run `mise run format` to apply formatting and `mise run lint` to check it.
