@@ -1,12 +1,12 @@
 Execution Metadata
 ==================
 
-Execution metadata are arbitrary attributes automatically collected during test execution and written to JUnit XML reports as test case properties. These properties provide rich context about test runs, including charm versions, warnings, and failure details.
+Execution metadata are arbitrary attributes automatically collected during test execution and written to JUnit XML reports as test suite properties. These properties provide rich context about test runs, including charm versions, warnings, and failure details.
 
 Overview
 --------
 
-The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and serialized as JSON arrays in JUnit properties, with one property per category containing all unique values.
+The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and serialized as JSON arrays in JUnit properties, with one property per category containing the unique values recorded by each test. A category may have multiple properties across tests.
 
 Normalization
 -------------
@@ -312,14 +312,14 @@ Execution metadata is written to JUnit XML files as properties:
 
 .. code-block:: xml
 
-    <testcase name="test_example">
+    <testsuite name="pytest">
         <properties>
             <property name="charm" value="[&quot;postgresql&quot;, &quot;vault&quot;]"/>
             <property name="charm:postgresql:revision" value="[&quot;123&quot;]"/>
             <property name="integration" value="[&quot;postgresql:db/postgresql/app:database&quot;]"/>
             <property name="warning:message" value="[&quot;DeprecationWarning: ...&quot;]"/>
         </properties>
-    </testcase>
+    </testsuite>
 
 The values are JSON-encoded arrays to support multiple values per category.
 
@@ -328,9 +328,9 @@ The values are JSON-encoded arrays to support multiple values per category.
 In Test Observer
 ~~~~~~~~~~~~~~~~
 
-CI posts the metadata of all test cases in a run to the Test Observer test
-execution, prefixing each category with ``charm_qa:``, for example
-``charm_qa:charm:postgresql:revision``. Values are merged across test cases,
+CI posts suite and test case properties to the Test Observer test execution,
+prefixing each category with ``charm_qa:``, for example
+``charm_qa:charm:postgresql:revision``. Values are merged across properties,
 so the metadata describes the whole execution rather than one test result. An
 attachment rule that matches execution metadata matches every result in a
 matching execution unless it also filters by test case or result status.
