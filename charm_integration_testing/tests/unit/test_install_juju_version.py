@@ -22,9 +22,9 @@ spec.loader.exec_module(installer)
 class InstallJujuVersionTests(unittest.TestCase):
     def test_selects_revision_for_architecture_and_installs_or_refreshes(self) -> None:
         entries = [
-            {"version": "3.6.29", "revision": 10, "channel": {"architecture": "amd64"}},
-            {"version": "3.6.29", "revision": 11, "channel": {"architecture": "arm64"}},
-            {"version": "3.6.30", "revision": 12, "channel": {"architecture": "amd64"}},
+            {"version": "3.6.29", "revision": 10, "confinement": "strict", "channel": {"architecture": "amd64"}},
+            {"version": "3.6.29", "revision": 11, "confinement": "strict", "channel": {"architecture": "arm64"}},
+            {"version": "3.6.30", "revision": 12, "confinement": "strict", "channel": {"architecture": "amd64"}},
         ]
         for arch, revision in (("amd64", 10), ("arm64", 11)):
             for installed, operation in ((False, "install"), (True, "refresh")):
@@ -71,7 +71,8 @@ class InstallJujuVersionTests(unittest.TestCase):
     def test_unavailable_version_fails_without_installing(self) -> None:
         result = subprocess.CompletedProcess([], 1, "")
         response = io.BytesIO(
-            b'{"channel-map": [{"version": "3.6.29", "revision": 10, "channel": {"architecture": "amd64"}}]}'
+            b'{"channel-map": [{"version": "3.6.29", "revision": 10, "confinement": "strict", '
+            b'"channel": {"architecture": "amd64"}}]}'
         )
         with (
             patch.object(installer.subprocess, "run", return_value=result) as run,
@@ -84,11 +85,23 @@ class InstallJujuVersionTests(unittest.TestCase):
 
     def test_invalid_store_revision_fails(self) -> None:
         response = io.BytesIO(
-            b'{"channel-map": [{"version": "3.6.29", "revision": "-1", "channel": {"architecture": "amd64"}}]}'
+            b'{"channel-map": [{"version": "3.6.29", "revision": "-1", "confinement": "strict", '
+            b'"channel": {"architecture": "amd64"}}]}'
         )
         with (
             patch.object(installer.urllib.request, "urlopen", return_value=response),
             self.assertRaisesRegex(ValueError, "Invalid Juju snap revision"),
+        ):
+            installer.resolve_revision("3.6.29", "amd64")
+
+    def test_devmode_revision_fails(self) -> None:
+        response = io.BytesIO(
+            b'{"channel-map": [{"version": "3.6.29", "revision": 10, "confinement": "devmode", '
+            b'"channel": {"architecture": "amd64"}}]}'
+        )
+        with (
+            patch.object(installer.urllib.request, "urlopen", return_value=response),
+            self.assertRaisesRegex(ValueError, "Unsupported Juju snap confinement: devmode"),
         ):
             installer.resolve_revision("3.6.29", "amd64")
 
@@ -115,6 +128,29 @@ class InstallJujuVersionTests(unittest.TestCase):
         ):
             installer.install("3.6.29")
 
+    def test_classic_revision_uses_classic_confinement(self) -> None:
+        for installed, operation in ((False, "install"), (True, "refresh")):
+            with self.subTest(operation=operation):
+                result = subprocess.CompletedProcess([], 0 if installed else 1, "Name Version Rev\njuju 3.6.28 9\n")
+                response = io.BytesIO(
+                    b'{"channel-map": [{"version": "2.9.60", "revision": 10, "confinement": "classic", '
+                    b'"channel": {"architecture": "amd64"}}]}'
+                )
+                with (
+                    patch.object(installer.subprocess, "run", side_effect=[result, None, None]) as run,
+                    patch.object(
+                        installer.subprocess,
+                        "check_output",
+                        side_effect=["amd64\n", "Name Version Rev\njuju 2.9.60 10\n", "2.9.60-ubuntu-amd64\n"],
+                    ),
+                    patch.object(installer.urllib.request, "urlopen", return_value=response),
+                ):
+                    installer.install("2.9.60")
+                self.assertEqual(
+                    run.call_args_list[-2],
+                    call(["sudo", "snap", operation, "juju", "--revision=10", "--classic"], check=True),
+                )
+
     def test_prerelease_client_version_requires_exact_suffix(self) -> None:
         with patch.object(installer.subprocess, "check_output", return_value="4.1-beta1-abc-genericlinux-arm64\n"):
             installer.verify_client_version("4.1-beta1-abc", "arm64")
@@ -132,7 +168,8 @@ class InstallJujuVersionTests(unittest.TestCase):
     def test_detects_mismatched_installed_version(self) -> None:
         result = subprocess.CompletedProcess([], 1, "")
         response = io.BytesIO(
-            b'{"channel-map": [{"version": "3.6.29", "revision": 10, "channel": {"architecture": "amd64"}}]}'
+            b'{"channel-map": [{"version": "3.6.29", "revision": 10, "confinement": "strict", '
+            b'"channel": {"architecture": "amd64"}}]}'
         )
         with (
             patch.object(installer.subprocess, "run", side_effect=[result, None, None]),

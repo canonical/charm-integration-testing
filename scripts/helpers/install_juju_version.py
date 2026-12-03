@@ -9,23 +9,26 @@ import sys
 import urllib.error
 import urllib.request
 
-SNAP_INFO_URL = "https://api.snapcraft.io/v2/snaps/info/juju"
+SNAP_INFO_URL = "https://api.snapcraft.io/v2/snaps/info/juju?fields=version,revision,confinement,channel-map"
 
 
-def resolve_revision(version: str, architecture: str) -> int:
+def resolve_revision(version: str, architecture: str) -> tuple[int, str]:
     request = urllib.request.Request(SNAP_INFO_URL, headers={"Snap-Device-Series": "16"})
     with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
         info = json.load(response)
     revisions = {
-        entry["revision"]
+        (entry["revision"], entry["confinement"])
         for entry in info["channel-map"]
         if entry["version"] == version and entry["channel"]["architecture"] == architecture
     }
     if not revisions:
         raise ValueError(f"Juju version {version} is not available in the Snap Store channel map for {architecture}")
-    if not all(type(revision) is int and revision > 0 for revision in revisions):
+    if not all(type(revision) is int and revision > 0 for revision, _ in revisions):
         raise ValueError("Invalid Juju snap revision in Snap Store response")
-    return max(revisions)
+    revision, confinement = max(revisions)
+    if confinement not in {"strict", "classic"}:
+        raise ValueError(f"Unsupported Juju snap confinement: {confinement}")
+    return revision, confinement
 
 
 def verify_client_version(version: str, architecture: str) -> None:
@@ -55,10 +58,13 @@ def install(version: str) -> None:
             raise ValueError("Unexpected output from snap list juju")
         installed_version = lines[1].split()[1]
     if installed_version != version:
-        revision = resolve_revision(version, architecture)
+        revision, confinement = resolve_revision(version, architecture)
         operation = "refresh" if installed.returncode == 0 else "install"
         print(f"Installing Juju {version} ({architecture}, snap revision {revision})", flush=True)
-        subprocess.run(["sudo", "snap", operation, "juju", f"--revision={revision}"], check=True)  # nosec B603, B607
+        command = ["sudo", "snap", operation, "juju", f"--revision={revision}"]
+        if confinement == "classic":
+            command.append("--classic")
+        subprocess.run(command, check=True)  # nosec B603
     else:
         print(f"Juju {version} is already installed")
 
