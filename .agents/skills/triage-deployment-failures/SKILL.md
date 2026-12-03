@@ -10,9 +10,10 @@ description: Investigate, group, reproduce, and fix Test Observer deployment fai
 Turn the `test_deploy` failures attributed to one charm X into a small set of
 failure signatures, reproduce each one, fix it once at the correct layer, verify
 the fix, and track progress in the user's chosen destination. Every signature
-must end fixed, tracked, or won't fix (with a reason). SQA campaigns also
+must end fixed, tracked, or won't fix (with a reason). SQA campaigns normally
 track signatures in `canonical/charm-integration-testing` issues linked to
-Test Observer results. Example: SQT-1341
+Test Observer results, subject to the user's tracking choices and authorization.
+Example: SQT-1341
 (opentelemetry-collector-k8s) is the pilot of the process defined in SQT-1340
 for epic SQT-1253.
 

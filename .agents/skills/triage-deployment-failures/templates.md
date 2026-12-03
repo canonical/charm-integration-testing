@@ -9,9 +9,9 @@ One row per signature, plus rows for follow-ups split from a signature (e.g.
 exactly the three columns below; do not add others (e.g. result counts).
 Link each signature's issue in the Signature cell with its full URL once one
 exists; Jira does not link `#<n>`. Until then, identify the signature without
-an issue link. Start each Status cell with one of: investigating, fixed (PR
-merged), PR open, fix failed (`same-error`), tracked, or won't fix (reason);
-then a short detail with links. Write
+an issue link. Start each Status cell with one of: investigating, PR open,
+PR merged (verification pending), fixed (`fix-confirmed`), fix failed
+(`same-error`), tracked, or won't fix (reason); then a short detail with links. Write
 "None." when there is no next step.
 
 ```markdown
