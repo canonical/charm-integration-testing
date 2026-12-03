@@ -1104,7 +1104,9 @@ def print_setup_and_teardown_info(
 
 
 @pytest.fixture
-def execution_metadata(record_property: Callable[[str, object], None]) -> Iterator[Callable[[str, str], None]]:
+def execution_metadata(
+    record_testsuite_property: Callable[[str, object], None],
+) -> Iterator[Callable[[str, str], None]]:
     # Create a function for adding and deduplicating metadata
     metadata: dict[str, set[str]] = {}
 
@@ -1124,7 +1126,7 @@ def execution_metadata(record_property: Callable[[str, object], None]) -> Iterat
         # Execution metadata is category value, where one category can be mapped to multiple values
         # So just store the values as a list in the single key
         # and use JSON to ensure characters are escaped properly
-        record_property(category, json.dumps([value for value in sorted(values)]))
+        record_testsuite_property(category, json.dumps([value for value in sorted(values)]))
 
 
 @pytest.fixture(autouse=True)

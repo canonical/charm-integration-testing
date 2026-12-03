@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import logging
+import xml.etree.ElementTree as ET
 
 import pytest
 from juju import JujuClient, JujuModelHandle
@@ -32,6 +33,56 @@ from bundle_builder_x import (
 )
 
 from ..extensions.shared import NullJujuBackend
+
+pytest_plugins = ["pytester"]
+
+
+def test_execution_metadata_in_junit_with_scheduler(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(
+        """
+        from test_suite.conftest import execution_metadata
+
+        pytest_plugins = ["test_suite.scheduler.plugin"]
+        """
+    )
+    pytester.makepyfile(
+        """
+        import pytest
+        from test_suite.scheduler.states import State
+
+        @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL)
+        def test_bridge(execution_metadata):
+            execution_metadata("charm", "mysql")
+            execution_metadata("charm", "zookeeper")
+            execution_metadata("charm", "mysql")
+            execution_metadata("", "ignored")
+            execution_metadata("charm", " ")
+
+        @pytest.mark.state(requires=State.EMPTY_MODEL)
+        def test_destination(execution_metadata):
+            execution_metadata("charm", "postgresql")
+        """
+    )
+
+    junit = pytester.path / "junit.xml"
+    result = pytester.runpytest_subprocess(
+        "-q",
+        "-o",
+        "junit_family=legacy",
+        "--current-state=no_controller",
+        "-k",
+        "test_destination",
+        f"--junitxml={junit}",
+    )
+
+    result.assert_outcomes(passed=2, deselected=1)
+    suite = ET.parse(junit).getroot().find("testsuite")
+    assert suite is not None
+    assert [(prop.get("name"), prop.get("value")) for prop in suite.findall("./properties/property")] == [
+        ("charm", '["mysql", "zookeeper"]'),
+        ("charm", '["postgresql"]'),
+    ]
+    assert not suite.findall("./testcase/properties/property")
 
 
 def test_platform_mismatch_metadata_uses_atomic_stable_values() -> None:
