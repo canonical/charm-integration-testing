@@ -50,6 +50,7 @@ from bundle_builder_x.domain import (
 )
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.overrides import OverridesClient
+from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 _JUJU = JujuVersion(major=3, minor=6, patch=0)
 _CHANNEL = CharmChannel(track="latest", risk="stable", branch="")
@@ -116,6 +117,7 @@ class _FakeCharmhubClient(CharmhubClient):
                 "charm_revision": charm_revision,
                 "ubuntu_version": ubuntu_version,
                 "charm_branch": charm_branch,
+                "features": features,
             }
         )
         resp = next(self._responses)
@@ -146,6 +148,36 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint], ubuntu_version: 
         endpoints=endpoints,
         platforms=["machine", "kubernetes"],
     )
+
+
+def test_build_uses_each_models_features() -> None:
+    client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                applications={"app": AppSpec(charm="app")},
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+            ),
+            ModelSpec(
+                name="neighbor",
+                applications={"app": AppSpec(charm="app")},
+                features=frozenset({"o7k-api", "arch=arm64", "juju=4.0.0"}),
+            ),
+        ]
+    )
+
+    solution = BundleBuilder(client).build(spec)
+
+    assert {bundle.model: bundle.platform for bundle in solution.bundles} == {
+        "target": "kubernetes",
+        "neighbor": "machine",
+    }
+    assert {call["features"] for call in client.charm_from_store_calls} == {
+        frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "juju"}),
+        frozenset({"o7k-api", "arch=arm64", "juju=4.0.0", "juju"}),
+    }
+    assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 
 
 def _domain_with_base_mismatch() -> Domain:

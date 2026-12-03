@@ -86,7 +86,7 @@ class Catalog(CharmhubClient):
     def charm_from_store(
         self, charm_name, ubuntu_arch, juju_version=None, platform=None,
         charm_track=None, charm_risk=None, charm_revision=None,
-        ubuntu_version=None, charm_branch=None,
+        ubuntu_version=None, charm_branch=None, features=None,
     ):
         self.last_platform = platform
         self.last_juju_version = juju_version
