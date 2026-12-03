@@ -190,6 +190,9 @@ def build_single_model(
                 integrations=integrations or [],
                 platform=platform,
                 juju=JUJU_VERSION,
+                features=frozenset(
+                    {"k8s-api" if platform == "kubernetes" else "lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}
+                ),
             )
         ]
     )
@@ -202,5 +205,22 @@ def build_multi_model(
     models: list[ModelSpec],
 ) -> Solution:
     """Build a multi-model bundle for testing."""
-    spec = SpecFile(models=models)
+    spec = SpecFile(
+        models=[
+            model
+            if model.features is not None
+            else model.model_copy(
+                update={
+                    "features": frozenset(
+                        {
+                            "k8s-api" if model.platform == "kubernetes" else "lxd-api",
+                            f"arch={model.arch}",
+                            f"juju={model.juju if '/' not in model.juju else JUJU_VERSION}",
+                        }
+                    )
+                }
+            )
+            for model in models
+        ]
+    )
     return builder.build(spec)

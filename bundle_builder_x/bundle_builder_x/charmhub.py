@@ -51,11 +51,6 @@ _ASSUMES_JUJU_RE = re.compile(
     rf"^juju\s*({'|'.join(re.escape(op) for op in sorted(ASSUMES_OPS, key=len, reverse=True))})\s*(\S+)$"
 )
 
-_PLATFORM_FEATURES: dict[str, frozenset[str]] = {
-    "kubernetes": frozenset(["juju", "k8s-api"]),
-    "machine": frozenset(["juju"]),
-}
-
 
 class CharmhubClient:
     logger: logging.Logger
@@ -333,7 +328,7 @@ class CharmhubClient:
         if juju_version is None and platform is None and features is None:
             return charm
         if features is None:
-            features = _PLATFORM_FEATURES.get(platform or "", frozenset(["juju"]))
+            raise ValueError("features must be supplied when checking environment compatibility")
         if not charm.assumes.satisfied_by(juju_version, features):
             raise AssumesMismatchError(
                 request=request,
@@ -1045,8 +1040,7 @@ class CharmhubClient:
         (pre-Charmcraft "reactive"/podspec charms, which predate ``containers``), or an
         unconditionally required ``k8s-api`` feature in ``assumes`` (charms that only
         talk to the Kubernetes API and host no workload container of their own, e.g.
-        nginx-ingress-integrator - see _PLATFORM_FEATURES, which defines k8s-api as
-        kubernetes-only). The absence of all three identifies a machine charm.
+        nginx-ingress-integrator). The absence of all three identifies a machine charm.
         """
         platform_overrides = self.overrides_client.get_charm_platform_overrides(charm_name)
         if platform_overrides is not None:

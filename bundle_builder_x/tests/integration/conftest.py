@@ -3,7 +3,7 @@
 
 """Shared fixtures for integration tests.
 
-Integration tests hit the real Charmhub and Snapstore APIs, so they
+Integration tests hit the real Charmhub API, so they
 require network access and are expected to be slower than unit/logic tests.
 """
 
@@ -13,7 +13,6 @@ import pytest
 
 from bundle_builder_x.charmhub import CharmhubClient
 from bundle_builder_x.overrides import OverridesClient
-from bundle_builder_x.snapstore import SnapstoreClient
 
 
 @pytest.fixture
@@ -29,8 +28,3 @@ def overrides_client(overrides_path: Path) -> OverridesClient:
 @pytest.fixture
 def charmhub_client(overrides_client: OverridesClient) -> CharmhubClient:
     return CharmhubClient(overrides_client=overrides_client)
-
-
-@pytest.fixture
-def snapstore_client() -> SnapstoreClient:
-    return SnapstoreClient()

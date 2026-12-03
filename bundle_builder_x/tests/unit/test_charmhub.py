@@ -409,7 +409,9 @@ class TestCharmhubClient:
             ).model_copy(update={"platforms": ["machine"]})
 
             # WHEN checking compatibility against the machine platform
-            result = client._ensure_compatibility(charm, juju_version=None, platform="machine")
+            result = client._ensure_compatibility(
+                charm, juju_version=None, platform="machine", features=frozenset({"juju", "lxd-api"})
+            )
 
             # THEN the same charm is returned unchanged
             assert result is charm
@@ -513,6 +515,7 @@ class TestCharmhubClient:
                     charm_track="latest",
                     charm_risk="stable",
                     platform="machine",
+                    features=frozenset({"juju", "lxd-api"}),
                 )
 
         def test_passes_when_overrides_allow_the_requested_platform(self) -> None:
@@ -527,6 +530,7 @@ class TestCharmhubClient:
                 charm_track="latest",
                 charm_risk="stable",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN it succeeds and carries the overridden platform
@@ -540,7 +544,17 @@ class TestCharmhubClient:
             )
 
             # WHEN resolving a charm with positional revision and base arguments
-            charm = client.charm_from_store("ceph-mon", "amd64", None, "machine", "latest", "stable", 5, "22.04")
+            charm = client.charm_from_store(
+                "ceph-mon",
+                "amd64",
+                None,
+                "machine",
+                "latest",
+                "stable",
+                5,
+                "22.04",
+                features=frozenset({"juju", "lxd-api"}),
+            )
 
             # THEN those arguments still select the requested revision and base
             assert charm.revision == 5
@@ -560,6 +574,7 @@ class TestCharmhubClient:
                 charm_track="latest",
                 charm_risk="stable",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN it succeeds
@@ -578,6 +593,7 @@ class TestCharmhubClient:
                 charm_risk="stable",
                 charm_branch="candidate-build",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN the resolved charm retains that branch
@@ -595,6 +611,7 @@ class TestCharmhubClient:
                 charm_risk="stable",
                 charm_branch="feature",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN the resolved charm retains the trackless channel branch
@@ -617,6 +634,7 @@ class TestCharmhubClient:
                 charm_revision=5,
                 ubuntu_version="22.04",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN the trackless channel remains unqualified by a synthetic latest track
@@ -643,6 +661,7 @@ class TestCharmhubClient:
                         name="m",
                         platform="machine",
                         juju="3.6.0",
+                        features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"neighbor": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
                 ]
@@ -728,6 +747,7 @@ class TestCharmhubClient:
                     charm_track="latest",
                     charm_risk="stable",
                     platform=platform,
+                    features=frozenset({"juju", "k8s-api"} if platform == "kubernetes" else {"juju", "lxd-api"}),
                 )
             assert exc_info.value.unmet_requirements == ("feature=unsupported-openstack",)
 
@@ -743,6 +763,7 @@ class TestCharmhubClient:
                 charm_track="latest",
                 charm_risk="stable",
                 platform="machine",
+                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN it succeeds normally
@@ -770,7 +791,8 @@ class TestCharmhubClient:
                     ModelSpec(
                         name="m",
                         platform="machine",
-                        juju="3.6.0",  # explicit version avoids a live Snapstore lookup
+                        juju="3.6.0",
+                        features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"aodh": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
                 ]
@@ -1082,6 +1104,7 @@ class TestCharmhubClient:
                         name="m",
                         platform="machine",
                         juju="3.6.0",
+                        features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"ceph-mon": AppSpec(charm="ceph-mon", channel="latest")},
                     )
                 ]

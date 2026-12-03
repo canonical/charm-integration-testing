@@ -222,13 +222,10 @@ def _extract_single_model(
             )
         )
 
-    features = mc.features
-    if features is None:
-        features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
     services = frozenset(
         service
         for application in applications.values()
-        for service in application.charm.assumes.services(mc.juju_version, features)
+        for service in application.charm.assumes.services(mc.juju_version, mc.features)
     )
     bundle = Bundle(
         model=model_ref.key,
