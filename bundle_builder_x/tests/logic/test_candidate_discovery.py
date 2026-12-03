@@ -2,17 +2,107 @@
 # See LICENSE file for licensing details.
 
 from dataclasses import replace
+from itertools import combinations
 
 import pytest
 
-from bundle_builder_x.bundle_builder import BundleBuilder
+from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleError
 from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
-from bundle_builder_x.charm import CharmChannel, CharmEndpoint, EndpointScope, EndpointType
+from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
 from bundle_builder_x.juju_version import JujuVersion
-from bundle_builder_x.spec import AppSpec
+from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
-from .conftest import StrictChannelCatalog, build_single_model, make_charm
+from .conftest import CharmhubClientStub, StrictChannelCatalog, build_single_model, make_charm
+
+
+class _FeatureCatalog(CharmhubClientStub):
+    def charm_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        juju_version: JujuVersion | None = None,
+        platform: str | None = None,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
+    ) -> Charm:
+        charm = super().charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            juju_version,
+            platform,
+            charm_track,
+            charm_risk,
+            charm_revision,
+            ubuntu_version,
+            charm_branch,
+            features,
+        )
+        return self._ensure_compatibility(charm, juju_version, platform, features)
+
+
+def test_services_include_only_selected_dependencies_in_each_model() -> None:
+    worker = make_charm(
+        "worker",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
+    )
+    storage = make_charm(
+        "storage",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    neighbor = make_charm("neighbor")
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                applications={"worker": AppSpec(charm="worker")},
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+            ),
+            ModelSpec(
+                name="neighbor",
+                applications={"neighbor": AppSpec(charm="neighbor")},
+                features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+            ),
+        ]
+    )
+
+    solution = BundleBuilder(_FeatureCatalog(worker, storage, neighbor)).build(spec)
+    bundles = {bundle.model: bundle for bundle in solution.bundles}
+
+    assert {app.charm.name for app in bundles["target"].applications.values()} == {"worker", "storage"}
+    assert bundles["target"].services == frozenset({"s3-api"})
+    assert bundles["neighbor"].services == frozenset()
+
+
+def test_offering_more_services_never_breaks_a_successful_build() -> None:
+    worker = make_charm(
+        "worker",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
+    )
+    storage = make_charm(
+        "storage",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    builder = BundleBuilder(_FeatureCatalog(worker, storage))
+    base = frozenset({"k8s-api", "arch=amd64", "juju=3.6.4"})
+
+    def build(features: frozenset[str]) -> None:
+        spec = SpecFile(
+            models=[ModelSpec(name="target", applications={"worker": AppSpec(charm="worker")}, features=features)]
+        )
+        assert builder.build(spec).bundles[0].services == frozenset({"s3-api"})
+
+    with pytest.raises(UncompletableBundleError):
+        build(base)
+    optional_features = ("s3-api", "metrics-api", "other-api")
+    for size in range(1, len(optional_features) + 1):
+        for extra in combinations(optional_features, size):
+            if "s3-api" in extra:
+                build(base.union(extra))
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])

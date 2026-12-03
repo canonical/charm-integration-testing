@@ -93,6 +93,7 @@ class Bundle(BaseModel):
     platform: str
     arch: str
     juju_version: JujuVersion
+    services: frozenset[str] = Field(default_factory=frozenset)
 
     def export(self) -> str:
         # Validate platform is supported
