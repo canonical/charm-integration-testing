@@ -9,6 +9,8 @@ Contents
 .. toctree::
    :maxdepth: 1
 
+   environments
+
    execution-metadata
    charm-deployment-constraints
    constraint-dsl
