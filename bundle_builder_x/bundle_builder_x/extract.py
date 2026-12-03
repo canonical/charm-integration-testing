@@ -224,16 +224,10 @@ def _extract_single_model(
         )
 
     # Selected releases are pinned to this architecture and checked against this Juju version.
-    features = mc.features
-    if features is None:
-        # Temporary platform fallback, removed when model inputs become feature-only in #1444.
-        features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
-        mandatory_features = frozenset({valued_feature("arch", mc.arch), valued_feature("juju", str(mc.juju_version))})
-    else:
-        mandatory_features = frozenset(valued_feature(key, feature_value(features, key)) for key in ("arch", "juju"))
+    mandatory_features = frozenset(valued_feature(key, feature_value(mc.features, key)) for key in ("arch", "juju"))
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
-    ).required_features(mc.juju_version, features, mandatory_features)
+    ).required_features(mc.juju_version, mc.features, mandatory_features)
     required_features |= mandatory_features
     bundle = Bundle(
         model=model_ref.key,

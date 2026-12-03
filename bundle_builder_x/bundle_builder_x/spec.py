@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import warnings
+import re
 from pathlib import Path
 from typing import cast
 
@@ -129,7 +130,15 @@ class ModelSpec(BaseModel):
         for key in ("arch", "juju"):
             value = feature_value(self.features, key)
             if key == "juju":
+                if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
+                    raise ValueError("juju= must contain a concrete major.minor.patch version")
                 JujuVersion.parse(value)
+        if "platform" in self.model_fields_set and self.platform != self.effective_platform:
+            raise ValueError("platform conflicts with features")
+        if "arch" in self.model_fields_set and self.arch != self.effective_arch:
+            raise ValueError("arch conflicts with features")
+        if "juju" in self.model_fields_set and JujuVersion.parse(self.juju) != JujuVersion.parse(self.effective_juju):
+            raise ValueError("juju conflicts with features")
         return self
 
     @property

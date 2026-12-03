@@ -16,7 +16,7 @@ Structure
 
    models:
      - name: my-model
-       features: [k8s-api, arch=amd64, juju=3.6.29]
+       features: [k8s-api, arch=amd64, juju=3.6.29, s3-api]
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -80,7 +80,7 @@ Model
      - ``3/stable``
      - Deprecated. Use ``juju=<version>`` in ``features``.
    * - ``features``
-     - no
+     - yes
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one

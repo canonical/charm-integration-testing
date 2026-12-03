@@ -49,7 +49,6 @@ from .domain import (
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
 from .release_errors import CharmReleaseNotFoundException
-from .snapstore import SnapstoreClient
 from .spec import SpecFile
 from .timing import NullTimeline, Timeline
 
@@ -103,7 +102,6 @@ class UnsatisfiableBundleError(UncompletableBundleError):
 
 class BundleBuilder:
     charmhub_client: CharmhubClient
-    snapstore_client: SnapstoreClient
     logger: logging.Logger
     timeline: Timeline
     optimize_timeout: timedelta
@@ -112,17 +110,15 @@ class BundleBuilder:
     def __init__(
         self,
         charmhub_client: CharmhubClient,
-        snapstore_client: SnapstoreClient | None = None,
         logger: logging.Logger = logging.getLogger(__name__),
         timeline: Timeline | None = None,
         optimize_timeout: timedelta = _DEFAULT_OPTIMIZE_TIMEOUT,
     ):
         self.charmhub_client = charmhub_client
-        self.snapstore_client = snapstore_client if snapstore_client is not None else SnapstoreClient(logger=logger)
         self.logger = logger
         self.timeline = (timeline if timeline is not None else NullTimeline()).child("builder")
         self.optimize_timeout = optimize_timeout
-        self._domain_builder = DomainBuilder(self.snapstore_client, logger=self.logger)
+        self._domain_builder = DomainBuilder()
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots: dict[int, int] = {}
 
