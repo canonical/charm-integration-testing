@@ -87,6 +87,9 @@ class CrashdumpBackendStub(NullJujuBackend):
     k8s_controllers: set[str] = field(default_factory=set)
     kubeconfig: Path | None = None
 
+    def controller_exists(self, controller: str) -> bool:
+        return True
+
     def is_k8s_model(self, model: JujuModelHandle) -> bool:
         return model.controller in self.k8s_controllers
 

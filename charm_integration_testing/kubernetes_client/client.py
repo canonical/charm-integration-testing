@@ -678,10 +678,25 @@ class KubernetesClient:
             if e.status != 409:
                 raise
 
-    def delete_namespace(self, name: str) -> None:
+    def namespace_uid(self, name: str) -> str | None:
+        """Read namespace identity without a Juju controller connection."""
+        try:
+            namespace = self.backend.core_v1_api.read_namespace(name=name, _request_timeout=30)
+        except ApiException as error:
+            if error.status == 404:
+                return None
+            raise
+        return str(namespace.metadata.uid)
+
+    def delete_namespace(self, name: str, *, uid: str | None = None) -> None:
         """Delete the namespace, ignoring one that is already gone."""
         try:
-            self.backend.core_v1_api.delete_namespace(name=name, _request_timeout=30)
+            options = (
+                {}
+                if uid is None
+                else {"body": K8sClient.V1DeleteOptions(preconditions=K8sClient.V1Preconditions(uid=uid))}
+            )
+            self.backend.core_v1_api.delete_namespace(name=name, _request_timeout=30, **options)
         except ApiException as e:
             if e.status != 404:
                 raise
