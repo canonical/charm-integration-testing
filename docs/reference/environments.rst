@@ -15,7 +15,7 @@ Each environment declares:
 
 ``cmr-group``
    A name for environments that can participate in the same CMR placement.
-   Environments in a group must be compatible, including network reachability,
+   Environments in a group must be compatible, including network connectivity,
    runner type, and cross-controller support.
 
 ``cmr-slot-sharing``
