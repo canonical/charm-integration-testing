@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 from juju import JujuApplicationInfo, JujuBackend, JujuExtension, JujuModelHandle
+from utils.legacy_features import legacy_offered_features
 
 from bundle_builder_x import CharmhubClient
 from bundle_builder_x import JujuVersion as BundleJujuVersion
@@ -86,11 +87,14 @@ class IstioMeshExtension(JujuExtension):
         existing = self._find_istio_application(self.juju.list_applications(model))
         if existing is not None:
             return
+        arch = self.juju.model_architecture(model)
+        version = self.juju.version(model)
         charm = self.charmhub_client.charm_from_store(
             charm_name=ISTIO_CONTROL_PLANE_CHARM,
-            ubuntu_arch=self.juju.model_architecture(model),
+            ubuntu_arch=arch,
             platform="kubernetes",
-            juju_version=BundleJujuVersion.parse(str(self.juju.version(model))),
+            juju_version=BundleJujuVersion.parse(str(version)),
+            features=legacy_offered_features("kubernetes", arch, version),
         )
         try:
             self.juju.deploy_application(

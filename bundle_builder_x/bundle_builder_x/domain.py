@@ -106,6 +106,12 @@ class DomainModel(BaseModel):
     applications: dict[str, DomainApplication] = Field(default_factory=dict)
     application_integrations: list[DomainApplicationIntegration] = Field(default_factory=list)
 
+    @property
+    def offered_features(self) -> frozenset[str]:
+        if not self.features:
+            raise ValueError("model offered features must be supplied")
+        return self.features
+
 
 class DomainCharmEndpoint(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
