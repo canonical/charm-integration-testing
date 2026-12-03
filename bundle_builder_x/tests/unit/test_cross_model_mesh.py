@@ -587,12 +587,14 @@ class TestCrossModelMeshOfferSharing:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"consumer": DomainApplication(charm="consumer-app")},
                 ),
                 ModelRef(name="model-b", controller="foo"): DomainModel(
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"provider": DomainApplication(charm="provider-app")},
                 ),
             }
@@ -808,6 +810,7 @@ class TestCrossModelMeshOfferSharing:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"consumer": DomainApplication(charm="consumer-app")},
                     application_integrations=application_integrations,
                 ),
@@ -815,6 +818,7 @@ class TestCrossModelMeshOfferSharing:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"provider": DomainApplication(charm="provider-app")},
                 ),
             }

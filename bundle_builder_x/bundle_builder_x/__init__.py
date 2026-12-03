@@ -34,7 +34,6 @@ from .release_errors import (
     UnexpectedStoreResponseError,
     leaf_release_errors,
 )
-from .snapstore_http import SnapVersionNotFoundException
 from .spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 from .timing import Timeline
 
@@ -74,7 +73,6 @@ __all__ = [
     "ReleaseUnavailableError",
     "ReleaseUnavailableKind",
     "Solution",
-    "SnapVersionNotFoundException",
     "SpecFile",
     "SubordinateBaseMismatchDiagnostic",
     "Timeline",

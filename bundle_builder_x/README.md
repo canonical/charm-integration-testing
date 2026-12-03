@@ -76,7 +76,6 @@ bundle_builder_x/
   overrides.py         # Per-charm override loading
   assertion_tags.py    # Encode/decode tags for unsat core analysis
   entrypoint.py        # CLI entry point
-  snapstore.py         # Snap store client (Juju version resolution)
   timing.py            # Build timing / timeline support
 ```
 

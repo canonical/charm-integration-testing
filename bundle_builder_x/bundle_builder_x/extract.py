@@ -6,7 +6,7 @@ import logging
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
-from .charm import CharmAssumesEntry, EndpointType
+from .charm import EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 
 
@@ -225,10 +225,7 @@ def _extract_single_model(
     services = frozenset(
         service
         for application in applications.values()
-        for service in application.charm.assumes.services(
-            mc.juju_version,
-            mc.offered_features if application.charm.assumes != CharmAssumesEntry() else mc.features,
-        )
+        for service in application.charm.assumes.services(mc.juju_version, mc.offered_features)
     )
     bundle = Bundle(
         model=model_ref.key,
