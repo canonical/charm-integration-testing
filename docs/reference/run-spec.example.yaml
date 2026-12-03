@@ -1,6 +1,5 @@
 ---
-# Example run spec. The spec describes test intent; environment, existing
-# resources, run state, and execution options are supplied separately.
+# Example run spec. The spec describes test intent.
 
 # Defaults to single-model when omitted.
 # single-model: the target and optional neighbor share a model.
@@ -27,5 +26,4 @@ neighbor:
 tests:
   - test_scale_in_and_scale_out_charm
   - test_remove_and_restore_integration
-# Bundles and existing controllers or models are state, supplied as separate
-# suite arguments such as --current-state and --target-bundle.
+# Environment, bundles and existing resources are supplied separately.
