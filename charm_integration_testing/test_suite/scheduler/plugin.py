@@ -120,7 +120,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         (
-            "state(requires, provides=None, bridge_only=False): "
+            "state(requires, provides=None): "
             "Declare the environment state(s) required by a test and the state it leaves "
             "behind after a successful run.  "
             "'requires' may be a single State or a list of States (the scheduler registers "
@@ -128,9 +128,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "If 'provides' is omitted the test is assumed to leave the state unchanged "
             "(only valid when a single requires state is given).  "
             "Tests where provides is not in requires are *transition tests*: the scheduler "
-            "may inject them automatically to bridge gaps between states.  "
-            "Set bridge_only=True to mark a test as a helper that is never treated as a "
-            "user-selected destination: it will only ever run as an injected bridge."
+            "may inject them automatically to bridge gaps between states."
         ),
     )
     config.addinivalue_line(
@@ -647,18 +645,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for candidate in candidates:
             reachability_graph.register_transition(transition, candidate)
     for item, marker in selected_marked:
-        if not marker.bridge_only and not marker.is_transition:
+        if not marker.is_transition:
             for req_state in marker.requires:
                 if req_state != marker.provides:
                     reachability_graph.register_transition(StateTransition(req_state, marker.provides), item)
 
     for item, marker in selected_marked:
-        if marker.bridge_only:
-            logger.debug(
-                "Item %r is bridge_only: ignoring as a destination even though it was selected.",
-                item.nodeid,
-            )
-            continue
         reachable = [s for s in marker.requires if reachability_graph.shortest_path(current_state, s) is not None]
         if not reachable:
             logger.warning(
@@ -697,11 +689,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     #    selected items, and finally unmarked items.
     # ------------------------------------------------------------------
     planned = {id(item) for item in ordered}
-    remaining = [
-        item
-        for item, marker in selected_marked
-        if not marker.bridge_only and item not in unplannable and id(item) not in planned
-    ]
+    remaining = [item for item, _marker in selected_marked if item not in unplannable and id(item) not in planned]
     items[:] = unplannable + ordered + remaining + unmarked
 
 

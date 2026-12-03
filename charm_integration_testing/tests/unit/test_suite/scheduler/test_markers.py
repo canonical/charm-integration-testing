@@ -49,17 +49,6 @@ class TestReadStateMarker:
             assert marker is not None
             assert not marker.is_transition
 
-        def test_bridge_only_defaults_to_false(self, make_item: Callable[..., pytest.Item]) -> None:
-            # GIVEN a test with no explicit bridge_only
-            item = make_item("test_pure", requires=State.DEPLOYED)
-
-            # WHEN parsed
-            marker = read_state_marker(item)
-
-            # THEN bridge_only is False
-            assert marker is not None
-            assert marker.bridge_only is False
-
     class TestTransitionTest:
         def test_explicit_provides_creates_transition(self, make_item: Callable[..., pytest.Item]) -> None:
             # GIVEN a transition with distinct requires and provides
@@ -73,22 +62,6 @@ class TestReadStateMarker:
             assert marker.requires == (State.EMPTY_MODEL,)
             assert marker.provides == State.DEPLOYED
             assert marker.is_transition
-
-        def test_bridge_only_true_is_parsed(self, make_item: Callable[..., pytest.Item]) -> None:
-            # GIVEN a bridge_only transition
-            item = make_item(
-                "test_helper",
-                requires=State.DEPLOYED,
-                provides=State.NEIGHBOR_ONLY,
-                bridge_only=True,
-            )
-
-            # WHEN parsed
-            marker = read_state_marker(item)
-
-            # THEN bridge_only is True
-            assert marker is not None
-            assert marker.bridge_only is True
 
     class TestMultipleRequires:
         def test_list_of_states_with_explicit_provides(self, make_item: Callable[..., pytest.Item]) -> None:

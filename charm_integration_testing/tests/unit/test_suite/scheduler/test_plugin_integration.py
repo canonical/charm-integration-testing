@@ -97,6 +97,39 @@ def test_enabled_scale_from_ha_is_the_direct_path_to_deployed(pytester: Pytester
     result.stdout.no_fnmatch_line("*test_teardown*PASSED*")
 
 
+def test_selected_setup_transitions_run_as_destinations(pytester: Pytester) -> None:
+    pytester.makeconftest('pytest_plugins = ["test_suite.scheduler.plugin"]')
+    pytester.makepyfile(
+        textwrap.dedent(
+            """
+            import pytest
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.NO_MODEL)
+            def test_bootstrap_controller():
+                pass
+
+            @pytest.mark.state(requires=State.NO_MODEL, provides=State.EMPTY_MODEL)
+            def test_create_model():
+                pass
+            """
+        )
+    )
+
+    bootstrap_result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "test_bootstrap_controller")
+
+    bootstrap_result.assert_outcomes(passed=1)
+    assert any("::test_bootstrap_controller PASSED" in line for line in bootstrap_result.outlines)
+    assert not any("[injected] test_bootstrap_controller" in line for line in bootstrap_result.outlines)
+
+    model_result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "test_create_model")
+
+    model_result.assert_outcomes(passed=2)
+    assert any("[injected] test_bootstrap_controller PASSED" in line for line in model_result.outlines)
+    assert any("::test_create_model PASSED" in line for line in model_result.outlines)
+    assert not any("[injected] test_create_model" in line for line in model_result.outlines)
+
+
 def test_recovery_bridge_from_a_different_module_does_not_break_fixture_teardown(pytester: Pytester) -> None:
     """A recovery bridge from a different module than the original nextitem must not crash pytest.
 
@@ -544,16 +577,16 @@ def test_planner_backtracks_between_selected_transitions_at_start(pytester: Pyte
             def test_reversible():
                 pass
 
-            @pytest.mark.state(requires=State.EMPTY_MODEL, provides=State.NO_CONTROLLER, bridge_only=True)
+            @pytest.mark.state(requires=State.EMPTY_MODEL, provides=State.NO_CONTROLLER)
             def test_return():
                 pass
             """
         )
     )
 
-    result = pytester.runpytest("-v", "--current-state", "no_controller")
+    result = pytester.runpytest("-v", "--current-state", "no_controller", "-k", "not test_return")
 
-    result.assert_outcomes(passed=3)
+    result.assert_outcomes(passed=3, deselected=1)
     result.stdout.fnmatch_lines(["*test_reversible PASSED*", "*test_return PASSED*", "*test_terminal PASSED*"])
 
 
@@ -565,11 +598,11 @@ def test_incompatible_destinations_skip_only_unreachable_test(pytester: Pytester
             import pytest
             from test_suite.scheduler.states import State
 
-            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL, bridge_only=True)
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL)
             def test_first_branch():
                 pass
 
-            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.DEPLOYED, bridge_only=True)
+            @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.DEPLOYED)
             def test_second_branch():
                 pass
 
@@ -588,9 +621,9 @@ def test_incompatible_destinations_skip_only_unreachable_test(pytester: Pytester
         )
     )
 
-    result = pytester.runpytest("-v", "-rs", "--current-state", "no_controller")
+    result = pytester.runpytest("-v", "-rs", "--current-state", "no_controller", "-k", "not branch")
 
-    result.assert_outcomes(passed=3, skipped=1)
+    result.assert_outcomes(passed=3, skipped=1, deselected=2)
     result.stdout.fnmatch_lines(
         ["*test_second_destination PASSED*", "*test_third_destination PASSED*", "*test_first_destination SKIPPED*"]
     )
