@@ -184,16 +184,45 @@ if (( ${#tools[@]} )); then
 fi
 if (( ${#packages[@]} )); then
     if [[ " ${packages[*]} " == *" snap:juju "* ]]; then
-        if [[ -n "${CIT_JUJU_VERSION:-}" ]]; then
+        if [[ -n "${JUJU_VERSION:-}" ]]; then
             filtered_packages=()
             for package in "${packages[@]}"; do
                 [[ "$package" == snap:juju ]] || filtered_packages+=("$package")
             done
             packages=("${filtered_packages[@]}")
-            if (( ${#dry_run[@]} )); then
-                die "--dry-run does not support a pinned Juju version"
+            [[ "$JUJU_VERSION" =~ ^[0-9][A-Za-z0-9.+-]*$ ]] || die "Invalid Juju version: $JUJU_VERSION"
+            info="$(LC_ALL=C snap info juju)"
+            selection="$(awk -v version="$JUJU_VERSION" '
+                $1 == "channels:" { channels = 1; next }
+                channels && $1 ~ /^[^:]+\/[^:]+:$/ && $2 == version && $4 ~ /^\([0-9]+\)$/ {
+                    gsub(/[()]/, "", $4); print $4, $6; exit
+                }
+            ' <<< "$info")"
+            [[ -n "$selection" ]] || die "Juju version $JUJU_VERSION is not available in the Snap Store channel map"
+            read -r revision confinement <<< "$selection"
+            classic=()
+            case "$confinement" in
+                classic) classic=(--classic) ;;
+                -) ;;
+                *) die "Unsupported Juju snap confinement: $confinement" ;;
+            esac
+            echo "Juju $JUJU_VERSION resolves to snap revision $revision"
+            if (( ${#dry_run[@]} == 0 )); then
+                if snap list juju >/dev/null 2>&1; then
+                    installed_revision="$(snap list juju | awk 'NR == 2 {print $3}')"
+                    if [[ "$installed_revision" != "$revision" ]]; then
+                        sudo snap refresh juju --revision="$revision" "${classic[@]}"
+                    fi
+                else
+                    sudo snap install juju --revision="$revision" "${classic[@]}"
+                fi
+                sudo snap refresh --hold juju
+                actual="$(juju version)"
+                suffix="${actual#"$JUJU_VERSION"}"
+                arch="$(dpkg --print-architecture)"
+                [[ "$actual" == "$JUJU_VERSION" || "$suffix" =~ ^-[A-Za-z0-9_.]+-${arch}$ ]] ||
+                    die "Expected Juju client $JUJU_VERSION, got $actual"
             fi
-            python3 scripts/helpers/install_juju_version.py "$CIT_JUJU_VERSION"
         else
             saved_config="$(realpath -m "${XDG_CONFIG_HOME:-$HOME/.config}/charm-integration-testing/juju.toml")"
             case "$saved_config" in
