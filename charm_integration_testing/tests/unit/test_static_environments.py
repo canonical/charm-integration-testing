@@ -29,6 +29,10 @@ def test_static_environments_have_valid_feature_and_cmr_metadata() -> None:
 
         sharing = environment["cmr-slot-sharing"]
         assert sharing in CMR_SLOT_SHARING_VALUES, name
+        if name.startswith(("ps6-", "ps7-")):
+            expected_group = "ps6-stg" if name.startswith("ps6-sqa-stg_") else name.split("-", maxsplit=1)[0]
+            assert group == expected_group, name
+            assert sharing == "forbidden", name
         groups.setdefault(group, []).append((name, sharing))
 
     for group, members in groups.items():
