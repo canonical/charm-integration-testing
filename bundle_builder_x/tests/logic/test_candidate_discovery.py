@@ -52,14 +52,26 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
     storage = make_charm(
         "storage",
         endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
-    ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    ).model_copy(
+        update={
+            "assumes": CharmAssumesEntry(
+                all_of=frozenset(
+                    {
+                        CharmAssumesEntry(feature="s3-api"),
+                        CharmAssumesEntry(feature="unsupported-example"),
+                        CharmAssumesEntry(feature="juju"),
+                    }
+                )
+            )
+        }
+    )
     neighbor = make_charm("neighbor")
     spec = SpecFile(
         models=[
             ModelSpec(
                 name="target",
                 applications={"worker": AppSpec(charm="worker")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "unsupported-example"}),
             ),
             ModelSpec(
                 name="neighbor",
@@ -73,7 +85,9 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
     bundles = {bundle.model: bundle for bundle in solution.bundles}
 
     assert {app.charm.name for app in bundles["target"].applications.values()} == {"worker", "storage"}
-    assert bundles["target"].required_features == frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"})
+    assert bundles["target"].required_features == frozenset(
+        {"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "unsupported-example", "juju"}
+    )
     assert bundles["neighbor"].required_features == frozenset({"lxd-api", "arch=amd64", "juju=3.6.4"})
 
 
