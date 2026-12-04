@@ -1,4 +1,11 @@
-def test_downgrade_revision(target_downgrade_revision, charmhub_client):
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+
+from typing import Any
+
+
+def test_downgrade_revision(target_downgrade_revision: int, charmhub_client: Any) -> None:
     from bundle_builder_x import JujuVersion
 
     assert target_downgrade_revision == 50
