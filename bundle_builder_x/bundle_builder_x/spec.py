@@ -11,7 +11,7 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .features import model_features
+from .features import validate_model_features
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -102,7 +102,7 @@ class ModelSpec(BaseModel):
     def _validate_features(self) -> ModelSpec:
         if self.features is None:
             return self
-        model_features(self.features)
+        validate_model_features(self.features, allow_channel=True)
         return self
 
     @property

@@ -49,6 +49,7 @@ from .domain import (
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
 from .release_errors import CharmReleaseNotFoundException
+from .snapstore import SnapstoreClient
 from .spec import SpecFile
 from .timing import NullTimeline, Timeline
 
@@ -113,12 +114,13 @@ class BundleBuilder:
         logger: logging.Logger = logging.getLogger(__name__),
         timeline: Timeline | None = None,
         optimize_timeout: timedelta = _DEFAULT_OPTIMIZE_TIMEOUT,
+        snapstore_client: SnapstoreClient | None = None,
     ):
         self.charmhub_client = charmhub_client
         self.logger = logger
         self.timeline = (timeline if timeline is not None else NullTimeline()).child("builder")
         self.optimize_timeout = optimize_timeout
-        self._domain_builder = DomainBuilder()
+        self._domain_builder = DomainBuilder(snapstore_client if snapstore_client is not None else SnapstoreClient())
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots: dict[int, int] = {}
 

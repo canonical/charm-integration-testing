@@ -8,8 +8,8 @@ from .juju_version import JujuVersion
 _SUBSTRATES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
 
 
-def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:
-    """Validate a role's features and return its platform, architecture and Juju version."""
+def validate_model_features(features: frozenset[str], *, allow_channel: bool = False) -> tuple[str, str, str]:
+    """Validate a role's features and return its substrate, architecture and Juju input."""
     substrates = features.intersection(_SUBSTRATES)
     if len(substrates) != 1:
         raise ValueError("features must contain exactly one substrate")
@@ -19,6 +19,14 @@ def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:
         if len(matches) != 1 or not matches[0]:
             raise ValueError(f"features must contain exactly one non-empty {key}= value")
         values[key] = matches[0]
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", values["juju"], re.ASCII):
+    if not (allow_channel and "/" in values["juju"]) and not re.fullmatch(
+        r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", values["juju"], re.ASCII
+    ):
         raise ValueError("juju= must contain a concrete major.minor.patch version")
-    return "kubernetes" if "k8s-api" in features else "machine", values["arch"], JujuVersion.parse(values["juju"])
+    return "kubernetes" if "k8s-api" in features else "machine", values["arch"], values["juju"]
+
+
+def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:
+    """Return a role's platform, architecture and resolved Juju version."""
+    platform, arch, juju = validate_model_features(features)
+    return platform, arch, JujuVersion.parse(juju)
