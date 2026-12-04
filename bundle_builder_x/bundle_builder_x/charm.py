@@ -50,7 +50,7 @@ class CharmAssumesEntry(BaseModel):
         if not self.satisfied_by(juju_version, features):
             raise ValueError(f"Cannot report features for unsatisfied assumptions: {self.describe()}")
         result: set[str] = set()
-        if self.feature is not None and self.feature != "juju" and not self.feature.startswith("unsupported-"):
+        if self.feature is not None:
             result.add(self.feature)
         if self.all_of is not None:
             for entry in self.all_of:
