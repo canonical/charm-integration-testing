@@ -44,7 +44,7 @@ class _FeatureCatalog(CharmhubClientStub):
         return self._ensure_compatibility(charm, juju_version, platform, features)
 
 
-def test_services_include_only_selected_dependencies_in_each_model() -> None:
+def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
     worker = make_charm(
         "worker",
         endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
@@ -73,8 +73,8 @@ def test_services_include_only_selected_dependencies_in_each_model() -> None:
     bundles = {bundle.model: bundle for bundle in solution.bundles}
 
     assert {app.charm.name for app in bundles["target"].applications.values()} == {"worker", "storage"}
-    assert bundles["target"].services == frozenset({"s3-api"})
-    assert bundles["neighbor"].services == frozenset()
+    assert bundles["target"].required_features == frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"})
+    assert bundles["neighbor"].required_features == frozenset({"lxd-api", "arch=amd64", "juju=3.6.4"})
 
 
 @pytest.mark.parametrize(
@@ -106,7 +106,7 @@ def test_offering_more_services_never_breaks_a_successful_build(extra_features: 
         with pytest.raises(UncompletableBundleError):
             builder.build(spec)
     else:
-        assert builder.build(spec).bundles[0].services == frozenset({"s3-api"})
+        assert builder.build(spec).bundles[0].required_features == base | {"s3-api"}
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])
