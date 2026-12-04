@@ -274,7 +274,7 @@ When given a test execution, map parameters to `mise run test:suite --` inputs:
 | `revision` | `--target-revision` | Charm revision to test |
 | `channel` | `--target-channel` | Charm channel (edge, beta, stable) |
 | `execution_id` | N/A | Used for logging/tracking |
-| `juju_channel` | `mise run juju:channel` | Select the client before provisioning; not a pytest option |
+| `juju_channel` | `mise run juju:use` | Select the client before provisioning; not a pytest option |
 
 Before provisioning, follow
 [Juju client selection](../../../CONTRIBUTING.md#selecting-the-juju-client)

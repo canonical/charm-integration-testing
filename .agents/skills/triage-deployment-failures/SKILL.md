@@ -127,7 +127,7 @@ and does not change the outcome. A pass or non-reproduction alone is not a fix.
 3. **Reproduce each representative**; this is the reproduction
    `triage-result` calls for. Use [test-reproduce](../test-reproduce/SKILL.md).
    State the mode per signature so it does not ask each time; its own gates still apply. Before its
-   preview, select the original Juju channel with `mise run juju:channel`;
+   preview, select the original Juju channel with `mise run juju:use`;
    report a mismatch as a material difference. Bundles using `s3-integrator`
    need local S3 (`setup-s3`).
    - **Replay (first):** `original-saved-bundle`. Live data (e.g. Charmhub

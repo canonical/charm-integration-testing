@@ -38,7 +38,11 @@ runs:
       env:
         REQUESTED_CHANNEL: ${{ inputs.juju-channel }}
         REQUESTED_REVISION: ${{ inputs.juju-revision }}
-      run: mise run juju:channel -- "$REQUESTED_CHANNEL" "$REQUESTED_REVISION"
+      run: |-
+        args=()
+        if [[ -n "$REQUESTED_CHANNEL" ]]; then args+=(--channel "$REQUESTED_CHANNEL"); fi
+        if [[ -n "$REQUESTED_REVISION" ]]; then args+=(--revision "$REQUESTED_REVISION"); fi
+        mise run juju:use -- "${args[@]}"
     - name: Set up environment
       shell: bash
       env:

@@ -65,10 +65,10 @@ Remove a conflicting legacy `openstack` snap manually before installing
 To select a persistent Juju client channel on this machine:
 
 ```bash
-mise run juju:channel -- 4/stable
-mise run juju:channel                  # Show the saved channel or repository default
-juju version                          # Check the actual installed client
-mise run juju:channel -- --reset       # Remove the selection and apply the default
+mise run juju:use -- --channel 4/stable
+mise run juju:use                  # Show the saved selection or repository default
+juju version                       # Check the actual installed client
+mise run juju:use -- --reset       # Remove the selection and apply the default
 ```
 
 The selection is saved outside the checkout at
@@ -86,7 +86,7 @@ Channels are not revision pins and do not change controllers or agents; use fres
 test controllers when trying another major version.
 
 To install a pinned snap revision, pass the channel and revision to
-`mise run juju:channel -- <channel> <revision>`, or use the `setup-mise`
+`mise run juju:use -- --channel <channel> --revision <revision>`, or use the `setup-mise`
 action's `juju-channel` and `juju-revision` inputs. The selection persists for
 later setup runs; selecting a channel without a revision clears the saved pin.
 Pinned installs hold the snap until released with `sudo snap refresh --unhold juju`.

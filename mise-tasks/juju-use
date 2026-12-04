@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Show, select or reset this machine's Juju client channel"
-#MISE alias="juju:channel"
+#MISE description="Show, select or reset this machine's Juju client"
+#MISE alias="juju:use"
 #MISE raw_args=true
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
@@ -30,7 +30,7 @@ setup_for_channel() {
         return 1
     fi
     if [[ -n "$revision" ]] && ! mise config set --file "$config_file" --type string \
-        'bootstrap.packages."snap:juju".version' "$revision"; then
+        'vars.revision' "$revision"; then
         rm -f "$config_file"
         rmdir "$(dirname "$config_file")" "$config_home"
         return 1
@@ -44,7 +44,7 @@ setup_for_channel() {
 if (( $# == 0 )); then
     if [[ -f "$saved_config" ]]; then
         printf 'Saved Juju selection:\n'
-        mise config get --file "$saved_config" 'bootstrap.packages."snap:juju"'
+        mise config get --file "$saved_config"
         printf 'Configuration: %s\n' "$saved_config"
     else
         printf 'Repository Juju channel: '
@@ -54,9 +54,29 @@ elif (( $# == 1 )) && [[ "$1" == "--reset" ]]; then
     default_channel="$(mise config get --file "$project_root/mise.toml" 'bootstrap.packages."snap:juju".channel')"
     setup_for_channel "$default_channel"
     rm -f "$saved_config"
-elif (( $# == 1 || $# == 2 )) && [[ "$1" != -* ]]; then
-    channel="$1"
-    revision="${2:-}"
+else
+    channel=""
+    revision=""
+    while (( $# )); do
+        case "$1" in
+            --channel|--revision)
+                option="$1"
+                if (( $# < 2 )) || [[ -z "$2" || "$2" == -* ]]; then
+                    echo "$option requires a value" >&2
+                    exit 1
+                fi
+                case "$option" in
+                    --channel) channel="$2" ;;
+                    --revision) revision="$2" ;;
+                esac
+                shift 2
+                ;;
+            *)
+                echo "Usage: mise run juju:use -- [--channel CHANNEL] [--revision REVISION] | --reset" >&2
+                exit 1
+                ;;
+        esac
+    done
     [[ -z "$revision" || "$revision" =~ ^[1-9][0-9]*$ ]] || {
         echo "Invalid Juju snap revision: $revision" >&2
         exit 1
@@ -77,12 +97,8 @@ elif (( $# == 1 || $# == 2 )) && [[ "$1" != -* ]]; then
     mise config set --file "$pending_config" --type string \
         'bootstrap.packages."snap:juju".channel' "$channel"
     if [[ -n "$revision" ]]; then
-        mise config set --file "$pending_config" --type string \
-            'bootstrap.packages."snap:juju".version' "$revision"
+        mise config set --file "$pending_config" --type string 'vars.revision' "$revision"
     fi
     mv "$pending_config" "$saved_config"
     printf 'Saved Juju channel %s in %s\n' "$channel" "$saved_config"
-else
-    echo "Usage: mise run juju:channel -- [CHANNEL [REVISION]|--reset]" >&2
-    exit 1
 fi

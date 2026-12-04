@@ -198,10 +198,9 @@ if (( ${#packages[@]} )); then
         fi
         revision=""
         if [[ -f "$saved_config" ]]; then
-            # Mise cannot apply snap revision pins; setup interprets this field itself.
-            if revision="$(mise config get --file "$saved_config" 'bootstrap.packages."snap:juju".version' 2>&1)"; then
+            if revision="$(mise config get --file "$saved_config" 'vars.revision' 2>&1)"; then
                 :
-            elif [[ "$revision" == *'Key not found: bootstrap.packages."snap:juju".version'* ]]; then
+            elif [[ "$revision" == *'Key not found: vars.revision'* ]]; then
                 revision=""
             else
                 die "$revision"
@@ -214,20 +213,15 @@ if (( ${#packages[@]} )); then
                 [[ "$package" == snap:juju ]] || filtered_packages+=("$package")
             done
             packages=("${filtered_packages[@]}")
-            classic=()
-            case "$channel" in
-                2.9|2.9/*) classic=(--classic) ;;
-            esac
             operation=install
             if snap list juju >/dev/null 2>&1; then
                 operation=refresh
             fi
             if (( ${#dry_run[@]} )); then
-                printf 'sudo snap %s juju --revision=%s --channel=%s' "$operation" "$revision" "$channel"
-                printf ' %s' "${classic[@]}"
-                printf '\nsudo snap refresh --hold juju\n'
+                printf 'sudo snap %s juju --revision=%s --channel=%s\n' "$operation" "$revision" "$channel"
+                printf 'sudo snap refresh --hold juju\n'
             else
-                sudo snap "$operation" juju --revision="$revision" --channel="$channel" "${classic[@]}"
+                sudo snap "$operation" juju --revision="$revision" --channel="$channel"
                 sudo snap refresh --hold juju
             fi
         elif [[ -f "$saved_config" ]]; then
