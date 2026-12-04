@@ -85,7 +85,8 @@ The action does not use a `JUJU_CHANNEL` environment variable.
 Channels are not revision pins and do not change controllers or agents; use fresh
 test controllers when trying another major version.
 
-To install an exact version locally, run `JUJU_VERSION=<version> mise run setup`.
+To install an exact version locally, run
+`JUJU_VERSION=<version> mise run setup -- --packages snap:juju`.
 Pinned installs hold the snap until released with `sudo snap refresh --unhold juju`.
 
 ## Linting and Formatting
