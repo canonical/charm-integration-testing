@@ -60,12 +60,8 @@ overrides:
               - risk: edge
       - ubuntu_version: '24.04'
     requires:
-      pod-defaults:
-        optional: true  # No data is sent if disconnected (resource_dispatcher/v0/kubernetes_manifests.py).
       dashboard-links:
         optional: true  # Adds only a dashboard sidebar link (src/charm.py).
-      secrets:
-        optional: true  # No data is sent if disconnected (resource_dispatcher/v0/kubernetes_manifests.py).
     provides:
       mlflow-client:
         optional: true  # Client grants are handled on related requests (src/charm.py::_reconcile_mlflow_client_grants).
