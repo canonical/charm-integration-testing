@@ -8,7 +8,7 @@ individual entries may override fields.
 
 The top-level ``environments`` mapping contains these fields on each entry.
 Every entry must define ``github-runner``, ``platform``, ``setup-mode``,
-``cloud``, ``arch``, ``features``, ``cmr-group``, and ``cmr-slot-sharing``.
+``cloud``, ``arch``, ``features``, and ``cmr-slot-sharing``.
 Other fields may be omitted when they are not needed. Secret fields name
 GitHub Actions secrets; credential values do not belong in this file.
 
@@ -16,7 +16,9 @@ GitHub Actions secrets; credential values do not belong in this file.
    Runner configuration key from ``static/github-runners.yaml``.
 
 ``platform``
-   Substrate type: ``kubernetes`` or ``machine``.
+   Deprecated substrate type: ``kubernetes`` or ``machine``. Features such as
+   ``k8s-api`` and ``lxd-api`` replace it. Retained until setup and scheduler
+   consumers stop reading it; removal is tracked in #1414.
 
 ``setup-mode``
    ``local`` provisions local services on the runner; ``remote`` connects to a
@@ -30,8 +32,9 @@ GitHub Actions secrets; credential values do not belong in this file.
    credentials, respectively. Include the names needed by the selected cloud.
 
 ``arch``
-   Architecture of models created in the environment. The corresponding
-   ``arch=<value>`` feature must match.
+   Deprecated architecture field. Use the ``arch=<value>`` feature instead.
+   Retained until setup and scheduler consumers stop reading it; removal is
+   tracked in #1414.
 
 ``features``
    Capabilities offered by the environment, using Juju ``assumes``-style
@@ -42,9 +45,10 @@ GitHub Actions secrets; credential values do not belong in this file.
    and its CI check are tracked in #1431.
 
 ``cmr-group``
-   Group of environments compatible for cross-model relation (CMR) placement.
-   Members must have compatible network connectivity, runner type, and
-   cross-controller support.
+   Optional group of environments compatible for cross-model relation (CMR)
+   placement. Members must have compatible network connectivity, runner type,
+   and cross-controller support. When omitted, the environment cannot pair
+   with any other environment.
 
 ``cmr-slot-sharing``
    CMR placement mode: ``required`` puts both roles on one slot, ``forbidden``

@@ -157,20 +157,15 @@ environments:
     cloud: local-k8s
     arch: amd64
     features: [k8s-api, lxd-api, s3-api, arch=amd64]
-    cmr-group: github-runner-k8s
     cmr-slot-sharing: required
   github-runner-k8s-2:
     <<: *github-runner-k8s
-    cmr-group: github-runner-k8s-2
   github-runner-k8s-3:
     <<: *github-runner-k8s
-    cmr-group: github-runner-k8s-3
   github-runner-k8s-4:
     <<: *github-runner-k8s
-    cmr-group: github-runner-k8s-4
   github-runner-k8s-5:
     <<: *github-runner-k8s
-    cmr-group: github-runner-k8s-5
   github-runner-lxd: &github-runner-lxd
     github-runner: github-hosted-local
     platform: machine
@@ -179,17 +174,12 @@ environments:
     cloud: localhost
     arch: amd64
     features: [k8s-api, lxd-api, s3-api, arch=amd64]
-    cmr-group: github-runner-lxd
     cmr-slot-sharing: required
   github-runner-lxd-2:
     <<: *github-runner-lxd
-    cmr-group: github-runner-lxd-2
   github-runner-lxd-3:
     <<: *github-runner-lxd
-    cmr-group: github-runner-lxd-3
   github-runner-lxd-4:
     <<: *github-runner-lxd
-    cmr-group: github-runner-lxd-4
   github-runner-lxd-5:
     <<: *github-runner-lxd
-    cmr-group: github-runner-lxd-5
