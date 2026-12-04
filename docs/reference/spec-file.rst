@@ -84,8 +84,9 @@ Model
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. Combining ``features`` with explicit
-       ``platform``, ``arch``, or ``juju`` is an error.
+       ``juju=<version>`` or ``juju=<channel>``. Channels are resolved through
+       Snap Store; scheduler planning supplies concrete versions. Combining
+       ``features`` with explicit ``platform``, ``arch``, or ``juju`` is an error.
    * - ``controller``
      - no
      - --

@@ -130,15 +130,21 @@ class ModelSpec(BaseModel):
         for key in ("arch", "juju"):
             value = feature_value(self.features, key)
             if key == "juju":
-                if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
-                    raise ValueError("juju= must contain a concrete major.minor.patch version")
-                JujuVersion.parse(value)
+                if "/" not in value:
+                    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
+                        raise ValueError("juju= must contain a channel or concrete major.minor.patch version")
+                    JujuVersion.parse(value)
         if "platform" in self.model_fields_set and self.platform != self.effective_platform:
             raise ValueError("platform conflicts with features")
         if "arch" in self.model_fields_set and self.arch != self.effective_arch:
             raise ValueError("arch conflicts with features")
-        if "juju" in self.model_fields_set and JujuVersion.parse(self.juju) != JujuVersion.parse(self.effective_juju):
-            raise ValueError("juju conflicts with features")
+        if "juju" in self.model_fields_set:
+            effective = self.effective_juju
+            if "/" in self.juju or "/" in effective:
+                if self.juju != effective:
+                    raise ValueError("juju conflicts with features")
+            elif JujuVersion.parse(self.juju) != JujuVersion.parse(effective):
+                raise ValueError("juju conflicts with features")
         return self
 
     @property

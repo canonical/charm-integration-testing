@@ -8,9 +8,11 @@ import pytest
 import yaml
 
 from bundle_builder_x.domain_builder import (
+    DomainBuilder,
     applications_from_spec,
     classify_integrations,
 )
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import (
     AppSpec,
     IntegrationSpec,
@@ -193,13 +195,38 @@ class TestModelSpec:
             )
         assert not caught
 
+    @pytest.mark.parametrize(("juju", "expected_calls"), [("3/stable", ["3/stable"]), ("3.6.4", [])])
+    def test_domain_resolves_channels_only(self, juju: str, expected_calls: list[str]) -> None:
+        class SnapstoreStub(SnapstoreClient):
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def resolve_snap_version(self, snap: str, channel: str) -> str:
+                assert snap == "juju"
+                self.calls.append(channel)
+                return "3.6.4"
+
+        client = SnapstoreStub()
+        spec = SpecFile(
+            models=[
+                ModelSpec(
+                    name="model",
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={juju}"}),
+                    applications={"app": AppSpec(charm="c")},
+                )
+            ]
+        )
+        model = next(iter(DomainBuilder(client).build(spec).models.values()))
+        assert client.calls == expected_calls
+        assert "juju=3.6.4" in model.offered_features
+        assert "juju=3/stable" not in model.offered_features
+
     @pytest.mark.parametrize(
         "features",
         [
             {"arch=amd64", "juju=3.6.4"},
             {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
             {"k8s-api", "juju=3.6.4"},
-            {"k8s-api", "arch=amd64", "juju=3/stable"},
             {"k8s-api", "arch=amd64", "juju=3.6"},
             {"k8s-api", "arch=amd64"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
