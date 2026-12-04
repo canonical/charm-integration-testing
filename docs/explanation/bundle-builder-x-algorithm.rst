@@ -201,8 +201,8 @@ Key properties
   to find the optimal solution within the bounded domain. If that times out, it
   falls back to iterative descent: a ``z3.Solver`` loop that minimizes charm cost
   first (phase 1), integration count with charm cost fixed (phase 2), and total
-  unit count (phase 3), and optional configuration settings (phase 4), keeping
-  earlier costs fixed. Each step issues a SAT query with a tighter bound.
+  unit count with both earlier costs fixed (phase 3). Each step issues a SAT query
+  with a tighter bound.
 - **Repeatable expansion** -- candidate ordering and the feasibility solver seed
   are fixed so the chosen expansion path is repeatable.
 - **Failure diagnostics** -- when the problem is unsatisfiable, the unsat core is

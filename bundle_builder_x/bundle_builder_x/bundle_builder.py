@@ -1025,18 +1025,6 @@ class BundleBuilder:
         )
         return charm_cost_expr, integration_cost_expr, num_units_cost_expr
 
-    @staticmethod
-    def _optional_config_cost(domain: Domain) -> z3.ArithRef:
-        return z3.Sum(
-            [
-                z3.If(z3.And(charm.exists, cfg.isset_var), 1, 0)
-                for charm in domain.charms
-                for cfg in charm.config.values()
-                if cfg.isset_var is not None
-            ]
-            + [z3.IntVal(0)]
-        )
-
     def _optimize_solution(
         self,
         domain: Domain,
@@ -1076,7 +1064,6 @@ class BundleBuilder:
         opt.minimize(charm_cost_expr)
         opt.minimize(integration_cost_expr)
         opt.minimize(num_units_cost_expr)
-        opt.minimize(self._optional_config_cost(domain))
         result = opt.check()
         if result == z3.sat:
             self.logger.info("z3.Optimize found optimal solution")
@@ -1101,7 +1088,7 @@ class BundleBuilder:
         initial_model: z3.ModelRef | None,
         extra_constraints: list[z3.BoolRef] | None,
     ) -> z3.ModelRef:
-        """Minimize charm, integration, unit and optional config costs via SAT descent.
+        """Minimize cost via three-phase SAT descent (charm cost, integration count, unit count).
 
         Each step gets the full optimize_timeout because each check is independently
         hard; a tight per-step budget would cause premature timeouts before the solver
@@ -1233,31 +1220,6 @@ class BundleBuilder:
             else:
                 solver.pop()
                 self.logger.warning("Optimizer timed out during unit count minimization; integration count is optimal")
-                break
-
-        # Phase 4: keep earlier costs fixed and leave optional configs unset when possible.
-        final_units_cost = eval_units_cost(model)
-        config_cost_expr = self._optional_config_cost(domain)
-        iterations = 0
-        while True:
-            current_cost = model.eval(config_cost_expr, model_completion=True).as_long()
-            solver.push()
-            solver.add(charm_cost_expr == z3.IntVal(final_charm_cost))
-            solver.add(integration_cost_expr == z3.IntVal(final_int_cost))
-            solver.add(num_units_cost_expr == z3.IntVal(final_units_cost))
-            solver.add(config_cost_expr < z3.IntVal(current_cost))
-            result = solver.check()
-            if result == z3.sat:
-                model = solver.model()
-                solver.pop()
-                iterations += 1
-            elif result == z3.unsat:
-                solver.pop()
-                self.logger.info(f"Optimal optional config count found: {current_cost} ({iterations} descent step(s))")
-                break
-            else:
-                solver.pop()
-                self.logger.warning("Optimizer timed out during optional config minimization")
                 break
 
         return model
