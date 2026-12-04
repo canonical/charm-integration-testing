@@ -1,7 +1,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import warnings
 from pathlib import Path
 
 import pytest
@@ -161,40 +160,6 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    @pytest.mark.parametrize("field", ["arch", "platform", "juju"])
-    def test_features_cannot_be_combined_with_legacy_fields(self, field: str) -> None:
-        with pytest.raises(ValueError, match="features cannot be combined"):
-            ModelSpec.model_validate(
-                {
-                    "applications": {"app": {"charm": "c"}},
-                    "features": {"k8s-api", "arch=amd64", "juju=3.6.4"},
-                    field: {"arch": "amd64", "platform": "kubernetes", "juju": "3/stable"}[field],
-                }
-            )
-
-    @pytest.mark.parametrize(
-        ("field", "value", "replacement"),
-        [
-            ("platform", "kubernetes", "k8s-api"),
-            ("arch", "amd64", "arch=<arch>"),
-            ("juju", "3/stable", "juju=<version>"),
-        ],
-    )
-    def test_explicit_legacy_fields_warn(self, field: str, value: str, replacement: str) -> None:
-        with pytest.warns(DeprecationWarning, match=replacement):
-            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, field: value})
-
-    def test_implicit_legacy_defaults_do_not_warn(self) -> None:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", DeprecationWarning)
-            spec = ModelSpec(applications={"app": AppSpec(charm="c")})
-            assert (spec.effective_platform, spec.effective_arch, spec.effective_juju) == (
-                "kubernetes",
-                "amd64",
-                "3/stable",
-            )
-        assert not caught
-
     def test_channel_must_resolve_to_concrete_version(self) -> None:
         class SnapstoreStub(SnapstoreClient):
             def resolve_snap_version(self, snap: str, channel: str) -> str:
@@ -253,14 +218,23 @@ class TestModelSpec:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
 
+    @pytest.mark.parametrize("legacy_field", ["platform", "arch", "juju"])
+    def test_rejects_legacy_role_fields(self, legacy_field: str) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
+            ModelSpec.model_validate(
+                {
+                    "applications": {"app": {"charm": "c"}},
+                    "features": {"k8s-api", "arch=amd64", "juju=3.6.4"},
+                    legacy_field: "legacy",
+                }
+            )
+
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
         spec = ModelSpec(applications={"my-app": AppSpec(charm="my-charm")})
         # THEN defaults are applied
         assert spec.name is None
-        assert spec.arch == "amd64"
-        assert spec.platform == "kubernetes"
-        assert spec.juju == "3/stable"
+        assert spec.features is None
         assert spec.controller is None
         assert spec.admin == "admin"
         assert spec.integrations == []
@@ -402,7 +376,6 @@ class TestSpecFile:
                 ModelSpec(
                     name="model-b",
                     controller="lxd",
-                    platform="machine",
                     applications={"postgresql": AppSpec(charm="postgresql")},
                     integrations=[
                         IntegrationSpec(
@@ -682,7 +655,6 @@ class TestClassifyIntegrations:
         )
         model_b = ModelSpec(
             controller="lxd",
-            platform="machine",
             applications={"postgresql": AppSpec(charm="postgresql")},
         )
         all_models = {"model-a": model_a, "model-b": model_b}

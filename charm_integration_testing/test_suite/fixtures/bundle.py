@@ -23,9 +23,6 @@ from bundle_builder_x import (
     SpecFile,
     UnsatisfiableBundleError,
 )
-from bundle_builder_x import (
-    JujuVersion as BundleJujuVersion,
-)
 
 from ..scheduler.states import State
 
@@ -159,9 +156,6 @@ def target_resolved_charm(
         juju_cli_version: JujuVersion = request.getfixturevalue("juju_cli_version")
         return client.charm_from_store(
             charm_name=application.charm,
-            ubuntu_arch=arch,
-            platform=platform,
-            juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
             features=_legacy_offered_features(platform, arch, juju_cli_version),
             charm_track=(channel.track or None) if channel is not None else None,
             charm_risk=(channel.risk or None) if channel is not None else None,

@@ -67,26 +67,13 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - Deprecated. Use a substrate feature: ``k8s-api``, ``lxd-api``, or ``o7k-api``.
-   * - ``arch``
-     - no
-     - ``amd64``
-     - Deprecated. Use ``arch=<arch>`` in ``features``.
-   * - ``juju``
-     - no
-     - ``3/stable``
-     - Deprecated. Use ``juju=<version>`` in ``features``.
    * - ``features``
      - yes
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       ``juju=<version>`` or ``juju=<channel>``. Channels are resolved through
-       Snap Store; scheduler planning supplies concrete versions. Combining
-       ``features`` with explicit ``platform``, ``arch``, or ``juju`` is an error.
+       ``juju=<version>`` or ``juju=<channel>``. Channels are resolved
+       through Snap Store; scheduler planning supplies concrete versions.
    * - ``controller``
      - no
      - --

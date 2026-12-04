@@ -9,7 +9,6 @@ from juju import JujuApplicationInfo, JujuBackend, JujuExtension, JujuModelHandl
 from utils.legacy_features import legacy_offered_features
 
 from bundle_builder_x import CharmhubClient
-from bundle_builder_x import JujuVersion as BundleJujuVersion
 
 # Charms that need a reconciling istio-k8s control plane to reach "active", with no Juju
 # relation to express the dependency.
@@ -91,9 +90,6 @@ class IstioMeshExtension(JujuExtension):
         version = self.juju.version(model)
         charm = self.charmhub_client.charm_from_store(
             charm_name=ISTIO_CONTROL_PLANE_CHARM,
-            ubuntu_arch=arch,
-            platform="kubernetes",
-            juju_version=BundleJujuVersion.parse(str(version)),
             features=legacy_offered_features("kubernetes", arch, version),
         )
         try:

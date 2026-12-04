@@ -68,9 +68,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 model_ref: DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     applications={"app": DomainApplication(charm="app")},
                 )
             }
@@ -88,9 +85,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"my-pg": DomainApplication(charm="postgresql-k8s")},
                 )
@@ -118,9 +112,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                 )
             }
@@ -147,9 +138,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                 )
             }
@@ -195,9 +183,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications=apps,
                     application_integrations=[
@@ -249,17 +234,11 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="provider-model"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"pg": DomainApplication(charm="postgresql-k8s")},
                     controller="lxd",
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"app": DomainApplication(charm="app")},
                     application_integrations=[cmr_integration],
@@ -328,18 +307,12 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="target-model", controller="target-controller"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     ref=ModelRef(name="target-model", controller="target-controller"),
                     applications={"target": DomainApplication(charm="prometheus-k8s")},
                     application_integrations=[cmr_integration],
                 ),
                 ModelRef(name="neighbor-model", controller="neighbor-controller"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     ref=ModelRef(name="neighbor-model", controller="neighbor-controller"),
                     applications={"neighbor": DomainApplication(charm="prometheus-k8s")},
@@ -422,18 +395,12 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="target-model", controller="target-controller"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     ref=ModelRef(name="target-model", controller="target-controller"),
                     applications={"target": DomainApplication(charm="prometheus-k8s")},
                     application_integrations=[cmr_integration],
                 ),
                 ModelRef(name="neighbor-model", controller="neighbor-controller"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     ref=ModelRef(name="neighbor-model", controller="neighbor-controller"),
                     applications={"neighbor": DomainApplication(charm="prometheus-k8s")},
@@ -478,9 +445,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"vault": DomainApplication(charm="vault-k8s")},
                 )
@@ -506,9 +470,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"worker": DomainApplication(charm="temporal-worker-k8s")},
                 )
@@ -539,9 +500,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"worker": DomainApplication(charm="temporal-worker-k8s")},
                 )
@@ -573,9 +531,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"worker": DomainApplication(charm="temporal-worker-k8s")},
                 )
@@ -604,9 +559,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"worker": DomainApplication(charm="temporal-worker-k8s")},
                 )
@@ -658,25 +610,16 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="provider-a"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"pg": DomainApplication(charm="postgresql-k8s")},
                     ref=ModelRef(controller="lxd"),
                 ),
                 ModelRef(name="provider-b"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"pg": DomainApplication(charm="postgresql-k8s")},
                     ref=ModelRef(controller="lxd"),
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "app-a": DomainApplication(charm="app"),
@@ -733,9 +676,6 @@ class TestExtractSingleModel:
         domain = _make_domain(
             {
                 ModelRef(name="provider-model"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "pg-a": DomainApplication(charm="postgresql-k8s"),
@@ -744,9 +684,6 @@ class TestExtractSingleModel:
                     ref=ModelRef(controller="lxd"),
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "app-a": DomainApplication(charm="app"),
@@ -782,16 +719,10 @@ class TestExtractMultiModel:
         domain = _make_domain(
             {
                 ModelRef(name="model-a"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"app-a": DomainApplication(charm="charm-a")},
                 ),
                 ModelRef(name="model-b"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={"app-b": DomainApplication(charm="charm-b")},
                 ),

@@ -28,6 +28,7 @@ from .charmhub_http import (
     UnparsableCharmException,
 )
 from .constraints_dsl import AnyExpr, DSLType, parse_constraint
+from .features import model_features
 from .juju_version import JujuVersion
 from .overrides import CharmEndpointOverrides, OverridesClient
 from .release_errors import (
@@ -76,6 +77,51 @@ class CharmhubClient:
         return sorted({CharmChannel.model_validate(entry.channel.name) for entry in info.channel_map})
 
     def charm_from_store(
+        self,
+        charm_name: str,
+        features: frozenset[str],
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        platform, ubuntu_arch, juju_version = model_features(features)
+        return self._charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            juju_version,
+            platform,
+            charm_track,
+            charm_risk,
+            charm_revision,
+            ubuntu_version,
+            charm_branch,
+            features | {"juju"},
+        )
+
+    def charm_metadata_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        """Fetch charm metadata without checking environment compatibility."""
+        return self._charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            charm_track=charm_track,
+            charm_risk=charm_risk,
+            charm_revision=charm_revision,
+            ubuntu_version=ubuntu_version,
+            charm_branch=charm_branch,
+        )
+
+    def _charm_from_store(
         self,
         charm_name: str,
         ubuntu_arch: str,
@@ -190,8 +236,9 @@ class CharmhubClient:
         return result
 
     def find_charms(
-        self, provides: str | None = None, requires: str | None = None, platform: str | None = None
+        self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
     ) -> set[str]:
+        platform = model_features(features)[0] if features is not None else None
         # juju-info is implicitly provided by every machine charm and is never declared
         # explicitly in most charm metadata. The charmhub find API returns 0 results for
         # provides=juju-info because principals don't publish that endpoint.

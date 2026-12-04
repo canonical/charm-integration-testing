@@ -12,7 +12,7 @@ from juju import JujuModelHandle, JujuVersion
 from test_suite.conftest import istio_mesh_extension
 
 from bundle_builder_x import Charm, CharmChannel, CharmhubClient
-from bundle_builder_x import JujuVersion as BundleJujuVersion
+from bundle_builder_x.features import model_features
 
 from ..extensions.shared import JujuStub as JujuStubBase
 
@@ -28,7 +28,7 @@ class CharmhubStub:
             channel=CharmChannel.model_validate("test-track/candidate"),
             revision=1,
             ubuntu_version="24.04",
-            ubuntu_arch=kwargs["ubuntu_arch"],
+            ubuntu_arch=model_features(kwargs["features"])[1],
             endpoints={},
             platforms=["kubernetes"],
         )
@@ -65,9 +65,6 @@ def test_resolves_channel_for_model_architecture_and_version(controller: str, tm
     assert charmhub.calls == [
         {
             "charm_name": "istio-k8s",
-            "ubuntu_arch": "amd64" if controller == "target" else "arm64",
-            "platform": "kubernetes",
-            "juju_version": BundleJujuVersion.parse("3.6.29" if controller == "target" else "3.6.24"),
             "features": frozenset(
                 {
                     "k8s-api",
