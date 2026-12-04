@@ -909,9 +909,9 @@ class BundleBuilder:
 
         fulfilling_charms: set[str] = set()
         if endpoint.type == EndpointType.REQUIRES:
-            fulfilling_charms = self.charmhub_client.find_charms(provides=endpoint.interface, features=model.features)
+            fulfilling_charms = self.charmhub_client.find_charms(provides=endpoint.interface)
         elif endpoint.type == EndpointType.PROVIDES:
-            fulfilling_charms = self.charmhub_client.find_charms(requires=endpoint.interface, features=model.features)
+            fulfilling_charms = self.charmhub_client.find_charms(requires=endpoint.interface)
 
         # Sort by priority, then name — `fulfilling_charms` is a set with per-process
         # randomized order, so a deterministic tiebreak is needed for repeatable builds.

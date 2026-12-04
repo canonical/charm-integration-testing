@@ -21,7 +21,6 @@ from bundle_builder_x import (
     DiagnosticEndpoint,
     FeatureMismatchDiagnostic,
     PeerChannelMismatchDiagnostic,
-    PlatformMismatchError,
     ReleaseRequest,
     ReleaseUnavailableError,
     ReleaseUnavailableKind,
@@ -32,28 +31,6 @@ from bundle_builder_x import (
 )
 
 from ..extensions.shared import NullJujuBackend
-
-
-def test_platform_mismatch_metadata_uses_atomic_stable_values() -> None:
-    error = PlatformMismatchError(
-        request=ReleaseRequest(
-            charm_name="aodh",
-            architecture="amd64",
-            platform="machine",
-            channel="latest/stable",
-        ),
-        requested_platform="machine",
-        supported_platforms=("kubernetes",),
-    )
-
-    entries = _release_resolution_metadata(error, "aodh")
-
-    assert entries == {
-        ("failure:build_bundle:release_resolution", "platform_mismatch"),
-        ("failure:build_bundle:release_resolution:charm", "aodh"),
-        ("failure:build_bundle:release_resolution:requested_platform", "machine"),
-        ("failure:build_bundle:release_resolution:supported_platform", "kubernetes"),
-    }
 
 
 def test_assumes_metadata_emits_one_atomic_value_per_requirement() -> None:
@@ -239,10 +216,10 @@ def test_release_resolution_metadata_reports_charm_when_request_is_unset() -> No
 
 
 def test_bundle_diagnostic_metadata_dispatches_every_public_variant() -> None:
-    release_error = PlatformMismatchError(
+    release_error = AssumesMismatchError(
         request=ReleaseRequest(charm_name="aodh", platform="machine"),
-        requested_platform="machine",
-        supported_platforms=("kubernetes",),
+        unmet_requirements=("feature=k8s-api",),
+        available_features=("lxd-api",),
     )
     diagnostics = [
         ApplicationReleaseDiagnostic(
@@ -304,7 +281,7 @@ def test_bundle_diagnostic_metadata_dispatches_every_public_variant() -> None:
         "katib-controller:service/kfp-viz:info",
     ) in entries
     assert ("failure:build_bundle:feature_mismatch:feature", "katib-service") in entries
-    assert ("failure:build_bundle:release_resolution", "platform_mismatch") in entries
+    assert ("failure:build_bundle:release_resolution", "assumes_mismatch") in entries
     assert ("failure:build_bundle:release_resolution:charm", "aodh") in entries
     assert (
         "failure:build_bundle:peer_channel_mismatch",

@@ -7,9 +7,8 @@ fetches charm metadata from Charmhub, and produces a bundle for each model.
 The Python ``Bundle.required_features`` attribute reports the model's substrate,
 architecture, Juju version and features required by selected charms, including
 dependencies. Offered features that are not needed are omitted.
-Charm metadata and platform overrides also imply substrate requirements:
-Kubernetes charms require ``k8s-api``; machine charms require either ``lxd-api``
-or ``o7k-api``. Explicit charm assumptions remain in effect.
+Charm assumptions, including overrides, determine substrate compatibility.
+Charms without substrate assumptions are compatible with every substrate.
 
 Structure
 ---------

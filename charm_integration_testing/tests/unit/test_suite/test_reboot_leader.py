@@ -22,7 +22,6 @@ def _charm(*, ha_units: int = 3, subordinate: bool = False) -> Charm:
         ubuntu_version="22.04",
         ubuntu_arch="amd64",
         endpoints={},
-        platforms=["machine"],
         subordinate=subordinate,
         ha_units=ha_units,
     )

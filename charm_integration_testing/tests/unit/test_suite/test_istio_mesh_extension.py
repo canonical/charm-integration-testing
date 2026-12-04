@@ -30,7 +30,6 @@ class CharmhubStub:
             ubuntu_version="24.04",
             ubuntu_arch=model_features(kwargs["features"])[1],
             endpoints={},
-            platforms=["kubernetes"],
         )
 
 

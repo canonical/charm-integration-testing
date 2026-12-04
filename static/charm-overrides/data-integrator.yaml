@@ -2,7 +2,6 @@
 # At least one database/service endpoint must be integrated.
 # Remove after: https://github.com/canonical/data-integrator/issues/243
 listed: true
-platforms: [kubernetes, machine]
 priority: 2.0
 overrides:
   - requires:

@@ -4,7 +4,7 @@
 # https://github.com/canonical/istio-operators/issues/672
 # metrics-endpoint was added to provides in track 1.22; tracks 1.16-1.21 have empty provides.
 # The fallback block (no criteria) covers 1.22+, latest, and any future tracks automatically.
-platforms: [kubernetes]
+# Kubernetes assumption: canonical/istio-operators/charms/istio-gateway/metadata.yaml.
 overrides:
   - criteria:
       - any_of:
@@ -14,7 +14,7 @@ overrides:
           - track: '1.19'
           - track: '1.20'
           - track: '1.21'
-    assumes: [unsupported-istio]
+    assumes: [unsupported-istio, k8s-api]
     requires:
       istio-pilot:
         features: [istio-pilot]
@@ -23,7 +23,7 @@ overrides:
     constraints:
       - 'set(config[kind])'
       - '"istio-pilot" in features(endpoint[istio-pilot])'
-  - assumes: [unsupported-istio]
+  - assumes: [unsupported-istio, k8s-api]
     provides:
       metrics-endpoint:
         optional: true
