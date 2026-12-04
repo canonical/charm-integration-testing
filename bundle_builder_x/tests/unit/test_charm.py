@@ -61,6 +61,23 @@ class TestCharmChannel:
 
 
 class TestCharmAssumesEntry:
+    def test_overlapping_alternatives_do_not_add_unneeded_features(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="s3-api"),
+                    CharmAssumesEntry(
+                        any_of=frozenset(
+                            {CharmAssumesEntry(feature="s3-api"), CharmAssumesEntry(feature="metrics-api")}
+                        )
+                    ),
+                }
+            )
+        )
+        assert entry.required_features(JujuVersion.parse("3.6.4"), frozenset({"s3-api", "metrics-api"})) == frozenset(
+            {"s3-api"}
+        )
+
     def test_required_features_preserves_feature_names(self) -> None:
         features = frozenset({"juju", "unsupported-example", "custom-api"})
         entry = CharmAssumesEntry(all_of=frozenset(CharmAssumesEntry(feature=feature) for feature in features))
