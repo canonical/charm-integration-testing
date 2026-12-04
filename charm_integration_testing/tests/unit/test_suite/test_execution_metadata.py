@@ -2,6 +2,8 @@
 # See LICENSE file for licensing details.
 
 import logging
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 from juju import JujuClient, JujuMigrationError, JujuModelHandle
@@ -33,6 +35,35 @@ from bundle_builder_x import (
 )
 
 from ..extensions.shared import NullJujuBackend
+
+pytest_plugins = ["pytester"]
+
+TEMPLATES = Path(__file__).parent / "execution_metadata_templates"
+
+
+def test_execution_metadata_in_junit_with_scheduler(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest((TEMPLATES / "scheduler_conftest.py").read_text(encoding="utf-8"))
+    pytester.makepyfile((TEMPLATES / "scheduler_tests.py").read_text(encoding="utf-8"))
+
+    junit = pytester.path / "junit.xml"
+    result = pytester.runpytest_subprocess(
+        "-q",
+        "-o",
+        "junit_family=legacy",
+        "--current-state=no_controller",
+        "-k",
+        "test_destination",
+        f"--junitxml={junit}",
+    )
+
+    result.assert_outcomes(passed=2, deselected=1)
+    suite = ET.parse(junit).getroot().find("testsuite")
+    assert suite is not None
+    assert [(prop.get("name"), prop.get("value")) for prop in suite.findall("./properties/property")] == [
+        ("charm", '["mysql", "zookeeper"]'),
+        ("charm", '["postgresql"]'),
+    ]
+    assert not suite.findall("./testcase/properties/property")
 
 
 def test_platform_mismatch_metadata_uses_atomic_stable_values() -> None:
