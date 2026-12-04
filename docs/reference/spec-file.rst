@@ -72,8 +72,8 @@ Model
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<major.minor.patch>``. The builder does not resolve Juju
-       channels; callers must supply the version.
+       ``juju=<major.minor.patch>`` or ``juju=<channel>``. Channels are resolved
+       through Snap Store; scheduler planning supplies concrete versions.
    * - ``platform``
      - no
      - derived from ``features``

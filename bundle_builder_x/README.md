@@ -44,6 +44,8 @@ models:
 ```
 
 See the [spec file reference](../docs/reference/spec-file.rst) for the full format.
+For interactive use, `juju=3/stable` resolves the channel through Snap Store;
+planning callers should supply a concrete version.
 
 ## Documentation
 
@@ -73,6 +75,8 @@ bundle_builder_x/
   charm.py             # Charm metadata types
   charmhub.py          # Charmhub client (with override merging)
   charmhub_http.py     # Raw HTTP calls to the Charmhub API
+  snapstore.py         # Juju snap channel resolution
+  snapstore_http.py    # Raw HTTP calls to the Snap Store API
   overrides.py         # Per-charm override loading
   assertion_tags.py    # Encode/decode tags for unsat core analysis
   entrypoint.py        # CLI entry point

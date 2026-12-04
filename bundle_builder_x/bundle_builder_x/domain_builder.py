@@ -17,6 +17,7 @@ from .domain import (
     ModelRef,
 )
 from .juju_version import JujuVersion
+from .snapstore import SnapstoreClient
 from .spec import ModelSpec, SpecFile
 
 
@@ -113,6 +114,9 @@ class DomainBuilder:
     Owns the full spec-to-domain translation.
     """
 
+    def __init__(self, snapstore_client: SnapstoreClient) -> None:
+        self._snapstore = snapstore_client
+
     def build(self, spec: SpecFile) -> Domain:
         """Convert a spec file into an initialized Z3 domain."""
         all_models = spec.models_by_name
@@ -123,11 +127,15 @@ class DomainBuilder:
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
+            juju = model_spec.effective_juju
+            resolved = self._snapstore.resolve_snap_version("juju", juju) if "/" in juju else juju
+            juju_version = JujuVersion.parse(resolved)
+            features = (model_spec.features - {f"juju={juju}"}) | {f"juju={resolved}", "juju"}
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=model_spec.effective_platform,
-                juju_version=JujuVersion.parse(model_spec.effective_juju),
-                features=model_spec.features | {"juju"},
+                juju_version=juju_version,
+                features=features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

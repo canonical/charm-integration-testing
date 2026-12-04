@@ -227,9 +227,7 @@ def _extract_single_model(
         for application in applications.values()
         for feature in application.charm.assumes.required_features(mc.juju_version, mc.offered_features)
     )
-    required_features |= frozenset(
-        feature for feature in mc.offered_features if feature.startswith(("arch=", "juju="))
-    )
+    required_features |= frozenset(feature for feature in mc.offered_features if feature.startswith(("arch=", "juju=")))
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
