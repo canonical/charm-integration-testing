@@ -51,9 +51,6 @@ on:
         description: Optional Juju client channel; empty uses the saved selection
           or catalogue default.
         required: false
-      juju_version:
-        description: Exact Juju client version to install; empty uses the channel.
-        required: false
       neighbor:
         description: charmhub.io name of the charm to test the primary charm against.
         required: true
@@ -139,7 +136,6 @@ jobs:
       TEST_OBSERVER_TOKEN: ${{ inputs.test_observer_environment == 'production' && secrets.PROD_TEST_OBSERVER_TOKEN || (inputs.test_observer_environment == 'staging' && secrets.STG_TEST_OBSERVER_TOKEN || '') }}
       UV_FILE: ${{ github.workspace }}/static/uv
       UBUNTU_PRO_TOKEN: ${{ secrets.UBUNTU_PRO_TOKEN }}
-      JUJU_VERSION: ${{ inputs.juju_version }}
       VALIDATORS_PATH: ${{ github.workspace }}/validators
       TARGET_BUNDLE_OUTPUT: ./generated-target-bundle.yaml
       NEIGHBOR_BUNDLE_OUTPUT: ./generated-neighbor-bundle.yaml

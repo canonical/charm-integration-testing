@@ -85,9 +85,8 @@ The action does not use a `JUJU_CHANNEL` environment variable.
 Channels are not revision pins and do not change controllers or agents; use fresh
 test controllers when trying another major version.
 
-The charm-testing workflow accepts `juju_version` to install an exact version
-instead of the channel. The channel remains the Test Observer identity. Pinned
-installs hold the snap until released with `sudo snap refresh --unhold juju`.
+To install an exact version locally, run `JUJU_VERSION=<version> mise run setup`.
+Pinned installs hold the snap until released with `sudo snap refresh --unhold juju`.
 
 ## Linting and Formatting
 
