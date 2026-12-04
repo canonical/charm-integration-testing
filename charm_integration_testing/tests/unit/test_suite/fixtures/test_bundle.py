@@ -11,6 +11,7 @@ from juju import JujuVersion
 from test_suite.fixtures.bundle import _legacy_offered_features
 
 pytest_plugins = ["pytester"]
+_TEMPLATES = Path(__file__).parent / "bundle_templates"
 
 
 @pytest.mark.parametrize(
@@ -23,157 +24,9 @@ def test_legacy_offered_features(platform: str, substrate: str) -> None:
     )
 
 
-_FIXTURES = """
-import logging
-import pytest
-from test_suite.conftest import (
-    pytest_addoption, target_bundle, neighbor_bundle, bundle_mermaid_output,
-    target_application, target_endpoint, neighbor_application, neighbor_endpoint,
-    target_charm, neighbor_charm, target_channel, target_revision, target_series,
-    target_platform, target_arch, neighbor_platform, neighbor_arch, target_downgrade_revision,
-)
+_FIXTURES = (_TEMPLATES / "fixtures.py.tmpl").read_text() + "\n"
 
-pytest_plugins = [
-    "test_suite.fixtures.bundle",
-    "test_suite.fixtures.controller_spec",
-    "test_suite.scheduler.plugin",
-]
-
-@pytest.fixture(scope="session")
-def logger():
-    return logging.getLogger("bundle-resolution")
-
-@pytest.fixture(scope="session")
-def git_client():
-    return object()
-"""
-
-_CATALOG = """
-from bundle_builder_x import (
-    BundleBuilder, Charm, CharmChannel, CharmEndpoint, CharmhubClient,
-    CharmReleaseNotFoundException, EndpointType, PlatformMismatchError, ReleaseRequest,
-    ReleaseUnavailableError, ReleaseUnavailableKind, UnexpectedStoreResponseError,
-)
-from bundle_builder_x.charm import EndpointScope
-from juju import JujuVersion
-
-class Catalog(CharmhubClient):
-    def __init__(self, cmr):
-        super().__init__()
-        endpoint = CharmEndpoint(
-            type=EndpointType.REQUIRES,
-            interface="juju-info",
-            optional=False,
-            scope=EndpointScope.GLOBAL if cmr else EndpointScope.CONTAINER,
-        )
-        self.charms = [
-            Charm(
-                name="nrpe", channel="2/stable", revision=100,
-                ubuntu_arch="amd64", ubuntu_version="24.04", subordinate=not cmr,
-                endpoints={"general-info": endpoint}, platforms=["machine"],
-            ),
-            Charm(
-                name="nrpe", channel="1/stable", revision=200,
-                ubuntu_arch="amd64", ubuntu_version="22.04", subordinate=not cmr,
-                endpoints={"general-info": endpoint}, platforms=["machine"],
-            ),
-            Charm(
-                name="nrpe", channel="1/stable", revision=50,
-                ubuntu_arch="amd64", ubuntu_version="22.04", subordinate=not cmr,
-                endpoints={"general-info": endpoint}, platforms=["machine"],
-            ),
-            Charm(
-                name="nrpe", channel="1/stable", revision=60,
-                ubuntu_arch="amd64", ubuntu_version="22.04", subordinate=not cmr,
-                endpoints={"general-info": endpoint}, platforms=["kubernetes"],
-            ),
-            Charm(
-                name="ubuntu", channel="latest/stable", revision=300,
-                ubuntu_arch="amd64", ubuntu_version="22.04", platforms=["machine"],
-                endpoints={"juju-info": CharmEndpoint(
-                    type=EndpointType.PROVIDES, interface="juju-info",
-                )},
-            ),
-        ]
-
-    def charm_from_store(
-        self, charm_name, ubuntu_arch, juju_version=None, platform=None,
-        charm_track=None, charm_risk=None, charm_revision=None,
-        ubuntu_version=None, charm_branch=None, features=None,
-    ):
-        self.last_platform = platform
-        self.last_juju_version = juju_version
-        self.last_features = features
-        self.last_revision = charm_revision
-        self.last_track = charm_track
-        self.last_risk = charm_risk
-        if charm_revision == 70:
-            raise ReleaseUnavailableError(
-                kind=ReleaseUnavailableKind.REVISION_NOT_FOUND,
-                request=ReleaseRequest(
-                    charm_name=charm_name,
-                    architecture=ubuntu_arch,
-                    platform=platform,
-                    juju_version=str(juju_version) if juju_version is not None else None,
-                    base=ubuntu_version,
-                    revision=charm_revision,
-                ),
-                detail="Synthetic unavailable historical revision",
-            )
-        for charm in self.charms:
-            if (
-                charm.name == charm_name
-                and (charm_track is None or charm.channel.explicit_track == (charm_track or "latest"))
-                and (charm_risk is None or charm.channel.risk == charm_risk)
-                and (charm_revision is None or charm.revision == charm_revision)
-                and (ubuntu_version is None or charm.ubuntu_version == ubuntu_version)
-            ):
-                if platform is not None and platform not in charm.platforms:
-                    raise PlatformMismatchError(
-                        request=ReleaseRequest(
-                            charm_name=charm_name,
-                            architecture=ubuntu_arch,
-                            platform=platform,
-                            juju_version=str(juju_version) if juju_version is not None else None,
-                            base=ubuntu_version,
-                            channel=str(charm.channel),
-                            revision=charm.revision,
-                        ),
-                        requested_platform=platform,
-                        supported_platforms=tuple(charm.platforms),
-                    )
-                return charm
-        raise CharmReleaseNotFoundException("No matching synthetic release")
-
-    def get_charm_channels(self, charm_name):
-        return sorted({c.channel for c in self.charms if c.name == charm_name})
-
-    def find_charms(self, provides=None, requires=None, platform=None):
-        return set()
-
-class CountingBuilder(BundleBuilder):
-    def __init__(self, charmhub_client: CharmhubClient):
-        super().__init__(charmhub_client=charmhub_client)
-        self.builds = 0
-        self.spec = None
-
-    def build(self, spec):
-        self.builds += 1
-        self.spec = spec
-        return super().build(spec)
-
-@pytest.fixture(scope="session")
-def juju_cli_version():
-    return JujuVersion(3, 6, 29)
-
-@pytest.fixture(scope="session")
-def charmhub_client(is_cmr_test):
-    return Catalog(is_cmr_test)
-
-@pytest.fixture(scope="session")
-def bundle_builder(charmhub_client):
-    return CountingBuilder(charmhub_client=charmhub_client)
-"""
+_CATALOG = (_TEMPLATES / "catalog.py.tmpl").read_text() + "\n"
 
 
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
@@ -190,20 +43,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
             assert target_resolved_charm.ubuntu_version == "22.04"
         """,
         test_01_export="from test_suite.test_build_bundle import test_build_bundle",
-        test_02_verify="""
-        import yaml
-
-        def test_export_matches_target(target_resolved_charm, target_bundle, bundle_builder, bundle_solution):
-            app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"]["target"]
-            assert app["revision"] == target_resolved_charm.revision == 200
-            assert app["channel"] == str(target_resolved_charm.channel)
-            assert app["base"] == "ubuntu@" + target_resolved_charm.ubuntu_version
-            assert bundle_builder.builds == 1
-            features = [model.features for model in bundle_builder.spec.models]
-            assert features[0] == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
-            if len(features) == 2:
-                assert features[1] == {"lxd-api", "arch=arm64", "juju=3.6.29", "juju", "s3-api"}
-        """,
+        test_02_verify=(_TEMPLATES / "verify_export.py.tmpl").read_text(),
         test_03_restore="""
         import logging
         from test_suite import test_downgrade_charm as downgrade_module
@@ -361,24 +201,14 @@ def test_resumed_run_uses_saved_target_selectors(
         """)
     )
     pytester.makepyfile(
-        f"""
-        from bundle_builder_x import JujuVersion
-
-        def test_selected(target_resolved_charm, charmhub_client):
-            assert target_resolved_charm.revision == {expected_revision}
-            assert charmhub_client.last_revision == {requested_revision!r}
-            assert charmhub_client.last_track == {expected_track!r}
-            assert charmhub_client.last_risk == {expected_risk!r}
-            assert charmhub_client.last_platform == "machine"
-            assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
-            assert charmhub_client.last_features == {{"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}}
-
-        def test_restore(target_resolved_charm_for_refresh):
-            if {requested_revision!r} is None:
-                assert target_resolved_charm_for_refresh is None
-            else:
-                assert target_resolved_charm_for_refresh.revision == {expected_revision}
-        """
+        (_TEMPLATES / "verify_resumed.py.tmpl")
+        .read_text()
+        .format(
+            expected_revision=expected_revision,
+            requested_revision=requested_revision,
+            expected_track=expected_track,
+            expected_risk=expected_risk,
+        )
     )
     if requested_revision is None:
         pytester.makepyfile(
@@ -584,17 +414,7 @@ def test_observer_client():
         "    channel: 1/stable\n"
         "    base: ubuntu@22.04\n"
     )
-    pytester.makepyfile(
-        """
-        def test_downgrade_revision(target_downgrade_revision, charmhub_client):
-            from bundle_builder_x import JujuVersion
-
-            assert target_downgrade_revision == 50
-            assert charmhub_client.last_platform == "machine"
-            assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
-            assert charmhub_client.last_features == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
-        """
-    )
+    pytester.makepyfile((_TEMPLATES / "verify_downgrade.py.tmpl").read_text())
 
     # WHEN downgrade selection checks candidates against the resumed target environment
     result = pytester.runpytest(
