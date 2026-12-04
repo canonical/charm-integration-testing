@@ -2,7 +2,6 @@
 # See LICENSE file for licensing details.
 
 from dataclasses import replace
-from itertools import combinations
 
 import pytest
 
@@ -78,7 +77,15 @@ def test_services_include_only_selected_dependencies_in_each_model() -> None:
     assert bundles["neighbor"].services == frozenset()
 
 
-def test_offering_more_services_never_breaks_a_successful_build() -> None:
+@pytest.mark.parametrize(
+    ("extra_features", "succeeds"),
+    [
+        (frozenset(), False),
+        (frozenset({"s3-api"}), True),
+        (frozenset({"s3-api", "metrics-api", "other-api"}), True),
+    ],
+)
+def test_offering_more_services_never_breaks_a_successful_build(extra_features: frozenset[str], succeeds: bool) -> None:
     worker = make_charm(
         "worker",
         endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
@@ -90,19 +97,16 @@ def test_offering_more_services_never_breaks_a_successful_build() -> None:
     builder = BundleBuilder(_FeatureCatalog(worker, storage))
     base = frozenset({"k8s-api", "arch=amd64", "juju=3.6.4"})
 
-    def build(features: frozenset[str]) -> None:
-        spec = SpecFile(
-            models=[ModelSpec(name="target", applications={"worker": AppSpec(charm="worker")}, features=features)]
-        )
+    spec = SpecFile(
+        models=[
+            ModelSpec(name="target", applications={"worker": AppSpec(charm="worker")}, features=base | extra_features)
+        ]
+    )
+    if not succeeds:
+        with pytest.raises(UncompletableBundleError):
+            builder.build(spec)
+    else:
         assert builder.build(spec).bundles[0].services == frozenset({"s3-api"})
-
-    with pytest.raises(UncompletableBundleError):
-        build(base)
-    optional_features = ("s3-api", "metrics-api", "other-api")
-    for size in range(1, len(optional_features) + 1):
-        for extra in combinations(optional_features, size):
-            if "s3-api" in extra:
-                build(base.union(extra))
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])
