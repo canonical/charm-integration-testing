@@ -1,0 +1,29 @@
+---
+# Example run spec. The spec describes test intent.
+
+# Defaults to single-model when omitted.
+# single-model: the target and optional neighbor share a model.
+# cross-model: separate models share a controller.
+# cross-controller: separate models use separate controllers.
+# Both cross-model and cross-controller require a neighbor.
+model_topology: single-model
+# The target charm under test. The endpoint is required only with a neighbor.
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  endpoint: database
+  channel: 14/stable
+  revision: 468
+  series: "22.04"
+  downgrade_revision: 450
+# Optional in the spec, but the suite does not yet support runs without one.
+neighbor:
+  charm: data-integrator
+  application: data-integrator
+  endpoint: postgresql
+# Optional. Select tests by exact suite test name; omit to run the full suite.
+# Prerequisite transitions may be added.
+tests:
+  - test_scale_in_and_scale_out_charm
+  - test_remove_and_restore_integration
+# Environment, bundles and existing resources are supplied separately.
