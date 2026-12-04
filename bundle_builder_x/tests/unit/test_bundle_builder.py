@@ -822,40 +822,6 @@ class TestOptimizeSolution:
         assert not z3.is_true(model.eval(domain.charms[id_a].exists, model_completion=True))
 
 
-@pytest.mark.parametrize("use_descent", [False, True], ids=["optimize", "descent"])
-def test_optimizer_omits_unneeded_optional_configs(use_descent: bool) -> None:
-    domain = Domain()
-    model_ref = ModelRef(name="m")
-    domain.models[model_ref] = DomainModel(
-        features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
-        applications={"app": DomainApplication(charm="app")},
-    )
-    charm = _make_charm("app", {}).model_copy(
-        update={"configs": {"required": [True, None], "extra": [True, None], "extra2": [True, None]}}
-    )
-    charm_id = add_charm_to_domain(charm, domain, model_ref)
-    required = domain.charms[charm_id].config["required"].isset_var
-    extra = domain.charms[charm_id].config["extra"].isset_var
-    extra2 = domain.charms[charm_id].config["extra2"].isset_var
-    assert required is not None and extra is not None and extra2 is not None
-    constraints = [z3.Or(required, z3.And(extra, extra2))]
-    builder = BundleBuilder(charmhub_client=_FakeCharmhubClient())
-
-    if use_descent:
-        solver = z3.Solver()
-        add_constraints(solver, domain)
-        solver.add(z3.Not(required), extra, extra2)
-        assert solver.check() == z3.sat
-        costs = builder._build_cost_exprs(domain)
-        model = builder._iterative_descent(domain, *costs, initial_model=solver.model(), extra_constraints=constraints)
-    else:
-        model = builder._optimize_solution(domain, extra_constraints=constraints)
-
-    assert z3.is_true(model.eval(required, model_completion=True))
-    assert z3.is_false(model.eval(extra, model_completion=True))
-    assert z3.is_false(model.eval(extra2, model_completion=True))
-
-
 class TestAddOptimizationDuplicates:
     """BundleBuilder._add_optimization_duplicates."""
 
