@@ -196,10 +196,18 @@ if (( ${#packages[@]} )); then
                 die "Invalid Juju channel: expected a track or [track/]risk[/branch]"
             fi
         fi
-        saved_revision="$(dirname "$saved_config")/juju-revision"
-        if [[ -f "$saved_revision" ]]; then
-            [[ -f "$saved_config" ]] || die "Juju revision requires a saved channel"
-            revision="$(<"$saved_revision")"
+        revision=""
+        if [[ -f "$saved_config" ]]; then
+            # Mise cannot apply snap revision pins; setup interprets this field itself.
+            if revision="$(mise config get --file "$saved_config" 'bootstrap.packages."snap:juju".version' 2>&1)"; then
+                :
+            elif [[ "$revision" == *'Key not found: bootstrap.packages."snap:juju".version'* ]]; then
+                revision=""
+            else
+                die "$revision"
+            fi
+        fi
+        if [[ -n "$revision" ]]; then
             [[ "$revision" =~ ^[1-9][0-9]*$ ]] || die "Invalid Juju snap revision: $revision"
             filtered_packages=()
             for package in "${packages[@]}"; do
