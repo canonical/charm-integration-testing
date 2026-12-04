@@ -225,10 +225,25 @@ def _extract_single_model(
     features = mc.features
     if features is None:
         features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
-    services = frozenset(
-        service
+    required_features = frozenset(
+        feature
         for application in applications.values()
-        for service in application.charm.assumes.services(mc.juju_version, features)
+        for feature in application.charm.assumes.required_features(mc.juju_version, features)
+    )
+    required_features |= (
+        frozenset(
+            feature
+            for feature in mc.features
+            if feature in {"k8s-api", "lxd-api", "o7k-api"} or feature.startswith(("arch=", "juju="))
+        )
+        if mc.features is not None
+        else frozenset(
+            {
+                "k8s-api" if mc.platform == "kubernetes" else "lxd-api",
+                f"arch={mc.arch}",
+                f"juju={mc.juju_version}",
+            }
+        )
     )
     bundle = Bundle(
         model=model_ref.key,
@@ -240,7 +255,7 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
-        services=services,
+        required_features=required_features,
     )
 
     return bundle, charm_id_to_app_name

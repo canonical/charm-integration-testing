@@ -24,7 +24,6 @@ ASSUMES_OPS: dict[str, Callable[["JujuVersion", "JujuVersion"], bool]] = {
 # so charmhub's find API returns no results when filtering by provides=juju-info.
 JUJU_INFO_INTERFACE = "juju-info"
 _CHANNEL_RISK_ORDER = {"stable": 0, "candidate": 1, "beta": 2, "edge": 3}
-_NON_SERVICE_FEATURES = frozenset({"juju", "k8s-api", "lxd-api", "o7k-api"})
 
 
 class CharmAssumesEntry(BaseModel):
@@ -46,21 +45,19 @@ class CharmAssumesEntry(BaseModel):
     def satisfied_by(self, juju_version: JujuVersion | None, features: frozenset[str] = frozenset()) -> bool:
         return not self.unsatisfied_requirements(juju_version, features)
 
-    def services(self, juju_version: JujuVersion, features: frozenset[str]) -> frozenset[str]:
-        """Return services from a satisfied set of assumptions."""
+    def required_features(self, juju_version: JujuVersion, features: frozenset[str]) -> frozenset[str]:
+        """Return features from a satisfied set of assumptions."""
         if not self.satisfied_by(juju_version, features):
-            raise ValueError(f"Cannot report services for unsatisfied assumptions: {self.describe()}")
+            raise ValueError(f"Cannot report features for unsatisfied assumptions: {self.describe()}")
         result: set[str] = set()
-        if self.feature is not None:
-            if self.feature not in _NON_SERVICE_FEATURES and "=" not in self.feature:
-                if not self.feature.startswith("unsupported-"):
-                    result.add(self.feature)
+        if self.feature is not None and self.feature != "juju" and not self.feature.startswith("unsupported-"):
+            result.add(self.feature)
         if self.all_of is not None:
             for entry in self.all_of:
-                result.update(entry.services(juju_version, features))
+                result.update(entry.required_features(juju_version, features))
         if self.any_of is not None:
             alternatives = [
-                entry.services(juju_version, features)
+                entry.required_features(juju_version, features)
                 for entry in self.any_of
                 if entry.satisfied_by(juju_version, features)
             ]
