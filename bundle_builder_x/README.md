@@ -35,7 +35,7 @@ A minimal spec:
 ```yaml
 models:
   - name: my-app
-    platform: kubernetes
+    features: [k8s-api, arch=amd64, juju=3.6.29]
     applications:
       db:
         charm: postgresql-k8s
