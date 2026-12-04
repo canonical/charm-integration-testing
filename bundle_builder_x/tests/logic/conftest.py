@@ -208,13 +208,14 @@ def build_multi_model(
             if model.features is not None
             else model.model_copy(
                 update={
+                    "juju": model.juju if "/" not in model.juju else JUJU_VERSION,
                     "features": frozenset(
                         {
                             "k8s-api" if model.platform == "kubernetes" else "lxd-api",
                             f"arch={model.arch}",
                             f"juju={model.juju if '/' not in model.juju else JUJU_VERSION}",
                         }
-                    )
+                    ),
                 }
             )
             for model in models
