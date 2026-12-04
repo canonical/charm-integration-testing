@@ -1,30 +1,58 @@
-Environment features and CMR
-============================
+Test environments
+=================
 
-``static/environments.yaml`` is the source of truth for the capabilities and
-cross-model relation (CMR) placement rules of each test environment. The
-scheduler reads these fields when matching a topology to available capacity.
+``static/environments.yaml`` maps environment names to their runner, Juju cloud,
+credentials, setup options, and scheduler-facing capabilities. Names are
+workflow inputs. YAML anchors and aliases share declarations between slots;
+individual entries may override fields.
 
-Each environment declares:
+The top-level ``environments`` mapping contains these fields on each entry.
+Fields not needed by an environment may be omitted. Secret fields name GitHub
+Actions secrets; credential values do not belong in this file.
+
+``github-runner``
+   Runner configuration key from ``static/github-runners.yaml``.
+
+``platform``
+   Substrate type: ``kubernetes`` or ``machine``.
+
+``setup-mode``
+   ``local`` provisions local services on the runner; ``remote`` connects to a
+   configured cloud using credentials.
+
+``cloud``
+   Juju cloud name used during setup.
+
+``kubeconfig-secret``, ``novarc-secret``, ``lxd-secret``, ``s3-secret-name``
+   GitHub Actions secret names for Kubernetes, OpenStack, LXD, and S3
+   credentials, respectively. Include the names needed by the selected cloud.
+
+``arch``
+   Architecture of models created in the environment. The corresponding
+   ``arch=<value>`` feature must match.
 
 ``features``
-   A list of capabilities offered by the environment. Feature names follow
-   Juju's ``assumes`` vocabulary, such as ``k8s-api``, ``lxd-api``, and
-   ``o7k-api``. Project-specific capabilities include ``s3-api``. Properties
-   with one value use ``key=value`` notation, for example ``arch=amd64``.
+   Capabilities offered by the environment, using Juju's ``assumes``
+   vocabulary, such as ``k8s-api``, ``lxd-api``, and ``o7k-api``. Project
+   capabilities include ``s3-api``. Single-value properties use ``key=value``,
+   for example ``arch=amd64``. Feature names must be registered by the suite;
+   the registry and its CI check are tracked in #1431.
 
 ``cmr-group``
-   A name for environments that can participate in the same CMR placement.
-   Environments in a group must be compatible, including network connectivity,
-   runner type, and cross-controller support.
+   Group of environments compatible for cross-model relation (CMR) placement.
+   Members must have compatible network connectivity, runner type, and
+   cross-controller support.
 
 ``cmr-slot-sharing``
-   One of ``required``, ``forbidden``, or ``allowed``. ``required`` places both
-   CMR roles on one slot, ``forbidden`` requires separate slots, and ``allowed``
-   permits either placement. A group containing an environment with
-   ``required`` sharing must not contain any other environment.
+   CMR placement mode: ``required`` puts both roles on one slot, ``forbidden``
+   requires separate slots, and ``allowed`` permits either. A group containing
+   an environment with ``required`` sharing must contain no other environment.
 
-These declarations complement existing setup fields; they do not replace
-``platform``, ``setup-mode``, cloud names, or credentials. Feature names must
-be registered by the suite before they can be checked against a registry; that
-registry and its CI check are tracked in #1431.
+``bootstrap-config``, ``bootstrap-constraints``
+   Juju controller bootstrap configuration and constraints.
+
+``model-config``
+   Juju configuration applied to models created for the environment.
+
+``remote-logging``
+   Optional remote logging endpoint used by test runs.
