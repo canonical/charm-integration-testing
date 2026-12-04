@@ -17,6 +17,13 @@ from .juju_version import JujuVersion
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
 
+def parse_concrete_juju(value: str) -> JujuVersion:
+    """Parse a fully specified Juju version."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
+        raise ValueError("juju= must contain a concrete major.minor.patch version")
+    return JujuVersion.parse(value)
+
+
 def _offer_name_from_url(url: str) -> str:
     """Extract the offer name from a Juju offer URL.
 
@@ -118,9 +125,7 @@ class ModelSpec(BaseModel):
             if key == "juju":
                 value = values[0]
                 if "/" not in value:
-                    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
-                        raise ValueError("juju= must contain a channel or concrete major.minor.patch version")
-                    JujuVersion.parse(value)
+                    parse_concrete_juju(value)
         if "platform" in self.model_fields_set and self.platform != self.effective_platform:
             raise ValueError("platform conflicts with features")
         if "arch" in self.model_fields_set and self.arch != self.effective_arch:
