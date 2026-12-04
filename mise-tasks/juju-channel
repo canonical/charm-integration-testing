@@ -8,6 +8,7 @@ set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 saved_config="$(realpath -m "${XDG_CONFIG_HOME:-$HOME/.config}/charm-integration-testing/juju.toml")"
+saved_revision="$(dirname "$saved_config")/juju-revision"
 case "$saved_config" in
     "$project_root"/*) echo "Juju selection must be stored outside the checkout" >&2; exit 1 ;;
 esac
@@ -15,6 +16,7 @@ export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CON
 
 setup_for_channel() {
     local channel="$1"
+    local revision="${2:-}"
     local config_home config_file status=0
 
     config_home="$(mktemp -d)"
@@ -28,8 +30,11 @@ setup_for_channel() {
         rmdir "$(dirname "$config_file")" "$config_home"
         return 1
     fi
+    if [[ -n "$revision" ]]; then
+        printf '%s\n' "$revision" > "$config_home/charm-integration-testing/juju-revision"
+    fi
     XDG_CONFIG_HOME="$config_home" mise run setup -- --packages snap:juju || status=$?
-    rm -f "$config_file"
+    rm -f "$config_file" "$config_home/charm-integration-testing/juju-revision"
     rmdir "$(dirname "$config_file")" "$config_home"
     return "$status"
 }
@@ -38,6 +43,9 @@ if (( $# == 0 )); then
     if [[ -f "$saved_config" ]]; then
         printf 'Saved Juju channel: '
         mise config get --file "$saved_config" 'bootstrap.packages."snap:juju".channel'
+        if [[ -f "$saved_revision" ]]; then
+            printf 'Saved Juju revision: %s\n' "$(<"$saved_revision")"
+        fi
         printf 'Configuration: %s\n' "$saved_config"
     else
         printf 'Repository Juju channel: '
@@ -46,18 +54,37 @@ if (( $# == 0 )); then
 elif (( $# == 1 )) && [[ "$1" == "--reset" ]]; then
     default_channel="$(mise config get --file "$project_root/mise.toml" 'bootstrap.packages."snap:juju".channel')"
     setup_for_channel "$default_channel"
-    rm -f "$saved_config"
-elif (( $# == 1 )) && [[ -n "$1" && "$1" != -* ]]; then
-    setup_for_channel "$1"
+    rm -f "$saved_config" "$saved_revision"
+elif (( $# == 1 || $# == 2 )) && [[ "$1" != -* ]]; then
+    channel="$1"
+    revision="${2:-}"
+    [[ -z "$revision" || "$revision" =~ ^[1-9][0-9]*$ ]] || {
+        echo "Invalid Juju snap revision: $revision" >&2
+        exit 1
+    }
+    if [[ -z "$channel" ]]; then
+        [[ -n "$revision" ]] || { echo "A Juju channel or revision is required" >&2; exit 1; }
+        if [[ -f "$saved_config" ]]; then
+            channel="$(mise config get --file "$saved_config" 'bootstrap.packages."snap:juju".channel')"
+        else
+            channel="$(mise config get --file "$project_root/mise.toml" 'bootstrap.packages."snap:juju".channel')"
+        fi
+    fi
+    setup_for_channel "$channel" "$revision"
     mkdir -p "$(dirname "$saved_config")"
     pending_config="$(mktemp "$(dirname "$saved_config")/juju.XXXXXX.toml")"
     trap 'rm -f "$pending_config"' EXIT
     export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$pending_config"
     mise config set --file "$pending_config" --type string \
-        'bootstrap.packages."snap:juju".channel' "$1"
+        'bootstrap.packages."snap:juju".channel' "$channel"
     mv "$pending_config" "$saved_config"
-    printf 'Saved Juju channel %s in %s\n' "$1" "$saved_config"
+    if [[ -n "$revision" ]]; then
+        printf '%s\n' "$revision" > "$saved_revision"
+    else
+        rm -f "$saved_revision"
+    fi
+    printf 'Saved Juju channel %s in %s\n' "$channel" "$saved_config"
 else
-    echo "Usage: mise run juju:channel -- [CHANNEL|--reset]" >&2
+    echo "Usage: mise run juju:channel -- [CHANNEL [REVISION]|--reset]" >&2
     exit 1
 fi

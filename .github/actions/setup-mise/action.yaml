@@ -6,6 +6,9 @@ inputs:
     description: Optional Juju client channel; empty uses the saved selection or catalogue
       default
     default: ""
+  juju-revision:
+    description: Optional Juju snap revision to install and hold
+    default: ""
   groups:
     description: Space-separated setup groups from mise-tasks/setup
     default: ""
@@ -30,11 +33,12 @@ runs:
         install: false
         cache: false
     - name: Select Juju channel
-      if: ${{ inputs.juju-channel != '' && env.JUJU_VERSION == '' }}
+      if: ${{ inputs.juju-channel != '' || inputs.juju-revision != '' }}
       shell: bash
       env:
         REQUESTED_CHANNEL: ${{ inputs.juju-channel }}
-      run: mise run juju:channel -- "$REQUESTED_CHANNEL"
+        REQUESTED_REVISION: ${{ inputs.juju-revision }}
+      run: mise run juju:channel -- "$REQUESTED_CHANNEL" "$REQUESTED_REVISION"
     - name: Set up environment
       shell: bash
       env:
