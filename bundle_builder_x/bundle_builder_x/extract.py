@@ -228,9 +228,7 @@ def _extract_single_model(
         for feature in application.charm.assumes.required_features(mc.juju_version, mc.offered_features)
     )
     required_features |= frozenset(
-        feature
-        for feature in mc.offered_features
-        if feature in {"k8s-api", "lxd-api", "o7k-api"} or feature.startswith(("arch=", "juju="))
+        feature for feature in mc.offered_features if feature.startswith(("arch=", "juju="))
     )
     bundle = Bundle(
         model=model_ref.key,
