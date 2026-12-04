@@ -194,17 +194,19 @@ if (( ${#packages[@]} )); then
             info="$(LC_ALL=C snap info juju)"
             selection="$(awk -v version="$JUJU_VERSION" '
                 $1 == "channels:" { channels = 1; next }
-                channels && $1 ~ /^[^:]+\/[^:]+:$/ && $2 == version && $4 ~ /^\([0-9]+\)$/ {
-                    gsub(/[()]/, "", $4); print $4, $6; exit
+                channels && $1 ~ /^[^:]+\/[^:]+:$/ && $2 == version {
+                    for (i = 3; i < NF; i++) {
+                        if ($i ~ /^\([0-9]+\)$/) { gsub(/[()]/, "", $i); print $i, $NF; exit }
+                    }
                 }
             ' <<< "$info")"
             [[ -n "$selection" ]] || die "Juju version $JUJU_VERSION is not available in the Snap Store channel map"
-            read -r revision confinement <<< "$selection"
+            read -r revision notes <<< "$selection"
             classic=()
-            case "$confinement" in
+            case "$notes" in
                 classic) classic=(--classic) ;;
                 -) ;;
-                *) die "Unsupported Juju snap confinement: $confinement" ;;
+                *) die "Unsupported Juju snap notes: $notes" ;;
             esac
             echo "Juju $JUJU_VERSION resolves to snap revision $revision"
             if (( ${#dry_run[@]} == 0 )); then
@@ -216,12 +218,14 @@ if (( ${#packages[@]} )); then
                 else
                     sudo snap install juju --revision="$revision" "${classic[@]}"
                 fi
-                sudo snap refresh --hold juju
                 actual="$(juju version)"
                 suffix="${actual#"$JUJU_VERSION"}"
                 arch="$(dpkg --print-architecture)"
                 [[ "$actual" == "$JUJU_VERSION" || "$suffix" =~ ^-[A-Za-z0-9_.]+-${arch}$ ]] ||
                     die "Expected Juju client $JUJU_VERSION, got $actual"
+                sudo snap refresh --hold juju
+                held_version="$(juju version)"
+                [[ "$held_version" == "$actual" ]] || die "Juju version changed during setup: $held_version"
             fi
         else
             saved_config="$(realpath -m "${XDG_CONFIG_HOME:-$HOME/.config}/charm-integration-testing/juju.toml")"
