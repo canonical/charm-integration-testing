@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 import sys
 from pathlib import Path
 from textwrap import dedent
@@ -24,9 +25,9 @@ def test_legacy_offered_features(platform: str, substrate: str) -> None:
     )
 
 
-_FIXTURES = (_TEMPLATES / "fixtures.py.tmpl").read_text() + "\n"
+_FIXTURES = (_TEMPLATES / "fixtures.py").read_text() + "\n"
 
-_CATALOG = (_TEMPLATES / "catalog.py.tmpl").read_text() + "\n"
+_CATALOG = (_TEMPLATES / "catalog.py").read_text() + "\n"
 
 
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
@@ -43,7 +44,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
             assert target_resolved_charm.ubuntu_version == "22.04"
         """,
         test_01_export="from test_suite.test_build_bundle import test_build_bundle",
-        test_02_verify=(_TEMPLATES / "verify_export.py.tmpl").read_text(),
+        test_02_verify=(_TEMPLATES / "verify_export.py").read_text(),
         test_03_restore="""
         import logging
         from test_suite import test_downgrade_charm as downgrade_module
@@ -179,6 +180,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
 )
 def test_resumed_run_uses_saved_target_selectors(
     pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
     selectors: str,
     expected_revision: int,
     requested_revision: int | None,
@@ -200,16 +202,18 @@ def test_resumed_run_uses_saved_target_selectors(
             pytest.fail("A resumed run must not synthesize a replacement bundle")
         """)
     )
-    pytester.makepyfile(
-        (_TEMPLATES / "verify_resumed.py.tmpl")
-        .read_text()
-        .format(
-            expected_revision=expected_revision,
-            requested_revision=requested_revision,
-            expected_track=expected_track,
-            expected_risk=expected_risk,
-        )
+    monkeypatch.setenv(
+        "BUNDLE_TEST_EXPECTED",
+        json.dumps(
+            {
+                "revision": expected_revision,
+                "requested_revision": requested_revision,
+                "track": expected_track,
+                "risk": expected_risk,
+            }
+        ),
     )
+    pytester.makepyfile((_TEMPLATES / "verify_resumed.py").read_text())
     if requested_revision is None:
         pytester.makepyfile(
             test_downgrade="""
@@ -414,7 +418,7 @@ def test_observer_client():
         "    channel: 1/stable\n"
         "    base: ubuntu@22.04\n"
     )
-    pytester.makepyfile((_TEMPLATES / "verify_downgrade.py.tmpl").read_text())
+    pytester.makepyfile((_TEMPLATES / "verify_downgrade.py").read_text())
 
     # WHEN downgrade selection checks candidates against the resumed target environment
     result = pytester.runpytest(

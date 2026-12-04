@@ -1,6 +1,15 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+from pathlib import Path
+from typing import Any
+
 import yaml
 
-def test_export_matches_target(target_resolved_charm, target_bundle, bundle_builder, bundle_solution):
+
+def test_export_matches_target(
+    target_resolved_charm: Any, target_bundle: Path, bundle_builder: Any, bundle_solution: Any
+) -> None:
     app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"]["target"]
     assert app["revision"] == target_resolved_charm.revision == 200
     assert app["channel"] == str(target_resolved_charm.channel)
