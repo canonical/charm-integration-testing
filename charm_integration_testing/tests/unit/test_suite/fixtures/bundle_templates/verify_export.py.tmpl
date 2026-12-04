@@ -1,0 +1,12 @@
+import yaml
+
+def test_export_matches_target(target_resolved_charm, target_bundle, bundle_builder, bundle_solution):
+    app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"]["target"]
+    assert app["revision"] == target_resolved_charm.revision == 200
+    assert app["channel"] == str(target_resolved_charm.channel)
+    assert app["base"] == "ubuntu@" + target_resolved_charm.ubuntu_version
+    assert bundle_builder.builds == 1
+    features = [model.features for model in bundle_builder.spec.models]
+    assert features[0] == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
+    if len(features) == 2:
+        assert features[1] == {"lxd-api", "arch=arm64", "juju=3.6.29", "juju", "s3-api"}
