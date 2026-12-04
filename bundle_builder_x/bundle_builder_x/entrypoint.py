@@ -9,6 +9,8 @@ from .bundle_builder import BundleBuilder, UncompletableBundleError
 from .charmhub import CharmhubClient
 from .charmhub_http import CharmhubHttpClient
 from .overrides import OverridesClient
+from .snapstore import SnapstoreClient
+from .snapstore_http import SnapstoreHttpClient
 from .spec import SpecFile
 from .timing import Timeline
 
@@ -76,6 +78,12 @@ def add_args_to_parser(parser: argparse.ArgumentParser) -> None:
         ),
         default=None,
     )
+    parser.add_argument(
+        "--snapcraft-url",
+        type=str,
+        help="Base URL for the Snapcraft API, defaulting to SNAPCRAFT_API_URL or the production API.",
+        default=None,
+    )
 
 
 def write_to_file(filename: str | Path, content: str, logger: logging.Logger) -> None:
@@ -129,6 +137,7 @@ def main() -> None:
     # Create Bundle Builder
     bundle_builder = BundleBuilder(
         charmhub_client=charmhub_client,
+        snapstore_client=SnapstoreClient(http_client=SnapstoreHttpClient(logger=logger, base_url=args.snapcraft_url)),
         logger=logger,
         timeline=timeline,
     )
