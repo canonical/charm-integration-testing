@@ -288,15 +288,13 @@ class TestMultiControllerSolver:
                 ModelSpec(
                     name="prod",
                     controller="lxd",
-                    platform="machine",
-                    juju=JUJU_VERSION,
+                    features=frozenset({"lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     applications={"pg": AppSpec(charm="postgresql")},
                 ),
                 ModelSpec(
                     name="prod",
                     controller="k8s",
-                    platform="kubernetes",
-                    juju=JUJU_VERSION,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     applications={"app": AppSpec(charm="webapp")},
                     integrations=[
                         IntegrationSpec(

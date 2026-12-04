@@ -516,9 +516,6 @@ class BundleBuilder:
             try:
                 charm = self.charmhub_client.charm_from_store(
                     charm_name=charm_name,
-                    ubuntu_arch=model.arch,
-                    juju_version=model.juju_version,
-                    platform=model.platform,
                     features=model.features,
                     ubuntu_version=ubuntu_version,
                 )
@@ -882,13 +879,10 @@ class BundleBuilder:
         app = model.applications[application]
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,
-            ubuntu_arch=model.arch,
             charm_track=app.channel.track if app.channel else None,
             charm_risk=app.channel.risk if app.channel else None,
             charm_revision=app.revision,
             ubuntu_version=app.base,
-            juju_version=model.juju_version,
-            platform=model.platform,
             features=model.features,
             charm_branch=app.channel.branch if app.channel else None,
         )
@@ -915,9 +909,9 @@ class BundleBuilder:
 
         fulfilling_charms: set[str] = set()
         if endpoint.type == EndpointType.REQUIRES:
-            fulfilling_charms = self.charmhub_client.find_charms(provides=endpoint.interface, platform=model.platform)
+            fulfilling_charms = self.charmhub_client.find_charms(provides=endpoint.interface, features=model.features)
         elif endpoint.type == EndpointType.PROVIDES:
-            fulfilling_charms = self.charmhub_client.find_charms(requires=endpoint.interface, platform=model.platform)
+            fulfilling_charms = self.charmhub_client.find_charms(requires=endpoint.interface, features=model.features)
 
         # Sort by priority, then name — `fulfilling_charms` is a set with per-process
         # randomized order, so a deterministic tiebreak is needed for repeatable builds.

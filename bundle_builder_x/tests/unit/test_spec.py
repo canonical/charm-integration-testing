@@ -174,12 +174,15 @@ class TestModelSpec:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
 
-    def test_explicit_legacy_platform_cannot_conflict_with_features(self) -> None:
-        with pytest.raises(ValueError, match="platform conflicts"):
-            ModelSpec(
-                applications={"app": AppSpec(charm="c")},
-                platform="machine",
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4"}),
+    @pytest.mark.parametrize("legacy_field", ["platform", "arch", "juju"])
+    def test_rejects_legacy_role_fields(self, legacy_field: str) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
+            ModelSpec.model_validate(
+                {
+                    "applications": {"app": {"charm": "c"}},
+                    "features": {"k8s-api", "arch=amd64", "juju=3.6.4"},
+                    legacy_field: "legacy",
+                }
             )
 
     def test_defaults(self) -> None:
@@ -187,9 +190,7 @@ class TestModelSpec:
         spec = ModelSpec(applications={"my-app": AppSpec(charm="my-charm")})
         # THEN defaults are applied
         assert spec.name is None
-        assert spec.arch == "amd64"
-        assert spec.platform == "kubernetes"
-        assert spec.juju == "3/stable"
+        assert spec.features is None
         assert spec.controller is None
         assert spec.admin == "admin"
         assert spec.integrations == []
@@ -331,7 +332,6 @@ class TestSpecFile:
                 ModelSpec(
                     name="model-b",
                     controller="lxd",
-                    platform="machine",
                     applications={"postgresql": AppSpec(charm="postgresql")},
                     integrations=[
                         IntegrationSpec(
@@ -611,7 +611,6 @@ class TestClassifyIntegrations:
         )
         model_b = ModelSpec(
             controller="lxd",
-            platform="machine",
             applications={"postgresql": AppSpec(charm="postgresql")},
         )
         all_models = {"model-a": model_a, "model-b": model_b}

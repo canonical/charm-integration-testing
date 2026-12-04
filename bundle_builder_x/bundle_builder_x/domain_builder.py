@@ -16,7 +16,6 @@ from .domain import (
     DomainModel,
     ModelRef,
 )
-from .juju_version import JujuVersion
 from .spec import ModelSpec, SpecFile
 
 
@@ -124,9 +123,6 @@ class DomainBuilder:
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
             domain.models[model_ref] = DomainModel(
-                arch=model_spec.effective_arch,
-                platform=model_spec.effective_platform,
-                juju_version=JujuVersion.parse(model_spec.effective_juju),
                 features=model_spec.features | {"juju"},
                 admin=model_spec.admin,
                 ref=model_ref,
