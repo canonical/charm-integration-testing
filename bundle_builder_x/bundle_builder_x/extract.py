@@ -224,6 +224,7 @@ def _extract_single_model(
 
     features = mc.features
     if features is None:
+        # Temporary platform fallback, removed when model inputs become feature-only in #1444.
         features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
     required_features = frozenset(
         feature
@@ -231,15 +232,10 @@ def _extract_single_model(
         for feature in application.charm.assumes.required_features(mc.juju_version, features)
     )
     required_features |= (
-        frozenset(
-            feature
-            for feature in mc.features
-            if feature in {"k8s-api", "lxd-api", "o7k-api"} or feature.startswith(("arch=", "juju="))
-        )
+        frozenset(feature for feature in mc.features if feature.startswith(("arch=", "juju=")))
         if mc.features is not None
         else frozenset(
             {
-                "k8s-api" if mc.platform == "kubernetes" else "lxd-api",
                 f"arch={mc.arch}",
                 f"juju={mc.juju_version}",
             }

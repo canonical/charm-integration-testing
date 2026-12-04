@@ -60,6 +60,7 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
                         CharmAssumesEntry(feature="s3-api"),
                         CharmAssumesEntry(feature="unsupported-example"),
                         CharmAssumesEntry(feature="juju"),
+                        CharmAssumesEntry(feature="k8s-api"),
                     }
                 )
             )
@@ -88,7 +89,7 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
     assert bundles["target"].required_features == frozenset(
         {"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "unsupported-example", "juju"}
     )
-    assert bundles["neighbor"].required_features == frozenset({"lxd-api", "arch=amd64", "juju=3.6.4"})
+    assert bundles["neighbor"].required_features == frozenset({"arch=amd64", "juju=3.6.4"})
 
 
 @pytest.mark.parametrize(
@@ -120,7 +121,7 @@ def test_offering_more_services_never_breaks_a_successful_build(extra_features: 
         with pytest.raises(UncompletableBundleError):
             builder.build(spec)
     else:
-        assert builder.build(spec).bundles[0].required_features == base | {"s3-api"}
+        assert builder.build(spec).bundles[0].required_features == frozenset({"arch=amd64", "juju=3.6.4", "s3-api"})
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])
