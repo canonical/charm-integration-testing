@@ -1,0 +1,22 @@
+import logging
+import pytest
+from test_suite.conftest import (
+    pytest_addoption, target_bundle, neighbor_bundle, bundle_mermaid_output,
+    target_application, target_endpoint, neighbor_application, neighbor_endpoint,
+    target_charm, neighbor_charm, target_channel, target_revision, target_series,
+    target_platform, target_arch, neighbor_platform, neighbor_arch, target_downgrade_revision,
+)
+
+pytest_plugins = [
+    "test_suite.fixtures.bundle",
+    "test_suite.fixtures.controller_spec",
+    "test_suite.scheduler.plugin",
+]
+
+@pytest.fixture(scope="session")
+def logger():
+    return logging.getLogger("bundle-resolution")
+
+@pytest.fixture(scope="session")
+def git_client():
+    return object()

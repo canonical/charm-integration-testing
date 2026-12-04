@@ -1,0 +1,16 @@
+from bundle_builder_x import JujuVersion
+
+def test_selected(target_resolved_charm, charmhub_client):
+    assert target_resolved_charm.revision == {expected_revision}
+    assert charmhub_client.last_revision == {requested_revision!r}
+    assert charmhub_client.last_track == {expected_track!r}
+    assert charmhub_client.last_risk == {expected_risk!r}
+    assert charmhub_client.last_platform == "machine"
+    assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
+    assert charmhub_client.last_features == {{"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}}
+
+def test_restore(target_resolved_charm_for_refresh):
+    if {requested_revision!r} is None:
+        assert target_resolved_charm_for_refresh is None
+    else:
+        assert target_resolved_charm_for_refresh.revision == {expected_revision}
