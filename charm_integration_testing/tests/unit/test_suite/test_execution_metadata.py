@@ -3,6 +3,7 @@
 
 import logging
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 from juju import JujuClient, JujuModelHandle
@@ -36,33 +37,12 @@ from ..extensions.shared import NullJujuBackend
 
 pytest_plugins = ["pytester"]
 
+TEMPLATES = Path(__file__).parent / "execution_metadata_templates"
+
 
 def test_execution_metadata_in_junit_with_scheduler(pytester: pytest.Pytester) -> None:
-    pytester.makeconftest(
-        """
-        from test_suite.conftest import execution_metadata
-
-        pytest_plugins = ["test_suite.scheduler.plugin"]
-        """
-    )
-    pytester.makepyfile(
-        """
-        import pytest
-        from test_suite.scheduler.states import State
-
-        @pytest.mark.state(requires=State.NO_CONTROLLER, provides=State.EMPTY_MODEL)
-        def test_bridge(execution_metadata):
-            execution_metadata("charm", "mysql")
-            execution_metadata("charm", "zookeeper")
-            execution_metadata("charm", "mysql")
-            execution_metadata("", "ignored")
-            execution_metadata("charm", " ")
-
-        @pytest.mark.state(requires=State.EMPTY_MODEL)
-        def test_destination(execution_metadata):
-            execution_metadata("charm", "postgresql")
-        """
-    )
+    pytester.makeconftest((TEMPLATES / "scheduler_conftest.py").read_text(encoding="utf-8"))
+    pytester.makepyfile((TEMPLATES / "scheduler_tests.py").read_text(encoding="utf-8"))
 
     junit = pytester.path / "junit.xml"
     result = pytester.runpytest_subprocess(
