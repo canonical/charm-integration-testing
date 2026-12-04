@@ -61,6 +61,12 @@ class TestCharmChannel:
 
 
 class TestCharmAssumesEntry:
+    def test_required_features_preserves_feature_names(self) -> None:
+        features = frozenset({"juju", "unsupported-example", "custom-api"})
+        entry = CharmAssumesEntry(all_of=frozenset(CharmAssumesEntry(feature=feature) for feature in features))
+
+        assert entry.required_features(JujuVersion.parse("3.6.4"), features) == features
+
     def test_required_features_selects_a_satisfied_alternative(self) -> None:
         entry = CharmAssumesEntry(
             all_of=frozenset(
