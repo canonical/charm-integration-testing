@@ -35,11 +35,11 @@ GitHub Actions secrets; credential values do not belong in this file.
 
 ``features``
    Capabilities offered by the environment, using Juju ``assumes``-style
-   feature strings. Juju API names include ``k8s-api``, ``lxd-api``, and
-   ``o7k-api``; suite-defined names include ``s3-api``. Single-value
-   properties use ``key=value``, for example ``arch=amd64``. Feature names
-   must be registered by the suite; the registry and its CI check are tracked
-   in #1431.
+   feature strings. Juju API names include Kubernetes (``k8s-api``), LXD
+   (``lxd-api``), and OpenStack (``o7k-api``); suite-defined names include
+   ``s3-api``. Single-value properties use ``key=value``, for example
+   ``arch=amd64``. Feature names must be registered by the suite; the registry
+   and its CI check are tracked in #1431.
 
 ``cmr-group``
    Group of environments compatible for cross-model relation (CMR) placement.
