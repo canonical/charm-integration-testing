@@ -164,6 +164,14 @@ Failure Information
      - Status information for a specific charm when a test times out waiting for Juju. Format: ``application:<status>:<message>``, ``unit:<status>:<message>``, or ``unit_agent:<status>:<message>``. The message portion is normalized.
      - Partial
      - ``application:blocked:Init failed``
+   * - ``failure:migration:status``
+     - The source controller's latest migration status (``juju show-model``) when waiting for a model migration times out. ``not reported by source controller`` when no status is available or the lookup fails.
+     - Yes
+     - ``aborted, removing model from target controller: model data transfer failed, failed to migrate binaries: ...``
+   * - ``failure:migration:cause``
+     - Each ``: ``-separated component of the source migration status, or ``migration status lookup failed: <error>`` if the lookup fails. Not recorded when no status or lookup error is available.
+     - Yes
+     - ``model <UUID> has been removed``
    * - ``failure:cli:cmd``
      - The command that failed when a test fails due to a CLI error. Contains the command string.
      - Yes

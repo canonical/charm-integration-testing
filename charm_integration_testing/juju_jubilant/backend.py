@@ -683,6 +683,46 @@ class JubilantBackend(JujuBackend):
             elapsed = datetime.now() - iteration_start
             time.sleep(max(0, (delay - elapsed).total_seconds()))
 
+    def model_migration_status(self, model: JujuModelHandle) -> str | None:
+        try:
+            info = self.client.model(model).show_model()
+        except jubilant.CLIError as e:
+            if _is_transient_model_unavailability_error(e, model):
+                return None
+            raise
+        return info.status.migration or None
+
+    def model_owner(self, model: JujuModelHandle) -> str:
+        name = self.client.model(model).show_model().name
+        owner, separator, _ = name.partition("/")
+        if not separator or not owner:
+            raise ValueError(f"Juju returned an unqualified model name: {name!r}")
+        return owner
+
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        if timeout is None:
+            timeout = self.default_timeout
+        deadline = time.monotonic() + timeout.total_seconds()
+        while True:
+            if time.monotonic() >= deadline:
+                raise JujuWaitTimeoutError(wait_state=JujuWaitState(message=f"model {model.uri} to be removed"))
+            # Juju removes model permissions before it removes the model itself.
+            output = self.client.model(None).cli(
+                "models", "-c", model.controller, "--all", "--format=json", include_model=False
+            )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise JujuWaitTimeoutError(wait_state=JujuWaitState(message=f"model {model.uri} to be removed"))
+            models = json.loads(output)["models"]
+            if not any(
+                entry["name"] == f"{model.owner}/{model.model}"
+                if model.owner is not None
+                else entry["short-name"] == model.model
+                for entry in models
+            ):
+                return
+            time.sleep(min(self.default_delay.total_seconds(), remaining))
+
     def wait_for_application_revision(
         self,
         application: str,
@@ -1270,10 +1310,8 @@ class JubilantBackend(JujuBackend):
             "kill-controller", controller, "--no-prompt", "--timeout", "2m", include_model=False
         )
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
-        self.client.model(JujuModelHandle(controller=source_controller, model=model_name)).cli(
-            "migrate", f"{source_controller}:{model_name}", target_controller, include_model=False
-        )
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
+        self.client.model(model).cli("migrate", model.uri, target_controller, include_model=False)
 
     def upgrade_controller(self, controller: str, agent_version: str | None = None) -> None:
         extra = ("--agent-version", agent_version) if agent_version else ()

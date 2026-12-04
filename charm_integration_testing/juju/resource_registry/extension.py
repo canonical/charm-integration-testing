@@ -72,14 +72,13 @@ class JujuResourceRegistryExtension(JujuExtension):
         handle = JujuControllerHandle(controller=controller)
         self._registry.deregister(handle)
 
-    def post_migrate_model(self, model: str, source: str, target: str) -> None:
-        source_handle = JujuModelHandle(controller=source, model=model)
-        if self._registry.is_registered(source_handle):
-            self._registry.deregister(source_handle)
-        target_controller_handle = JujuControllerHandle(controller=target)
+    def post_migrate_model(self, source: JujuModelHandle, target: JujuModelHandle) -> None:
+        if self._registry.is_registered(source):
+            self._registry.deregister(source)
+        target_controller_handle = JujuControllerHandle(controller=target.controller)
         if not self._registry.is_registered(target_controller_handle):
             self._registry.register(handle=target_controller_handle, destroyer=None)
         self._registry.register(
-            handle=JujuModelHandle(controller=target, model=model),
+            handle=target,
             parent=target_controller_handle,
         )
