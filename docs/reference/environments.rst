@@ -7,8 +7,10 @@ workflow inputs. YAML anchors and aliases share declarations between slots;
 individual entries may override fields.
 
 The top-level ``environments`` mapping contains these fields on each entry.
-Fields not needed by an environment may be omitted. Secret fields name GitHub
-Actions secrets; credential values do not belong in this file.
+Every entry must define ``github-runner``, ``platform``, ``setup-mode``,
+``cloud``, ``arch``, ``features``, ``cmr-group``, and ``cmr-slot-sharing``.
+Other fields may be omitted when they are not needed. Secret fields name
+GitHub Actions secrets; credential values do not belong in this file.
 
 ``github-runner``
    Runner configuration key from ``static/github-runners.yaml``.
@@ -32,11 +34,12 @@ Actions secrets; credential values do not belong in this file.
    ``arch=<value>`` feature must match.
 
 ``features``
-   Capabilities offered by the environment, using Juju's ``assumes``
-   vocabulary, such as ``k8s-api``, ``lxd-api``, and ``o7k-api``. Project
-   capabilities include ``s3-api``. Single-value properties use ``key=value``,
-   for example ``arch=amd64``. Feature names must be registered by the suite;
-   the registry and its CI check are tracked in #1431.
+   Capabilities offered by the environment, using Juju ``assumes``-style
+   feature strings. Juju API names include ``k8s-api``, ``lxd-api``, and
+   ``o7k-api``; suite-defined names include ``s3-api``. Single-value
+   properties use ``key=value``, for example ``arch=amd64``. Feature names
+   must be registered by the suite; the registry and its CI check are tracked
+   in #1431.
 
 ``cmr-group``
    Group of environments compatible for cross-model relation (CMR) placement.
