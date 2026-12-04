@@ -81,7 +81,7 @@ def test_charm_override_constraints_lower_against_charm_metadata(
     domain.models[model_ref] = DomainModel(
         features=frozenset(
             {
-                ("k8s-api" if charm.platforms[0] == "kubernetes" else "lxd-api"),
+                "k8s-api",
                 "arch=amd64",
                 f"juju={JujuVersion(major=3, minor=6, patch=0)}",
             }
