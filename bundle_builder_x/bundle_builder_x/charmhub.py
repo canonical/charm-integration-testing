@@ -36,7 +36,6 @@ from .release_errors import (
     AssumesMismatchError,
     BaseMismatchError,
     CharmReleaseNotFoundException,
-    PlatformMismatchError,
     ReleaseRequest,
     ReleaseUnavailableError,
     ReleaseUnavailableKind,
@@ -51,6 +50,15 @@ from .timing import NullTimeline, Timeline
 _ASSUMES_JUJU_RE = re.compile(
     rf"^juju\s*({'|'.join(re.escape(op) for op in sorted(ASSUMES_OPS, key=len, reverse=True))})\s*(\S+)$"
 )
+
+
+def _substrate_assumes(platforms: list[str] | set[str]) -> CharmAssumesEntry:
+    alternatives = set()
+    if "kubernetes" in platforms:
+        alternatives.add(CharmAssumesEntry(feature="k8s-api"))
+    if "machine" in platforms:
+        alternatives.update({CharmAssumesEntry(feature="lxd-api"), CharmAssumesEntry(feature="o7k-api")})
+    return CharmAssumesEntry(any_of=frozenset(alternatives))
 
 
 class CharmhubClient:
@@ -238,7 +246,8 @@ class CharmhubClient:
     def find_charms(
         self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
     ) -> set[str]:
-        platform = model_features(features)[0] if features is not None else None
+        if features is not None:
+            model_features(features)
         # juju-info is implicitly provided by every machine charm and is never declared
         # explicitly in most charm metadata. The charmhub find API returns 0 results for
         # provides=juju-info because principals don't publish that endpoint.
@@ -276,11 +285,15 @@ class CharmhubClient:
             # Default to machine if empty
             charms = {charm: platforms if len(platforms) > 0 else {"machine"} for charm, platforms in charms.items()}
 
-            # Return response filtered by platform
-            if platform is None:
+            # Match the listing's substrate requirements against the offered features.
+            if features is None:
                 result = set(charms.keys())
             else:
-                result = {charm for charm, platforms in charms.items() if platform in platforms}
+                result = {
+                    charm
+                    for charm, platforms in charms.items()
+                    if _substrate_assumes(platforms).satisfied_by(None, features)
+                }
         finally:
             self.timeline.off(token)
         return result
@@ -327,6 +340,8 @@ class CharmhubClient:
         metadata: CharmMetadata,
         config_schema: CharmConfigSchema,
     ) -> Charm:
+        platforms = self._get_charm_platforms(charm_name, channel, metadata, ubuntu_version)
+        assumes = self._get_charm_assumes(charm_name, metadata, channel, ubuntu_version)
         return Charm(
             name=charm_name,
             channel=channel,
@@ -340,39 +355,28 @@ class CharmhubClient:
             configs=self._get_charm_configs(charm_name, channel, config_schema, ubuntu_version),
             config_defaults={k: v.default for k, v in config_schema.options.items()},
             resources=self._get_charm_resources(charm_name, channel, metadata, ubuntu_version),
-            assumes=self._get_charm_assumes(charm_name, metadata, channel, ubuntu_version),
+            assumes=CharmAssumesEntry(all_of=frozenset({assumes, _substrate_assumes(platforms)})),
             constraints=self._get_charm_constraints(charm_name, channel, ubuntu_version, metadata),
             ha_units=self.overrides_client.get_charm_ha_units(charm_name, channel, ubuntu_version),
             scale_down=self.overrides_client.get_charm_scale_down(charm_name, channel, ubuntu_version),
-            platforms=self._get_charm_platforms(charm_name, channel, metadata, ubuntu_version),
+            platforms=platforms,
         )
 
     def _ensure_compatibility(
         self,
         charm: Charm,
         juju_version: JujuVersion | None,
-        platform: str | None,
         features: frozenset[str] | None = None,
     ) -> Charm:
         request = ReleaseRequest(
             charm_name=charm.name,
             architecture=charm.ubuntu_arch,
-            platform=platform,
             juju_version=str(juju_version) if juju_version is not None else None,
             base=charm.ubuntu_version,
             channel=str(charm.channel),
             revision=charm.revision,
         )
-        if platform is not None:
-            supported_platforms = charm.platforms
-            if platform not in supported_platforms:
-                raise PlatformMismatchError(
-                    request=request,
-                    requested_platform=platform,
-                    supported_platforms=tuple(supported_platforms),
-                )
-
-        if juju_version is None and platform is None and features is None:
+        if juju_version is None and features is None:
             return charm
         if not features:
             raise ValueError("non-empty features must be supplied when checking environment compatibility")
@@ -449,7 +453,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -530,7 +533,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -598,7 +600,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -734,7 +735,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 

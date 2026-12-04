@@ -3,7 +3,7 @@
 
 from .juju_version import JujuVersion
 
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+_SUBSTRATES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
 
 
 def valued_feature(key: str, value: str) -> str:
@@ -22,14 +22,14 @@ def feature_value(features: frozenset[str], key: str) -> str:
 
 def validate_model_features(features: frozenset[str], *, allow_channel: bool = False) -> tuple[str, str, str]:
     """Validate a role's features and return its substrate, architecture and Juju input."""
-    substrates = features.intersection(_SUBSTRATE_PLATFORMS)
+    substrates = features.intersection(_SUBSTRATES)
     if len(substrates) != 1:
         raise ValueError("features must contain exactly one substrate")
     arch = feature_value(features, "arch")
     juju = feature_value(features, "juju")
     if not (allow_channel and "/" in juju):
         JujuVersion.parse(juju)
-    return _SUBSTRATE_PLATFORMS[next(iter(substrates))], arch, juju
+    return "kubernetes" if "k8s-api" in features else "machine", arch, juju
 
 
 def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:

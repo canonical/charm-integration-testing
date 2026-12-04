@@ -30,7 +30,7 @@ from bundle_builder_x.domain import Domain, DomainApplication, DomainModel, Mode
 from bundle_builder_x.dsl_lowering import LoweringContext, lower
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.overrides import CharmGlobalOverrides, OverridesClient
-from bundle_builder_x.release_errors import AssumesMismatchError, PlatformMismatchError
+from bundle_builder_x.release_errors import AssumesMismatchError
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 # ---------------------------------------------------------------------------
@@ -231,6 +231,23 @@ class TestCharmhubClient:
             # THEN the charm carries the overridden platforms, not the metadata-derived ones
             assert charm.platforms == ["kubernetes"]
 
+        @pytest.mark.parametrize("substrate", ["k8s-api", "lxd-api", "o7k-api"])
+        def test_override_and_explicit_assumptions_are_reported(self, substrate: str) -> None:
+            client = _client({"platforms": ["machine", "kubernetes"], "overrides": [{"assumes": ["s3-api"]}]})
+            charm = client._build_charm(
+                charm_name="storage",
+                channel=_CHANNEL,
+                revision=1,
+                ubuntu_version="22.04",
+                ubuntu_arch="amd64",
+                metadata=_METADATA_REQUIRES,
+                config_schema=_EMPTY_CONFIG,
+            )
+            features = frozenset({substrate, "s3-api"})
+
+            assert charm.assumes.required_features(JujuVersion.parse("3.6.0"), features) == features
+            assert not charm.assumes.satisfied_by(JujuVersion.parse("3.6.0"), frozenset({substrate}))
+
         def test_build_charm_falls_back_to_machine_without_overrides_or_containers(self) -> None:
             # GIVEN an overrides client with no platform override for the charm, and metadata
             # with no `containers` block (a machine charm)
@@ -373,12 +390,22 @@ class TestCharmhubClient:
     # ---------------------------------------------------------------------------
 
     class TestEnsureCompatibility:
-        """CharmhubClient._ensure_compatibility checks the requested platform against
-        charm.platforms directly - it does not re-query the overrides client.
-        """
+        """Check implicit substrate assumptions against the role's features."""
 
-        def test_raises_when_platform_not_in_charm_platforms(self) -> None:
-            # GIVEN a built charm restricted to the kubernetes platform
+        @pytest.mark.parametrize(
+            ("metadata", "substrate", "compatible"),
+            [
+                (_METADATA_WITH_CONTAINERS, "k8s-api", True),
+                (_METADATA_WITH_CONTAINERS, "lxd-api", False),
+                (_METADATA_WITH_LEGACY_KUBERNETES_SERIES, "o7k-api", False),
+                (_METADATA_REQUIRES, "k8s-api", False),
+                (_METADATA_REQUIRES, "lxd-api", True),
+                (_METADATA_REQUIRES, "o7k-api", True),
+            ],
+        )
+        def test_metadata_substrate_requirements(
+            self, metadata: CharmMetadata, substrate: str, compatible: bool
+        ) -> None:
             client = _client({})
             charm = client._build_charm(
                 charm_name="ceph-mon",
@@ -386,35 +413,15 @@ class TestCharmhubClient:
                 revision=1,
                 ubuntu_version="22.04",
                 ubuntu_arch="amd64",
-                metadata=_METADATA_REQUIRES,
+                metadata=metadata,
                 config_schema=_EMPTY_CONFIG,
-            ).model_copy(update={"platforms": ["kubernetes"]})
-
-            # WHEN checking compatibility against the machine platform
-            # THEN it is rejected
-            with pytest.raises(CharmReleaseNotFoundException):
-                client._ensure_compatibility(charm, juju_version=None, platform="machine")
-
-        def test_passes_when_platform_in_charm_platforms(self) -> None:
-            # GIVEN a built charm that supports the machine platform
-            client = _client({})
-            charm = client._build_charm(
-                charm_name="ceph-mon",
-                channel=_CHANNEL,
-                revision=1,
-                ubuntu_version="22.04",
-                ubuntu_arch="amd64",
-                metadata=_METADATA_REQUIRES,
-                config_schema=_EMPTY_CONFIG,
-            ).model_copy(update={"platforms": ["machine"]})
-
-            # WHEN checking compatibility against the machine platform
-            result = client._ensure_compatibility(
-                charm, juju_version=None, platform="machine", features=frozenset({"juju", "lxd-api"})
             )
-
-            # THEN the same charm is returned unchanged
-            assert result is charm
+            features = frozenset({substrate, "juju"})
+            if compatible:
+                assert client._ensure_compatibility(charm, juju_version=None, features=features) is charm
+            else:
+                with pytest.raises(AssumesMismatchError):
+                    client._ensure_compatibility(charm, juju_version=None, features=features)
 
         @pytest.mark.parametrize("features", [None, frozenset()])
         def test_rejects_missing_environment_features(self, features: frozenset[str] | None) -> None:
@@ -427,10 +434,10 @@ class TestCharmhubClient:
                 ubuntu_arch="amd64",
                 metadata=_METADATA_REQUIRES,
                 config_schema=_EMPTY_CONFIG,
-            ).model_copy(update={"platforms": ["machine"]})
+            )
 
             with pytest.raises(ValueError, match="non-empty features"):
-                client._ensure_compatibility(charm, juju_version=None, platform="machine", features=features)
+                client._ensure_compatibility(charm, juju_version=JujuVersion.parse("3.6.0"), features=features)
 
     # ---------------------------------------------------------------------------
     # TestCharmFromStoreDefaultChannelOverride
@@ -546,7 +553,7 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
             )
             assert charm.revision == 5
-            with pytest.raises(PlatformMismatchError):
+            with pytest.raises(AssumesMismatchError):
                 client.charm_from_store(
                     "ceph-mon",
                     frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
@@ -692,15 +699,14 @@ class TestCharmhubClient:
 
             # WHEN building the bundle
             # THEN the canonical bundle error retains the precise release rejection
-            with pytest.raises(UncompletableBundleError, match="supports platform") as exc_info:
+            with pytest.raises(UncompletableBundleError, match="feature=k8s-api") as exc_info:
                 builder.build(spec)
             assert len(exc_info.value.diagnostics) == 1
             failure = exc_info.value.diagnostics[0]
             assert isinstance(failure, ApplicationReleaseDiagnostic)
             assert failure.application == "neighbor"
-            assert isinstance(failure.error, PlatformMismatchError)
-            assert failure.error.requested_platform == "machine"
-            assert failure.error.supported_platforms == ("kubernetes",)
+            assert isinstance(failure.error, AssumesMismatchError)
+            assert "any-of(feature=k8s-api)" in failure.error.unmet_requirements
 
     # ---------------------------------------------------------------------------
     # TestAssumesUnsupportedFeatureOverride
@@ -1632,6 +1638,16 @@ class TestCharmhubClient:
 
             # THEN both charms are returned
             assert result == {"charm-a", "charm-b"}
+
+        @pytest.mark.parametrize(
+            ("substrate", "expected"),
+            [("lxd-api", {"charm-a"}), ("o7k-api", {"charm-a"}), ("k8s-api", set())],
+        )
+        def test_listing_substrate_requirements(self, substrate: str, expected: set[str]) -> None:
+            client = self._find_client(find_names=["charm-a"])
+            features = frozenset({substrate, "arch=amd64", "juju=3.6.0"})
+
+            assert client.find_charms(features=features) == expected
 
         def test_listed_true_does_not_exclude_charm(self) -> None:
             # GIVEN the API returns a charm that also has listed: true

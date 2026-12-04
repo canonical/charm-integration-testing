@@ -37,8 +37,8 @@ class _FeatureCatalog(CharmhubClientStub):
             ubuntu_version,
             charm_branch,
         )
-        platform, _, juju_version = model_features(features)
-        return self._ensure_compatibility(charm, juju_version, platform, features | {"juju"})
+        _, _, juju_version = model_features(features)
+        return self._ensure_compatibility(charm, juju_version, features | {"juju"})
 
 
 def test_required_features_minimize_across_selected_charms() -> None:
