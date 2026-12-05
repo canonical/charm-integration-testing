@@ -3,6 +3,7 @@
 
 """Unit tests for bundle_builder.py."""
 
+import logging
 from itertools import repeat
 from typing import Iterator
 
@@ -50,10 +51,23 @@ from bundle_builder_x.domain import (
 )
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.overrides import OverridesClient
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 _JUJU = JujuVersion(major=3, minor=6, patch=0)
 _CHANNEL = CharmChannel(track="latest", risk="stable", branch="")
+
+
+def test_snapstore_client_remains_second_positional_argument() -> None:
+    client = SnapstoreClient()
+    builder = BundleBuilder(CharmhubClient(), client)
+    assert builder.snapstore_client is client
+
+
+def test_default_snapstore_client_uses_builder_logger() -> None:
+    logger = logging.getLogger("builder-test")
+    builder = BundleBuilder(CharmhubClient(), logger=logger)
+    assert builder.snapstore_client.logger is logger
 
 
 class _FakeOverridesClient(OverridesClient):
