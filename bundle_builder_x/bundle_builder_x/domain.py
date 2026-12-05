@@ -100,6 +100,7 @@ class DomainModel(BaseModel):
     arch: str
     platform: str
     juju_version: JujuVersion
+    features: frozenset[str] | None = None
     admin: str = "admin"
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)

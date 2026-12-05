@@ -103,6 +103,7 @@ class CandidateDiscovery:
                     ubuntu_arch=model.arch,
                     juju_version=model.juju_version,
                     platform=model.platform,
+                    features=model.features,
                     charm_track=request.track,
                     charm_risk=request.risk,
                     charm_branch=request.branch,
