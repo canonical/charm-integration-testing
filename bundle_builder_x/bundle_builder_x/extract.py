@@ -222,9 +222,7 @@ def _extract_single_model(
             )
         )
 
-    mandatory_features = frozenset(
-        feature for feature in mc.offered_features if feature.startswith(("arch=", "juju="))
-    )
+    mandatory_features = frozenset(feature for feature in mc.offered_features if feature.startswith(("arch=", "juju=")))
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
     ).required_features(mc.juju_version, mc.offered_features, mandatory_features)
