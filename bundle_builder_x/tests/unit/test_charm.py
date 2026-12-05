@@ -61,6 +61,22 @@ class TestCharmChannel:
 
 
 class TestCharmAssumesEntry:
+    def test_many_independent_alternatives_choose_one_each(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                CharmAssumesEntry(
+                    any_of=frozenset(
+                        {CharmAssumesEntry(feature=f"service-{i}-a"), CharmAssumesEntry(feature=f"service-{i}-b")}
+                    )
+                )
+                for i in range(14)
+            )
+        )
+        offered = frozenset(f"service-{i}-{suffix}" for i in range(14) for suffix in ("a", "b"))
+        assert entry.required_features(JujuVersion.parse("3.6.4"), offered) == frozenset(
+            f"service-{i}-a" for i in range(14)
+        )
+
     def test_overlapping_alternatives_do_not_add_unneeded_features(self) -> None:
         entry = CharmAssumesEntry(
             all_of=frozenset(
