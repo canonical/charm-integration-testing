@@ -100,9 +100,6 @@ class CandidateDiscovery:
             try:
                 self._releases[key] = self.client.charm_from_store(
                     charm_name=name,
-                    ubuntu_arch=model.arch,
-                    juju_version=model.juju_version,
-                    platform=model.platform,
                     features=model.features,
                     charm_track=request.track,
                     charm_risk=request.risk,

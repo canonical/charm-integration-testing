@@ -37,7 +37,9 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
     pytester.makepyfile(
         test_00_selection="""
         def test_selection_before_export(target_resolved_charm, charmhub_client):
-            default = charmhub_client.charm_from_store(charm_name="nrpe", ubuntu_arch="amd64")
+            default = charmhub_client.charm_from_store(
+                charm_name="nrpe", features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.29"})
+            )
             assert default.revision == 100
             assert target_resolved_charm.revision == 200
             assert str(target_resolved_charm.channel) == "1/stable"

@@ -41,9 +41,7 @@ def _machine_domain_with_pair(
 ) -> Domain:
     domain = Domain()
     domain.models[ModelRef(name="m")] = DomainModel(
-        arch="amd64",
-        platform="machine",
-        juju_version=_JUJU,
+        features=frozenset({"lxd-api", "arch=amd64", f"juju={_JUJU}"}),
         applications={
             "ubuntu": DomainApplication(charm="ubuntu"),
             "nrpe": DomainApplication(charm="nrpe"),
@@ -114,9 +112,7 @@ class TestAddSubordinateConstraints:
     def test_none_scope_adds_no_assertions(self) -> None:
         domain = Domain()
         domain.models[ModelRef(name="m")] = DomainModel(
-            arch="amd64",
-            platform="machine",
-            juju_version=_JUJU,
+            features=frozenset({"lxd-api", "arch=amd64", f"juju={_JUJU}"}),
             applications={
                 "app": DomainApplication(charm="app"),
                 "svc": DomainApplication(charm="svc"),

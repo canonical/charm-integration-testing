@@ -43,9 +43,7 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint] | None = None) ->
 SPEC_YAML = """\
 models:
   - name: k8s-model
-    arch: amd64
-    platform: kubernetes
-    juju: "3.6.1"
+    features: [k8s-api, arch=amd64, juju=3.6.1]
     applications:
       webapp:
         charm: my-webapp
@@ -64,9 +62,7 @@ models:
         offer_name: postgresql-db-offer
 
   - name: machine-model
-    arch: amd64
-    platform: machine
-    juju: "3.6.1"
+    features: [lxd-api, arch=amd64, juju=3.6.1]
     controller: lxd-controller
     admin: admin
     applications:

@@ -21,7 +21,6 @@ from bundle_builder_x.charm import (
 )
 from bundle_builder_x.charmhub import CharmhubClient
 from bundle_builder_x.constraints_dsl import parse_constraint
-from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
 JUJU_VERSION = "3.6.0"
@@ -47,15 +46,12 @@ class CharmhubClientStub(CharmhubClient):
     def charm_from_store(
         self,
         charm_name: str,
-        ubuntu_arch: str,
-        juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str],
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         candidates = self._by_name.get(charm_name, [])
         if not candidates:
@@ -89,7 +85,7 @@ class CharmhubClientStub(CharmhubClient):
         self,
         provides: str | None = None,
         requires: str | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> set[str]:
         result: set[str] = set()
         for charms in self._by_name.values():
@@ -115,15 +111,12 @@ class StrictChannelCatalog(CharmhubClientStub):
     def charm_from_store(
         self,
         charm_name: str,
-        ubuntu_arch: str,
-        juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str],
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         matches = [
             c
@@ -185,8 +178,6 @@ def build_single_model(
                 name="default",
                 applications=applications,
                 integrations=integrations or [],
-                platform=platform,
-                juju=JUJU_VERSION,
                 features=frozenset(
                     {"k8s-api" if platform == "kubernetes" else "lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}
                 ),
@@ -206,18 +197,7 @@ def build_multi_model(
         models=[
             model
             if model.features is not None
-            else model.model_copy(
-                update={
-                    "juju": model.juju if "/" not in model.juju else JUJU_VERSION,
-                    "features": frozenset(
-                        {
-                            "k8s-api" if model.platform == "kubernetes" else "lxd-api",
-                            f"arch={model.arch}",
-                            f"juju={model.juju if '/' not in model.juju else JUJU_VERSION}",
-                        }
-                    ),
-                }
-            )
+            else model.model_copy(update={"features": frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"})})
             for model in models
         ]
     )

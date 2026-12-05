@@ -5,23 +5,13 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import cast
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .juju_version import JujuVersion
-
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
-
-
-def parse_concrete_juju(value: str) -> JujuVersion:
-    """Parse a fully specified Juju version."""
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
-        raise ValueError("juju= must contain a concrete major.minor.patch version")
-    return JujuVersion.parse(value)
+from .features import validate_model_features
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -99,12 +89,9 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
-    arch: str = "amd64"
-    platform: str = "kubernetes"
-    juju: str = "3/stable"
     features: frozenset[str] | None = None
     controller: str | None = None
     admin: str = "admin"
@@ -115,47 +102,8 @@ class ModelSpec(BaseModel):
     def _validate_features(self) -> ModelSpec:
         if self.features is None:
             return self
-        substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
-        if len(substrates) != 1:
-            raise ValueError("features must contain exactly one substrate")
-        for key in ("arch", "juju"):
-            values = [feature.removeprefix(f"{key}=") for feature in self.features if feature.startswith(f"{key}=")]
-            if len(values) != 1 or not values[0]:
-                raise ValueError(f"features must contain exactly one non-empty {key}= value")
-            if key == "juju":
-                value = values[0]
-                if "/" not in value:
-                    parse_concrete_juju(value)
-        if "platform" in self.model_fields_set and self.platform != self.effective_platform:
-            raise ValueError("platform conflicts with features")
-        if "arch" in self.model_fields_set and self.arch != self.effective_arch:
-            raise ValueError("arch conflicts with features")
-        if "juju" in self.model_fields_set:
-            effective = self.effective_juju
-            if "/" in self.juju or "/" in effective:
-                if self.juju != effective:
-                    raise ValueError("juju conflicts with features")
-            elif JujuVersion.parse(self.juju) != JujuVersion.parse(effective):
-                raise ValueError("juju conflicts with features")
+        validate_model_features(self.features, allow_channel=True)
         return self
-
-    @property
-    def effective_platform(self) -> str:
-        if self.features is None:
-            return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
-
-    @property
-    def effective_arch(self) -> str:
-        if self.features is None:
-            return self.arch
-        return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
-
-    @property
-    def effective_juju(self) -> str:
-        if self.features is None:
-            return self.juju
-        return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
 
     @property
     def key(self) -> str:

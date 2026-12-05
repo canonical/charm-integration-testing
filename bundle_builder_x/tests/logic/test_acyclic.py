@@ -280,12 +280,12 @@ class TestCrossModelAcyclicConstraints:
                             url="ctrl:admin/model-b.vault-offer",
                         ),
                     ],
-                    juju=JUJU_VERSION,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                 ),
                 ModelSpec(
                     name="model-b",
                     applications={"b": AppSpec(charm="vault-like")},
-                    juju=JUJU_VERSION,
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                 ),
             ],
         )
@@ -335,7 +335,7 @@ class TestCrossModelAcyclicConstraints:
                                 url="ctrl:admin/model-b.vault-offer",
                             )
                         ],
-                        juju=JUJU_VERSION,
+                        features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     ),
                     ModelSpec(
                         name="model-b",
@@ -351,7 +351,7 @@ class TestCrossModelAcyclicConstraints:
                                 url="ctrl:admin/model-a.vault-offer-reverse",
                             )
                         ],
-                        juju=JUJU_VERSION,
+                        features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     ),
                 ],
             )

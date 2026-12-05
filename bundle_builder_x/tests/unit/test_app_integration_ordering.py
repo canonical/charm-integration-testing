@@ -80,9 +80,6 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "provider-app": DomainApplication(charm="my-charm"),
@@ -133,9 +130,6 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "hub": DomainApplication(charm="hub-charm"),
@@ -183,9 +177,6 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "master": DomainApplication(charm="node-k8s"),
@@ -256,9 +247,6 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),
@@ -319,9 +307,6 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    arch="amd64",
-                    platform="kubernetes",
-                    juju_version=_JUJU,
                     features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),

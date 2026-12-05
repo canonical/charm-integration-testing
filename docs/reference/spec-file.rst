@@ -74,19 +74,6 @@ Model
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
        ``juju=<major.minor.patch>`` or ``juju=<channel>``. Channels are resolved
        through Snap Store; scheduler planning supplies concrete versions.
-   * - ``platform``
-     - no
-     - derived from ``features``
-     - Legacy platform field (``kubernetes`` or ``machine``). If supplied,
-       it must match the substrate feature.
-   * - ``arch``
-     - no
-     - derived from ``features``
-     - Legacy architecture field. If supplied, it must match ``arch=``.
-   * - ``juju``
-     - no
-     - derived from ``features``
-     - Legacy Juju version field. If supplied, it must match ``juju=``.
    * - ``controller``
      - no
      - --

@@ -197,7 +197,7 @@ def _resolve_deployed_charm(
     if info is None or info.channel is None:
         return None
     channel = CharmChannel.model_validate(str(info.channel))
-    return charmhub_client.charm_from_store(
+    return charmhub_client.charm_metadata_from_store(
         info.charm,
         ubuntu_arch=arch,
         charm_track=channel.track or None,

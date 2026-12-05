@@ -221,14 +221,12 @@ class TestSubordinateCrossModelBlocked:
             models=[
                 ModelSpec(
                     name="model-a",
-                    platform="machine",
-                    juju=JUJU_VERSION,
+                    features=frozenset({"lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     applications={"ubuntu": AppSpec(charm="ubuntu")},
                 ),
                 ModelSpec(
                     name="model-b",
-                    platform="machine",
-                    juju=JUJU_VERSION,
+                    features=frozenset({"lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
                     applications={"nrpe": AppSpec(charm="nrpe")},
                 ),
             ],
@@ -681,8 +679,10 @@ class TestSubordinateCrossTrackDiscovery:
         # The next build has no compatible release. A cached candidate from the
         # earlier catalog must not make it succeed.
         builder.charmhub_client = StrictChannelCatalog(
-            catalog.charm_from_store("worker", ubuntu_arch="amd64"),
-            catalog.charm_from_store("calico", ubuntu_arch="amd64", charm_track="1"),
+            catalog.charm_from_store("worker", features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"})),
+            catalog.charm_from_store(
+                "calico", features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}), charm_track="1"
+            ),
         )
         with pytest.raises(UncompletableBundleError):
             build_single_model(builder, applications=applications, platform="machine")

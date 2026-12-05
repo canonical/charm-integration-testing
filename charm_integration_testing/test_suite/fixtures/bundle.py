@@ -23,9 +23,6 @@ from bundle_builder_x import (
     SpecFile,
     UnsatisfiableBundleError,
 )
-from bundle_builder_x import (
-    JujuVersion as BundleJujuVersion,
-)
 
 from ..scheduler.states import State
 
@@ -66,9 +63,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
-                    arch=target_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={
@@ -93,9 +87,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
-                    arch=target_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
@@ -112,9 +103,6 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
-                    arch=neighbor_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
@@ -168,9 +156,6 @@ def target_resolved_charm(
         juju_cli_version: JujuVersion = request.getfixturevalue("juju_cli_version")
         return client.charm_from_store(
             charm_name=application.charm,
-            ubuntu_arch=arch,
-            platform=platform,
-            juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
             features=_legacy_offered_features(platform, arch, juju_cli_version),
             charm_track=(channel.track or None) if channel is not None else None,
             charm_risk=(channel.risk or None) if channel is not None else None,
