@@ -85,6 +85,27 @@ def test_required_features_minimize_across_selected_charms() -> None:
     assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4", "s3-api"})
 
 
+def test_required_features_reuses_mandatory_model_features() -> None:
+    worker = make_charm("worker").model_copy(
+        update={
+            "assumes": CharmAssumesEntry(
+                any_of=frozenset({CharmAssumesEntry(feature="juju=3.6.4"), CharmAssumesEntry(feature="aaa-api")})
+            )
+        }
+    )
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                applications={"worker": AppSpec(charm="worker")},
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "aaa-api"}),
+            )
+        ]
+    )
+    bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
+    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4"})
+
+
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
     worker = make_charm(
         "worker",

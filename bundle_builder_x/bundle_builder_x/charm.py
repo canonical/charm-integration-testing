@@ -46,13 +46,16 @@ class CharmAssumesEntry(BaseModel):
     def satisfied_by(self, juju_version: JujuVersion | None, features: frozenset[str] = frozenset()) -> bool:
         return not self.unsatisfied_requirements(juju_version, features)
 
-    def required_features(self, juju_version: JujuVersion, features: frozenset[str]) -> frozenset[str]:
+    def required_features(
+        self, juju_version: JujuVersion, features: frozenset[str], mandatory: frozenset[str] = frozenset()
+    ) -> frozenset[str]:
         """Return features from a satisfied set of assumptions."""
         if not self.satisfied_by(juju_version, features):
             raise ValueError(f"Cannot report features for unsatisfied assumptions: {self.describe()}")
         variables = {feature: z3.FreshBool() for feature in sorted(features)}
         solver = z3.Optimize()
         solver.add(self._feature_constraint(juju_version, variables))
+        solver.add(*(variables[feature] for feature in mandatory if feature in variables))
         solver.minimize(z3.Sum([z3.If(variable, 1, 0) for variable in variables.values()]))
         for variable in variables.values():
             solver.minimize(z3.If(variable, 0, 1))
