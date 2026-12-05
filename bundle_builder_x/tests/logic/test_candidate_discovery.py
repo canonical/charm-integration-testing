@@ -40,6 +40,28 @@ class _FeatureCatalog(CharmhubClientStub):
         return self._ensure_compatibility(charm, juju_version, platform, features | {"juju"})
 
 
+def test_required_features_minimize_across_selected_charms() -> None:
+    worker = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    storage = make_charm("storage").model_copy(
+        update={
+            "assumes": CharmAssumesEntry(
+                any_of=frozenset({CharmAssumesEntry(feature="s3-api"), CharmAssumesEntry(feature="metrics-api")})
+            )
+        }
+    )
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                applications={"worker": AppSpec(charm="worker"), "storage": AppSpec(charm="storage")},
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "metrics-api"}),
+            )
+        ]
+    )
+    bundle = BundleBuilder(_FeatureCatalog(worker, storage)).build(spec).bundles[0]
+    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4", "s3-api"})
+
+
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
     worker = make_charm(
         "worker",
