@@ -222,10 +222,13 @@ def _extract_single_model(
             )
         )
 
+    mandatory_features = frozenset(
+        feature for feature in mc.offered_features if feature.startswith(("arch=", "juju="))
+    )
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
-    ).required_features(mc.juju_version, mc.offered_features)
-    required_features |= frozenset(feature for feature in mc.offered_features if feature.startswith(("arch=", "juju=")))
+    ).required_features(mc.juju_version, mc.offered_features, mandatory_features)
+    required_features |= mandatory_features
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
