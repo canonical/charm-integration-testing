@@ -200,9 +200,9 @@ Key properties
   first attempts a ``z3.Optimize`` pass (configurable timeout, default 1 minute)
   to find the optimal solution within the bounded domain. If that times out, it
   falls back to iterative descent: a ``z3.Solver`` loop that minimizes charm cost
-  first (phase 1), integration count with charm cost fixed (phase 2), and total
-  unit count (phase 3), and optional configuration settings (phase 4), keeping
-  earlier costs fixed. Each step issues a SAT query with a tighter bound.
+  first, then integration count, total unit count, and optional configuration
+  settings. Each phase keeps all earlier costs fixed and issues SAT queries
+  with tighter bounds.
 - **Repeatable expansion** -- candidate ordering and the feasibility solver seed
   are fixed so the chosen expansion path is repeatable.
 - **Failure diagnostics** -- when the problem is unsatisfiable, the unsat core is
