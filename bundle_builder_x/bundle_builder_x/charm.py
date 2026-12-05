@@ -6,6 +6,7 @@ from enum import Enum
 from functools import total_ordering
 from typing import Callable
 
+import z3  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_serializer, model_validator
 
 from .constraints_dsl import AnyExpr
@@ -44,6 +45,36 @@ class CharmAssumesEntry(BaseModel):
 
     def satisfied_by(self, juju_version: JujuVersion | None, features: frozenset[str] = frozenset()) -> bool:
         return not self.unsatisfied_requirements(juju_version, features)
+
+    def required_features(
+        self, juju_version: JujuVersion, features: frozenset[str], mandatory: frozenset[str] = frozenset()
+    ) -> frozenset[str]:
+        """Return features from a satisfied set of assumptions."""
+        if not self.satisfied_by(juju_version, features):
+            raise ValueError(f"Cannot report features for unsatisfied assumptions: {self.describe()}")
+        variables = {feature: z3.FreshBool() for feature in sorted(features)}
+        solver = z3.Optimize()
+        solver.add(self._feature_constraint(juju_version, variables))
+        solver.add(*(variables[feature] for feature in mandatory if feature in variables))
+        solver.minimize(z3.Sum([z3.If(variable, 1, 0) for variable in variables.values()]))
+        for variable in variables.values():
+            solver.minimize(z3.If(variable, 0, 1))
+        if solver.check() != z3.sat:
+            raise RuntimeError(f"Could not select required features for assumptions: {self.describe()}")
+        model = solver.model()
+        return frozenset(feature for feature, variable in variables.items() if z3.is_true(model.eval(variable)))
+
+    def _feature_constraint(self, juju_version: JujuVersion, variables: dict[str, z3.BoolRef]) -> z3.BoolRef:
+        constraints = []
+        if self.feature is not None:
+            constraints.append(variables.get(self.feature, z3.BoolVal(False)))
+        if self.op is not None and self.required_version is not None:
+            constraints.append(z3.BoolVal(ASSUMES_OPS[self.op](juju_version, self.required_version)))
+        if self.all_of is not None:
+            constraints.extend(entry._feature_constraint(juju_version, variables) for entry in self.all_of)
+        if self.any_of is not None:
+            constraints.append(z3.Or([entry._feature_constraint(juju_version, variables) for entry in self.any_of]))
+        return z3.And(constraints)
 
     def describe(self) -> str:
         """Return a deterministic representation of this assumes expression."""

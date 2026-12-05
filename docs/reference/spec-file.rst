@@ -4,6 +4,10 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
+The Python ``Bundle.required_features`` attribute reports the model's architecture,
+Juju version and features required by selected charms, including dependencies.
+Substrate features are reported only when required by charm assumptions. Offered
+features that are not needed are omitted.
 
 Structure
 ---------
