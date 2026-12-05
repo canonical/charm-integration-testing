@@ -7,9 +7,11 @@ import pytest
 import yaml
 
 from bundle_builder_x.domain_builder import (
+    DomainBuilder,
     applications_from_spec,
     classify_integrations,
 )
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import (
     AppSpec,
     IntegrationSpec,
@@ -158,19 +160,71 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
+    def test_channel_must_resolve_to_concrete_version(self) -> None:
+        class SnapstoreStub(SnapstoreClient):
+            def resolve_snap_version(self, snap: str, channel: str) -> str:
+                return "3.6"
+
+        spec = SpecFile(
+            models=[
+                ModelSpec(
+                    name="model",
+                    features=frozenset({"k8s-api", "arch=amd64", "juju=3/stable"}),
+                    applications={"app": AppSpec(charm="c")},
+                )
+            ]
+        )
+        with pytest.raises(ValueError, match="concrete major.minor.patch"):
+            DomainBuilder(SnapstoreStub()).build(spec)
+
+    @pytest.mark.parametrize(("juju", "expected_calls"), [("3/stable", ["3/stable"]), ("3.6.4", [])])
+    def test_domain_resolves_channels_only(self, juju: str, expected_calls: list[str]) -> None:
+        class SnapstoreStub(SnapstoreClient):
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def resolve_snap_version(self, snap: str, channel: str) -> str:
+                assert snap == "juju"
+                self.calls.append(channel)
+                return "3.6.4"
+
+        client = SnapstoreStub()
+        spec = SpecFile(
+            models=[
+                ModelSpec(
+                    name="model",
+                    features=frozenset({"k8s-api", "arch=amd64", f"juju={juju}"}),
+                    applications={"app": AppSpec(charm="c")},
+                )
+            ]
+        )
+        model = next(iter(DomainBuilder(client).build(spec).models.values()))
+        assert client.calls == expected_calls
+        assert "juju=3.6.4" in model.offered_features
+        assert "juju=3/stable" not in model.offered_features
+
     @pytest.mark.parametrize(
         "features",
         [
             {"arch=amd64", "juju=3.6.4"},
             {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
             {"k8s-api", "juju=3.6.4"},
-            {"k8s-api", "arch=amd64", "juju=3/stable"},
+            {"k8s-api", "arch=amd64", "juju=3.6"},
+            {"k8s-api", "arch=amd64"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+
+    def test_explicit_legacy_platform_cannot_conflict_with_features(self) -> None:
+        with pytest.raises(ValueError, match="platform conflicts"):
+            ModelSpec(
+                applications={"app": AppSpec(charm="c")},
+                platform="machine",
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4"}),
+            )
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications

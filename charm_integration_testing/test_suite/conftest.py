@@ -60,6 +60,7 @@ from utils.juju_releases import (
     fetch_stable_juju_versions,
     select_upgrade_target,
 )
+from utils.legacy_features import legacy_offered_features as _legacy_offered_features
 
 from bundle_builder_x import (
     ApplicationReleaseDiagnostic,
@@ -87,7 +88,6 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
-from test_suite.fixtures.bundle import _legacy_offered_features
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.remote_logging import (

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -14,6 +15,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+
+
+def parse_concrete_juju(value: str) -> JujuVersion:
+    """Parse a fully specified Juju version."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
+        raise ValueError("juju= must contain a concrete major.minor.patch version")
+    return JujuVersion.parse(value)
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -115,7 +123,20 @@ class ModelSpec(BaseModel):
             if len(values) != 1 or not values[0]:
                 raise ValueError(f"features must contain exactly one non-empty {key}= value")
             if key == "juju":
-                JujuVersion.parse(values[0])
+                value = values[0]
+                if "/" not in value:
+                    parse_concrete_juju(value)
+        if "platform" in self.model_fields_set and self.platform != self.effective_platform:
+            raise ValueError("platform conflicts with features")
+        if "arch" in self.model_fields_set and self.arch != self.effective_arch:
+            raise ValueError("arch conflicts with features")
+        if "juju" in self.model_fields_set:
+            effective = self.effective_juju
+            if "/" in self.juju or "/" in effective:
+                if self.juju != effective:
+                    raise ValueError("juju conflicts with features")
+            elif JujuVersion.parse(self.juju) != JujuVersion.parse(effective):
+                raise ValueError("juju conflicts with features")
         return self
 
     @property

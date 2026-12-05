@@ -27,18 +27,3 @@ class TestAddArgsToParser:
             args = _parse(["--spec", "spec.yaml", "--charmhub-url", "https://staging.charmhub.io"])
             # THEN the custom value is used
             assert args.charmhub_url == "https://staging.charmhub.io"
-
-    class TestSnapcraftUrl:
-        def test_defaults_to_none(self) -> None:
-            # GIVEN no --snapcraft-url flag is passed
-            # WHEN the parser runs
-            args = _parse(["--spec", "spec.yaml"])
-            # THEN the value is None (env var / hardcoded fallback is resolved by SnapstoreHttpClient)
-            assert args.snapcraft_url is None
-
-        def test_accepts_custom_value(self) -> None:
-            # GIVEN a custom --snapcraft-url flag
-            # WHEN the parser runs
-            args = _parse(["--spec", "spec.yaml", "--snapcraft-url", "https://staging.snapcraft.io"])
-            # THEN the custom value is used
-            assert args.snapcraft_url == "https://staging.snapcraft.io"

@@ -14,13 +14,11 @@ import yaml
 from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleError
 from bundle_builder_x.bundle_diagnostics import ApplicationReleaseDiagnostic
 from bundle_builder_x.charmhub import CharmhubClient
-from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import SpecFile
 
 
 def test_independent_charm_produces_minimal_bundle(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a spec with a single independent charm (all endpoints optional)
     spec = SpecFile.model_validate(
@@ -28,7 +26,7 @@ def test_independent_charm_produces_minimal_bundle(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 }
             ]
@@ -36,7 +34,7 @@ def test_independent_charm_produces_minimal_bundle(
     )
 
     # WHEN building
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
 
     # THEN the solution contains one bundle
@@ -52,7 +50,6 @@ def test_independent_charm_produces_minimal_bundle(
 
 def test_dependent_charm_expands_domain(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a spec with kratos, which requires postgresql-k8s via pg-database
     spec = SpecFile.model_validate(
@@ -60,7 +57,7 @@ def test_dependent_charm_expands_domain(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {
                         "kratos": {"charm": "kratos"},
                     },
@@ -70,7 +67,7 @@ def test_dependent_charm_expands_domain(
     )
 
     # WHEN building
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
 
     # THEN the solution contains kratos plus auto-discovered dependencies
@@ -85,7 +82,6 @@ def test_dependent_charm_expands_domain(
 
 def test_explicit_integration_appears_in_output(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a spec with an explicit integration between two charms
     spec = SpecFile.model_validate(
@@ -93,7 +89,7 @@ def test_explicit_integration_appears_in_output(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {
                         "pg": {"charm": "postgresql-k8s", "channel": "14/stable"},
                         "pgbouncer": {"charm": "pgbouncer-k8s", "channel": "1/stable"},
@@ -112,7 +108,7 @@ def test_explicit_integration_appears_in_output(
     )
 
     # WHEN building
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
 
     # THEN the explicit integration is in the output
@@ -127,7 +123,6 @@ def test_explicit_integration_appears_in_output(
 
 def test_multi_model_spec_produces_separate_bundles(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a spec with two models
     spec = SpecFile.model_validate(
@@ -135,12 +130,12 @@ def test_multi_model_spec_produces_separate_bundles(
             "models": [
                 {
                     "name": "model-a",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 },
                 {
                     "name": "model-b",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"mysql": {"charm": "mysql-k8s", "channel": "8.0/stable"}},
                 },
             ]
@@ -148,7 +143,7 @@ def test_multi_model_spec_produces_separate_bundles(
     )
 
     # WHEN building
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
 
     # THEN we get two bundles
@@ -164,7 +159,6 @@ def test_multi_model_spec_produces_separate_bundles(
 
 def test_exported_yaml_is_valid(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a spec with integrations
     spec = SpecFile.model_validate(
@@ -172,7 +166,7 @@ def test_exported_yaml_is_valid(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {
                         "pg": {"charm": "postgresql-k8s", "channel": "14/stable"},
                         "pgbouncer": {"charm": "pgbouncer-k8s", "channel": "1/stable"},
@@ -191,7 +185,7 @@ def test_exported_yaml_is_valid(
     )
 
     # WHEN building and exporting
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
     bundle_yaml = solution.bundles[0].export()
 
@@ -212,7 +206,6 @@ def test_exported_yaml_is_valid(
 
 def test_mermaid_export_contains_all_models(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN a two-model spec
     spec = SpecFile.model_validate(
@@ -220,12 +213,12 @@ def test_mermaid_export_contains_all_models(
             "models": [
                 {
                     "name": "infra",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 },
                 {
                     "name": "app-tier",
-                    "platform": "kubernetes",
+                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"mysql": {"charm": "mysql-k8s", "channel": "8.0/stable"}},
                 },
             ]
@@ -233,7 +226,7 @@ def test_mermaid_export_contains_all_models(
     )
 
     # WHEN building and exporting mermaid
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
     solution = builder.build(spec)
     mermaid = solution.export_mermaid()
 
@@ -244,7 +237,6 @@ def test_mermaid_export_contains_all_models(
 
 def test_openstack_charm_requested_directly_fails_with_clear_exception(
     charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     """OpenStack-family charms are marked ``unsupported-openstack`` via their real
     ``assumes`` override (see #813): our testing infrastructure never provides that
@@ -259,7 +251,7 @@ def test_openstack_charm_requested_directly_fails_with_clear_exception(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "machine",
+                    "features": ["lxd-api", "arch=amd64", "juju=3.6.29", "s3-api"],
                     "applications": {"aodh": {"charm": "aodh"}},
                 }
             ]
@@ -267,7 +259,7 @@ def test_openstack_charm_requested_directly_fails_with_clear_exception(
     )
 
     # WHEN building against the real Charmhub API and real override files
-    builder = BundleBuilder(charmhub_client=charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=charmhub_client)
 
     # THEN it fails fast identifying the application/charm that could not be resolved
     with pytest.raises(UncompletableBundleError, match="aodh") as exc_info:

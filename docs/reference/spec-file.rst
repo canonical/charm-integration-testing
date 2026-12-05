@@ -16,9 +16,7 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
-       arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       features: [k8s-api, arch=amd64, juju=3.6.29, s3-api]
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -69,25 +67,26 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
-   * - ``arch``
-     - no
-     - ``amd64``
-     - Target architecture.
-   * - ``juju``
-     - no
-     - ``3/stable``
-     - Juju snap channel for version resolution.
    * - ``features``
-     - no
+     - yes
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
+       ``juju=<major.minor.patch>`` or ``juju=<channel>``. Channels are resolved
+       through Snap Store; scheduler planning supplies concrete versions.
+   * - ``platform``
+     - no
+     - derived from ``features``
+     - Legacy platform field (``kubernetes`` or ``machine``). If supplied,
+       it must match the substrate feature.
+   * - ``arch``
+     - no
+     - derived from ``features``
+     - Legacy architecture field. If supplied, it must match ``arch=``.
+   * - ``juju``
+     - no
+     - derived from ``features``
+     - Legacy Juju version field. If supplied, it must match ``juju=``.
    * - ``controller``
      - no
      - --
@@ -233,7 +232,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api, arch=amd64, juju=3.6.29, s3-api]
        applications:
          pg:
            charm: postgresql-k8s

@@ -100,11 +100,17 @@ class DomainModel(BaseModel):
     arch: str
     platform: str
     juju_version: JujuVersion
-    features: frozenset[str] | None = None
+    features: frozenset[str] = Field(default_factory=frozenset)
     admin: str = "admin"
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)
     application_integrations: list[DomainApplicationIntegration] = Field(default_factory=list)
+
+    @property
+    def offered_features(self) -> frozenset[str]:
+        if not self.features:
+            raise ValueError("model offered features must be supplied")
+        return self.features
 
 
 class DomainCharmEndpoint(BaseModel):
