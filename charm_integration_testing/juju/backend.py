@@ -511,6 +511,11 @@ class JujuBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def controller_exists(self, controller: str) -> bool:
+        """Return whether the controller is registered with the local Juju client."""
+        raise NotImplementedError
+
+    @abstractmethod
     def kill_controller(self, controller: str) -> None:
         raise NotImplementedError
 

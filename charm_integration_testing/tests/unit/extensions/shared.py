@@ -256,6 +256,9 @@ class NullJujuBackend(JujuBackend):
     ) -> dict[str, list[ValidationResult]]:
         raise NotImplementedError
 
+    def controller_exists(self, controller: str) -> bool:
+        raise NotImplementedError
+
     def kill_controller(self, controller: str) -> None:
         raise NotImplementedError
 
