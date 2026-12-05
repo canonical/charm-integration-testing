@@ -5,12 +5,12 @@ import re
 
 from .juju_version import JujuVersion
 
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+_SUBSTRATES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
 
 
 def validate_model_features(features: frozenset[str], *, allow_channel: bool = False) -> tuple[str, str, str]:
     """Validate a role's features and return its substrate, architecture and Juju input."""
-    substrates = features.intersection(_SUBSTRATE_PLATFORMS)
+    substrates = features.intersection(_SUBSTRATES)
     if len(substrates) != 1:
         raise ValueError("features must contain exactly one substrate")
     values = {}
@@ -23,7 +23,7 @@ def validate_model_features(features: frozenset[str], *, allow_channel: bool = F
         r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", values["juju"], re.ASCII
     ):
         raise ValueError("juju= must contain a concrete major.minor.patch version")
-    return _SUBSTRATE_PLATFORMS[next(iter(substrates))], values["arch"], values["juju"]
+    return "kubernetes" if "k8s-api" in features else "machine", values["arch"], values["juju"]
 
 
 def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:

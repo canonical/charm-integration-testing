@@ -36,7 +36,6 @@ from .release_errors import (
     AssumesMismatchError,
     BaseMismatchError,
     CharmReleaseNotFoundException,
-    PlatformMismatchError,
     ReleaseRequest,
     ReleaseUnavailableError,
     ReleaseUnavailableKind,
@@ -235,15 +234,12 @@ class CharmhubClient:
             self.timeline.off(token)
         return result
 
-    def find_charms(
-        self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
-    ) -> set[str]:
-        platform = model_features(features)[0] if features is not None else None
+    def find_charms(self, provides: str | None = None, requires: str | None = None) -> set[str]:
+        """Find interface candidates; release lookup checks their assumptions later."""
         # juju-info is implicitly provided by every machine charm and is never declared
         # explicitly in most charm metadata. The charmhub find API returns 0 results for
         # provides=juju-info because principals don't publish that endpoint.
-        # Dropping the filter and returning all charms (for the given platform) is the
-        # correct behaviour: every machine charm is a valid juju-info provider.
+        # Dropping the filter returns candidates for the implicit endpoint.
         # Note: the natural optimisation would be to filter find results by subordinate=True
         # when looking for subordinates, but that field is broken in the find endpoint -
         # see LP#2140485 (default-release.revision.subordinate not returned by find).
@@ -256,40 +252,21 @@ class CharmhubClient:
             # Call find API
             response = self.http_client.find(provides=provides, requires=requires)
 
-            # Map charms to deployable on
-            charms = {charm.name: charm.result.deployable_on for charm in response}
+            charms = {charm.name for charm in response}
 
             # Add charms with listing overrides
-            for charm, platforms in self._find_charms_with_listing_overrides(
-                provides=provides, requires=requires
-            ).items():
-                charms[charm] = platforms
+            charms.update(self._find_charms_with_listing_overrides(provides=provides, requires=requires))
 
             # Remove charms with delisting overrides
             delisted = self.overrides_client.get_charm_delisting_overrides()
-            charms = {charm: platforms for charm, platforms in charms.items() if charm not in delisted}
-
-            # Add platform overrides
-            for charm, platforms in self._find_charms_platform_overrides(set(charms.keys())).items():
-                charms[charm] = platforms
-
-            # Default to machine if empty
-            charms = {charm: platforms if len(platforms) > 0 else {"machine"} for charm, platforms in charms.items()}
-
-            # Return response filtered by platform
-            if platform is None:
-                result = set(charms.keys())
-            else:
-                result = {charm for charm, platforms in charms.items() if platform in platforms}
+            result = charms - delisted
         finally:
             self.timeline.off(token)
         return result
 
-    def _find_charms_with_listing_overrides(
-        self, provides: str | None = None, requires: str | None = None
-    ) -> dict[str, set[str]]:
+    def _find_charms_with_listing_overrides(self, provides: str | None = None, requires: str | None = None) -> set[str]:
         # Get charm info for each listing overridden charm
-        charms = {}
+        charms = set()
         for charm in self.overrides_client.get_charm_listing_overrides():
             # Get charm info
             charm_info = self.http_client.info(charm)
@@ -305,17 +282,9 @@ class CharmhubClient:
                 continue
 
             # Add find response
-            charms[charm] = set(charm_info.result.deployable_on)
+            charms.add(charm)
 
         return charms
-
-    def _find_charms_platform_overrides(self, charms: set[str]) -> dict[str, set[str]]:
-        overrides = {}
-        for charm in charms:
-            platform_overrides = self.overrides_client.get_charm_platform_overrides(charm)
-            if platform_overrides is not None:
-                overrides[charm] = set(platform_overrides)
-        return overrides
 
     def _build_charm(
         self,
@@ -344,35 +313,23 @@ class CharmhubClient:
             constraints=self._get_charm_constraints(charm_name, channel, ubuntu_version, metadata),
             ha_units=self.overrides_client.get_charm_ha_units(charm_name, channel, ubuntu_version),
             scale_down=self.overrides_client.get_charm_scale_down(charm_name, channel, ubuntu_version),
-            platforms=self._get_charm_platforms(charm_name, channel, metadata, ubuntu_version),
         )
 
     def _ensure_compatibility(
         self,
         charm: Charm,
         juju_version: JujuVersion | None,
-        platform: str | None,
         features: frozenset[str] | None = None,
     ) -> Charm:
         request = ReleaseRequest(
             charm_name=charm.name,
             architecture=charm.ubuntu_arch,
-            platform=platform,
             juju_version=str(juju_version) if juju_version is not None else None,
             base=charm.ubuntu_version,
             channel=str(charm.channel),
             revision=charm.revision,
         )
-        if platform is not None:
-            supported_platforms = charm.platforms
-            if platform not in supported_platforms:
-                raise PlatformMismatchError(
-                    request=request,
-                    requested_platform=platform,
-                    supported_platforms=tuple(supported_platforms),
-                )
-
-        if juju_version is None and platform is None and features is None:
+        if juju_version is None and features is None:
             return charm
         if not features:
             raise ValueError("non-empty features must be supplied when checking environment compatibility")
@@ -449,7 +406,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -530,7 +486,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -598,7 +553,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -734,7 +688,6 @@ class CharmhubClient:
                 config_schema=refresh_info.charm.config,
             ),
             juju_version=juju_version,
-            platform=platform,
             features=features,
         )
 
@@ -1073,42 +1026,6 @@ class CharmhubClient:
 
         # Return parsed assumes entry
         return CharmAssumesEntry(all_of=frozenset(self._get_assumes_entry(e) for e in assumes))
-
-    def _get_charm_platforms(
-        self, charm_name: str, channel: CharmChannel, metadata: CharmMetadata, ubuntu_version: str
-    ) -> list[str]:
-        """Return the platform(s) this charm may be deployed to.
-
-        Platform overrides win when present. Otherwise, infer platforms from metadata
-        plus the same override-aware assumes expression used by
-        ``_get_charm_assumes(...)``. Three independent metadata.yaml
-        conventions identify a Kubernetes (sidecar) charm: a non-empty ``containers``
-        block (current Charmcraft charms), a legacy ``series: [kubernetes]`` entry
-        (pre-Charmcraft "reactive"/podspec charms, which predate ``containers``), or an
-        unconditionally required ``k8s-api`` feature in ``assumes`` (charms that only
-        talk to the Kubernetes API and host no workload container of their own, e.g.
-        nginx-ingress-integrator). The absence of all three identifies a machine charm.
-        """
-        platform_overrides = self.overrides_client.get_charm_platform_overrides(charm_name)
-        if platform_overrides is not None:
-            return platform_overrides or ["machine"]
-        assumes = self._get_charm_assumes(charm_name, metadata, channel, ubuntu_version)
-        is_kubernetes = (
-            bool(metadata.containers)
-            or "kubernetes" in metadata.series
-            or self._assumes_entry_requires_feature(assumes, "k8s-api")
-        )
-        return ["kubernetes"] if is_kubernetes else ["machine"]
-
-    def _assumes_entry_requires_feature(self, entry: CharmAssumesEntry, feature: str) -> bool:
-        """Whether an ``assumes`` entry unconditionally requires the given feature."""
-        if entry.feature == feature:
-            return True
-        if entry.all_of:
-            return any(self._assumes_entry_requires_feature(e, feature) for e in entry.all_of)
-        if entry.any_of:
-            return all(self._assumes_entry_requires_feature(e, feature) for e in entry.any_of)
-        return False
 
     def _get_assumes_entry(self, raw: str | dict[str, Any]) -> CharmAssumesEntry:
         """Translate a raw charmhub assumes entry (wire format) into a domain CharmAssumesEntry."""

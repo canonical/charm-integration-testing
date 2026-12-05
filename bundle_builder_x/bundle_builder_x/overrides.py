@@ -75,7 +75,6 @@ class CharmOverrides(BaseModel):
 
 
 class CharmGlobalOverrides(BaseModel):
-    platforms: list[str] | None = None
     priority: float | None = None
     listed: bool | None = None
     default_channel: str | None = None
@@ -188,9 +187,6 @@ class OverridesClient:
         self, charm: str, channel: CharmChannel, ubuntu_version: str
     ) -> list[str | dict[str, Any]] | None:
         return self._get_charm_overrides(charm, channel, ubuntu_version).assumes
-
-    def get_charm_platform_overrides(self, charm: str) -> list[str] | None:
-        return self._get_charm_global_overrides(charm).platforms
 
     def get_charm_listing_overrides(self) -> set[str]:
         return {

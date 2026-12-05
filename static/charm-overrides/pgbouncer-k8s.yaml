@@ -1,10 +1,12 @@
 ---
+# Kubernetes sidecar: https://github.com/canonical/pgbouncer-k8s-operator/blob/main/metadata.yaml
 priority: 2.0
 # pgbouncer needs at least one of these to exit blocked state
 # (db and db-admin are legacy endpoints)
 # https://github.com/canonical/pgbouncer-operator/pull/548
 overrides:
-  - provides:
+  - assumes: [k8s-api]
+    provides:
       database:
         optional: true
         # Extension provisioning through PgBouncer is blocked by https://github.com/canonical/pgbouncer-k8s-operator/issues/877

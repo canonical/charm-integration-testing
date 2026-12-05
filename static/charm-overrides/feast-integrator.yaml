@@ -1,8 +1,7 @@
 ---
 # Source: https://github.com/canonical/feast-operators
 listed: true
-platforms:
-  - kubernetes
+# Kubernetes resources: charms/feast-integrator/src/charm.py in the source above.
 #
 # Unlisted on Charmhub; listed: true required so the solver can discover this
 # charm as the provider of the feast-configuration interface for feast-ui.
@@ -17,7 +16,8 @@ platforms:
 # feast-configuration (provides): optional - charm reaches active once DB
 #   relations are ready, regardless of whether any consumer is connected
 overrides:
-  - requires:
+  - assumes: [k8s-api]
+    requires:
       pod-defaults:
         optional: true
       secrets:

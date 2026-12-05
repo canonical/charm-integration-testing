@@ -76,7 +76,6 @@ class CharmhubStub:
             ubuntu_version="24.04",
             ubuntu_arch=next(f.removeprefix("arch=") for f in kwargs["features"] if f.startswith("arch=")),
             endpoints={},
-            platforms=["kubernetes"],
         )
 
 

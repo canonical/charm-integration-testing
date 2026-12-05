@@ -36,8 +36,31 @@ class _FeatureCatalog(CharmhubClientStub):
             ubuntu_version,
             charm_branch,
         )
-        platform, _, juju_version = model_features(features)
-        return self._ensure_compatibility(charm, juju_version, platform, features | {"juju"})
+        _, _, juju_version = model_features(features)
+        return self._ensure_compatibility(charm, juju_version, features | {"juju"})
+
+
+def test_incompatible_dependency_is_skipped_for_compatible_candidate() -> None:
+    worker = make_charm(
+        "worker",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
+    )
+    incompatible = make_charm(
+        "a-incompatible",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    compatible = make_charm(
+        "b-compatible",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    )
+
+    bundle = build_single_model(
+        BundleBuilder(_FeatureCatalog(worker, incompatible, compatible)),
+        applications={"worker": AppSpec(charm="worker")},
+        platform="machine",
+    )
+
+    assert {app.charm.name for app in bundle.applications.values()} == {"worker", "b-compatible"}
 
 
 def test_required_features_minimize_across_selected_charms() -> None:

@@ -2,10 +2,11 @@
 # Source: https://charmhub.io/mlflow-server
 #
 # Criteria separate legacy ingress metadata and the Ubuntu 24.04 mesh generations.
-platforms: [kubernetes]
+# Kubernetes sidecar: https://github.com/canonical/mlflow-operator/blob/main/metadata.yaml
 overrides:
   # 1.13/ and 1.13.1/: only pod-defaults is optional here
-  - criteria:
+  - assumes: &k8s_assumes [k8s-api]
+    criteria:
       - any_of:
           - track: "1.13"
           - track: "1.13.1"
@@ -18,9 +19,9 @@ overrides:
         optional: true  # Disconnected manifest relation is a no-op (resource_dispatcher/v0/kubernetes_manifests.py).
     constraints:
       - 'bool(endpoint[ingress]) => features(endpoint[ingress]) == {"sdi-legacy"}'
-
   # latest/candidate: same endpoint set as 1.13/ (db, ingress, object-storage, pod-defaults)
-  - criteria:
+  - assumes: *k8s_assumes
+    criteria:
       - track: latest
         risk: candidate
     requires:
@@ -34,7 +35,8 @@ overrides:
       - 'bool(endpoint[ingress]) => features(endpoint[ingress]) == {"sdi-legacy"}'
 
   # 2.1/: has dashboard-links but no pod-defaults, logging, or secrets
-  - criteria:
+  - assumes: *k8s_assumes
+    criteria:
       - track: "2.1"
     requires:
       ingress:
@@ -47,7 +49,8 @@ overrides:
       - 'bool(endpoint[ingress]) => features(endpoint[ingress]) == {"sdi-legacy"}'
 
   # latest/edge and 3.15/edge use the new 24.04 endpoint generation without ingress.
-  - criteria:
+  - assumes: *k8s_assumes
+    criteria:
       - any_of:
           - all_of:
               - track: latest
@@ -57,18 +60,15 @@ overrides:
               - risk: edge
       - ubuntu_version: '24.04'
     requires:
-      pod-defaults:
-        optional: true  # No data is sent if disconnected (resource_dispatcher/v0/kubernetes_manifests.py).
       dashboard-links:
         optional: true  # Adds only a dashboard sidebar link (src/charm.py).
-      secrets:
-        optional: true  # No data is sent if disconnected (resource_dispatcher/v0/kubernetes_manifests.py).
     provides:
       mlflow-client:
         optional: true  # Client grants are handled on related requests (src/charm.py::_reconcile_mlflow_client_grants).
 
   # 3.14 is released on Ubuntu 24.04 and adds required mesh endpoints.
-  - criteria:
+  - assumes: *k8s_assumes
+    criteria:
       - track: '3.14'
       - ubuntu_version: '24.04'
     requires:
@@ -84,7 +84,8 @@ overrides:
       - 'bool(endpoint[ingress]) => features(endpoint[ingress]) == {"sdi-legacy"}'
 
   # 2.15/, 2.22/, latest stable/beta, and older latest/edge bases share these optional hooks.
-  - criteria:
+  - assumes: *k8s_assumes
+    criteria:
       - any_of:
           - track: "2.15"
           - track: "2.22"
@@ -109,3 +110,4 @@ overrides:
         optional: true  # Disconnected manifest relation is a no-op (resource_dispatcher/v0/kubernetes_manifests.py).
     constraints:
       - 'bool(endpoint[ingress]) => features(endpoint[ingress]) == {"sdi-legacy"}'
+  - assumes: *k8s_assumes
