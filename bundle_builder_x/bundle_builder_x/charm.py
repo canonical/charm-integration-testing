@@ -49,21 +49,26 @@ class CharmAssumesEntry(BaseModel):
         """Return features from a satisfied set of assumptions."""
         if not self.satisfied_by(juju_version, features):
             raise ValueError(f"Cannot report features for unsatisfied assumptions: {self.describe()}")
-        result: set[str] = set()
-        if self.feature is not None:
-            result.add(self.feature)
-        if self.all_of is not None:
-            for entry in self.all_of:
-                result.update(entry.required_features(juju_version, features))
+        return min(
+            self._feature_alternatives(juju_version, features), key=lambda item: (len(item), tuple(sorted(item)))
+        )
+
+    def _feature_alternatives(self, juju_version: JujuVersion, features: frozenset[str]) -> set[frozenset[str]]:
+        alternatives = {frozenset({self.feature}) if self.feature is not None else frozenset()}
+        groups = [entry._feature_alternatives(juju_version, features) for entry in self.all_of or ()]
         if self.any_of is not None:
-            alternatives = [
-                entry.required_features(juju_version, features)
-                for entry in self.any_of
-                if entry.satisfied_by(juju_version, features)
-            ]
-            selected = min(alternatives, key=lambda item: (len(item), tuple(sorted(item))))
-            result.update(selected)
-        return frozenset(result)
+            groups.append(
+                {
+                    alternative
+                    for entry in self.any_of
+                    if entry.satisfied_by(juju_version, features)
+                    for alternative in entry._feature_alternatives(juju_version, features)
+                }
+            )
+        for group in groups:
+            combined = {current | choice for current in alternatives for choice in group}
+            alternatives = {candidate for candidate in combined if not any(other < candidate for other in combined)}
+        return alternatives
 
     def describe(self) -> str:
         """Return a deterministic representation of this assumes expression."""
