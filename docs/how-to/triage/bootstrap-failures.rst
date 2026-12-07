@@ -11,7 +11,7 @@ Identify the execution
 From Test Observer and the linked CI run, record the execution ID, bootstrap
 start and failure times (including timezone), controller name, target or
 neighbor environment, and Juju version. Read the first bootstrap error in the
-runner log separately from later crashdump or cleanup errors.
+runner log separately from later diagnostic collection or cleanup errors.
 
 Use Grafana MCP when available
 ----------------------------------------
@@ -49,7 +49,7 @@ For example, ask the agent connected to Grafana MCP:
    separate from possible causes. Do not modify resources.
 
 If no logs are found, check the data source, timezone, labels and retention.
-Bootstrap may fail before log forwarding is initialized. Missing remote logs
+Bootstrap may fail before log forwarding is initialised. Missing remote logs
 are not evidence that bootstrap created no resources; retain the CI bootstrap
 output and state which evidence is unavailable.
 
@@ -57,10 +57,10 @@ Interpret cleanup separately
 ----------------------------
 
 CIT registers controller cleanup after bootstrap succeeds. A bootstrap failure
-can therefore leave resources outside CIT's registered cleanup. Check the CI
+can therefore leave resources outside the registered cleanup. Check the CI
 output for Juju's own bootstrap cleanup outcome.
 
-Local registration does not prove the controller API is reachable. Crashdump
+Local registration does not prove the controller API is reachable. Diagnostic
 collection and Juju cleanup can still fail, and absence from the local registry
 does not prove the underlying infrastructure is gone. Record any cleanup
 failure separately and arrange environment-specific investigation of leftover
