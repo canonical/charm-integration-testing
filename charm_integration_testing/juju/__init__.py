@@ -18,6 +18,7 @@ from .backend import (
 from .client import JujuClient, JujuValidationError
 from .extension import JujuExtension
 from .handles import JujuControllerHandle, JujuModelHandle
+from .migration import JujuMigrationError
 from .models import (
     CharmChannel,
     JujuApplicationHealth,
@@ -45,6 +46,7 @@ __all__ = [
     "JujuExtension",
     "JujuIntegration",
     "JujuIntegrationApplication",
+    "JujuMigrationError",
     "JujuModelHandle",
     "JujuWorkloadInstance",
     "JujuPerformanceWarning",

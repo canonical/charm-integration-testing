@@ -26,8 +26,8 @@ Never push unless the user explicitly authorizes it. A configured
 permission; leave commits local and report that they were not pushed. A force
 push needs explicit force-push authorization and a lease.
 
-When authorized, push only the repository and branch the user named, using
-`gh` authentication over HTTPS:
+When authorized, use `gh` authentication over HTTPS for the first push attempt,
+targeting only the repository and branch the user named:
 
 ```bash
 GIT_CONFIG_GLOBAL=/dev/null git -c credential.helper='!gh auth git-credential' \
@@ -38,8 +38,12 @@ GIT_CONFIG_GLOBAL=/dev/null git -c credential.helper='!gh auth git-credential' \
 HTTPS-to-SSH) from changing the transport; it does not modify Git
 configuration, persist credentials, or change the configured remote.
 
-If the push returns a permission or authorization error, stop and report it;
-do not retry with another credential, remote, protocol, or force.
+If the push returns a permission or authorization error, stop and report the
+actual error. The denial may be intentional; ask the user whether the push is
+authorized and how they want to proceed. Do not try another credential, remote,
+protocol, or force to get around the denial. If the user confirms access has
+been resolved and explicitly authorizes a retry or a different protocol,
+follow their instruction.
 
 ## Content
 

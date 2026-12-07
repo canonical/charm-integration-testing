@@ -9,6 +9,8 @@ Contents
 .. toctree::
    :maxdepth: 1
 
+   environments
+
    execution-metadata
    run-spec
    charm-deployment-constraints

@@ -20,6 +20,7 @@ from extensions import (
     MetacontrollerExtension,
     MysqlDatabaseReplicationExtension,
     MysqlK8sDatabaseReplicationExtension,
+    NotaryExtension,
     PostgresqlDatabaseReplicationExtension,
     PostgresqlK8sDatabaseReplicationExtension,
     RemoteLoggingExtension,
@@ -35,6 +36,7 @@ from juju import (
     JujuClient,
     JujuConsumedOfferInfo,
     JujuIntegrationApplication,
+    JujuMigrationError,
     JujuValidationError,
     JujuVersion,
     JujuWaitTimeoutError,
@@ -86,6 +88,7 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
+from test_suite.fixtures.bundle import _legacy_offered_features
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.fixtures.run_spec import RunSpec
@@ -409,6 +412,7 @@ def juju_client(
             MetacontrollerExtension(juju_backend, logger),
             MysqlDatabaseReplicationExtension(juju_backend, logger),
             MysqlK8sDatabaseReplicationExtension(juju_backend, logger),
+            NotaryExtension(juju_backend, logger),
             PostgresqlDatabaseReplicationExtension(juju_backend, logger),
             PostgresqlK8sDatabaseReplicationExtension(juju_backend, logger),
             S3IntegratorExtension(juju_backend, s3_provider_registry, s3_resources_for_provider, logger),
@@ -765,6 +769,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_arch=target_arch,
                 platform=target_platform,
                 juju_version=bundle_juju_version,
+                features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                 charm_track=resolved_channel.track,
                 charm_risk=resolved_channel.risk,
                 charm_branch=resolved_channel.branch or None,
@@ -1090,7 +1095,9 @@ def print_setup_and_teardown_info(
 
 
 @pytest.fixture
-def execution_metadata(record_property: Callable[[str, object], None]) -> Iterator[Callable[[str, str], None]]:
+def execution_metadata(
+    record_testsuite_property: Callable[[str, object], None],
+) -> Iterator[Callable[[str, str], None]]:
     # Create a function for adding and deduplicating metadata
     metadata: dict[str, set[str]] = {}
 
@@ -1110,7 +1117,7 @@ def execution_metadata(record_property: Callable[[str, object], None]) -> Iterat
         # Execution metadata is category value, where one category can be mapped to multiple values
         # So just store the values as a list in the single key
         # and use JSON to ensure characters are escaped properly
-        record_property(category, json.dumps([value for value in sorted(values)]))
+        record_testsuite_property(category, json.dumps([value for value in sorted(values)]))
 
 
 @pytest.fixture(autouse=True)
@@ -1396,6 +1403,13 @@ def _bundle_diagnostic_metadata(diagnostic: BundleDiagnostic) -> list[tuple[str,
     return []
 
 
+def _migration_failure_metadata(error: JujuMigrationError) -> list[tuple[str, str]]:
+    status = normalize_string(error.status) if error.status else "not reported by source controller"
+    entries = [("failure:migration:status", status)]
+    entries.extend(("failure:migration:cause", normalize_string(cause)) for cause in error.causes)
+    return entries
+
+
 @pytest.fixture
 def record_failure_execution_metadata(
     request: pytest.FixtureRequest, execution_metadata: Callable[[str, str | int], None]
@@ -1415,7 +1429,10 @@ def record_failure_execution_metadata(
     if failure_exception in request.node.stash:
         exc = request.node.stash[failure_exception]
 
-        if isinstance(exc, JujuWaitTimeoutError):
+        if isinstance(exc, JujuMigrationError):
+            for category, value in _migration_failure_metadata(exc):
+                execution_metadata(category, value)
+        elif isinstance(exc, JujuWaitTimeoutError):
             for application in exc.wait_state.noncompliant_applications.values():
                 if application is None:
                     continue

@@ -13,14 +13,11 @@ from .scheduler.states import State
 def test_model_controller_migration(
     juju_client: JujuClient,
     juju_backend: JujuBackend,
-    target_controller: str,
     temp_juju_controller: str,
-    model: str,
     target_model_ref: JujuModelHandle,
     neighbor_model_ref: JujuModelHandle | None,
 ) -> None:
-    temp_model_ref = JujuModelHandle(controller=temp_juju_controller, model=model)
-
+    original_controller = target_model_ref.controller
     # Model migration is broken in juju >= 4.0.0: the client requires a MigrationTarget v8
     # facade the 4.0.14 server doesn't implement, blocking all password-authenticated migration.
     # See https://github.com/juju/juju/issues/23281
@@ -34,12 +31,11 @@ def test_model_controller_migration(
     for model_ref in (m for m in (target_model_ref, neighbor_model_ref) if m is not None):
         juju_client.validate_model(model=model_ref, level="deep")
 
-    juju_client.migrate_model(
-        model_name=model, source_controller=target_controller, target_controller=temp_juju_controller
+    temp_model_ref = juju_client.migrate_model(
+        model=target_model_ref,
+        target_controller=temp_juju_controller,
+        timeout=timedelta(minutes=15),
     )
-
-    # Wait migration to start
-    juju_client.wait_for_model_to_exist(model=temp_model_ref, timeout=timedelta(minutes=15))
 
     models_to_validate = [m for m in (temp_model_ref, neighbor_model_ref) if m is not None]
 
@@ -61,12 +57,11 @@ def test_model_controller_migration(
         juju_client.validate_model(model=model_ref, level="deep")
 
     # Migrate the model back to the original controller
-    juju_client.migrate_model(
-        model_name=model, source_controller=temp_juju_controller, target_controller=target_controller
+    target_model_ref = juju_client.migrate_model(
+        model=temp_model_ref,
+        target_controller=original_controller,
+        timeout=timedelta(minutes=15),
     )
-
-    # Wait migration to start
-    juju_client.wait_for_model_to_exist(model=target_model_ref, timeout=timedelta(minutes=15))
 
     models_to_validate_back = [m for m in (target_model_ref, neighbor_model_ref) if m is not None]
 
@@ -75,7 +70,7 @@ def test_model_controller_migration(
 
     # Workaround for https://github.com/juju/juju/issues/22114: CAAS workers on the
     # original controller don't restart after the return migration. K8s-only.
-    if juju_backend.is_k8s_controller(target_controller):
+    if juju_backend.is_k8s_controller(original_controller):
         juju_client.reboot_model_controller(model=target_model_ref)
         juju_client.multi_model_idle_for_period(models_to_validate_back, timeout=timedelta(minutes=15))
 
