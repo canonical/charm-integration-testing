@@ -131,17 +131,6 @@ class ModelSpec(BaseModel):
             if key == "juju":
                 if "/" not in value:
                     JujuVersion.parse(value)
-        if "platform" in self.model_fields_set and self.platform != self.effective_platform:
-            raise ValueError("platform conflicts with features")
-        if "arch" in self.model_fields_set and self.arch != self.effective_arch:
-            raise ValueError("arch conflicts with features")
-        if "juju" in self.model_fields_set:
-            effective = self.effective_juju
-            if "/" in self.juju or "/" in effective:
-                if self.juju != effective:
-                    raise ValueError("juju conflicts with features")
-            elif JujuVersion.parse(self.juju) != JujuVersion.parse(effective):
-                raise ValueError("juju conflicts with features")
         return self
 
     @property

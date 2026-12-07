@@ -675,8 +675,6 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
-                        juju="3.6.0",
                         features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"neighbor": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
@@ -806,8 +804,6 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
-                        juju="3.6.0",
                         features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"aodh": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
@@ -1118,8 +1114,6 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
-                        juju="3.6.0",
                         features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.0"}),
                         applications={"ceph-mon": AppSpec(charm="ceph-mon", channel="latest")},
                     )

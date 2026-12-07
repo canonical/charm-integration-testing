@@ -185,8 +185,6 @@ def build_single_model(
                 name="default",
                 applications=applications,
                 integrations=integrations or [],
-                platform=platform,
-                juju=JUJU_VERSION,
                 features=frozenset(
                     {"k8s-api" if platform == "kubernetes" else "lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}
                 ),
@@ -206,9 +204,9 @@ def build_multi_model(
         models=[
             model
             if model.features is not None
-            else model.model_copy(
-                update={
-                    "juju": model.juju if "/" not in model.juju else JUJU_VERSION,
+            else ModelSpec.model_validate(
+                model.model_dump(exclude={"platform", "arch", "juju", "features"})
+                | {
                     "features": frozenset(
                         {
                             "k8s-api" if model.platform == "kubernetes" else "lxd-api",
