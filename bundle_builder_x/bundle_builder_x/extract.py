@@ -8,6 +8,7 @@ import z3  # type: ignore[import-untyped]
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
 from .charm import CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
+from .features import valued_feature
 
 
 def _active_charm_integration_for_app_int(
@@ -226,16 +227,8 @@ def _extract_single_model(
     if features is None:
         # Temporary platform fallback, removed when model inputs become feature-only in #1444.
         features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
-    mandatory_features = (
-        frozenset(feature for feature in mc.features if feature.startswith(("arch=", "juju=")))
-        if mc.features is not None
-        else frozenset(
-            {
-                f"arch={mc.arch}",
-                f"juju={mc.juju_version}",
-            }
-        )
-    )
+    # Selected releases are pinned to this architecture and checked against this Juju version.
+    mandatory_features = frozenset({valued_feature("arch", mc.arch), valued_feature("juju", str(mc.juju_version))})
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
     ).required_features(mc.juju_version, features, mandatory_features)

@@ -11,6 +11,7 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .features import feature_value
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
@@ -111,11 +112,9 @@ class ModelSpec(BaseModel):
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
         for key in ("arch", "juju"):
-            values = [feature.removeprefix(f"{key}=") for feature in self.features if feature.startswith(f"{key}=")]
-            if len(values) != 1 or not values[0]:
-                raise ValueError(f"features must contain exactly one non-empty {key}= value")
+            value = feature_value(self.features, key)
             if key == "juju":
-                JujuVersion.parse(values[0])
+                JujuVersion.parse(value)
         return self
 
     @property
@@ -128,13 +127,13 @@ class ModelSpec(BaseModel):
     def effective_arch(self) -> str:
         if self.features is None:
             return self.arch
-        return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
+        return feature_value(self.features, "arch")
 
     @property
     def effective_juju(self) -> str:
         if self.features is None:
             return self.juju
-        return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
+        return feature_value(self.features, "juju")
 
     @property
     def key(self) -> str:
