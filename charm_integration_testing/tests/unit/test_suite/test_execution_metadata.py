@@ -63,7 +63,7 @@ def test_execution_metadata_in_junit_with_scheduler(pytester: pytest.Pytester) -
         ("charm_qa:charm", "mysql"),
         ("charm_qa:charm", "zookeeper"),
         ("charm_qa:charm", "postgresql"),
-        ("charm_qa:note", 'a, "b" ["c"]'),
+        ("charm_qa:special_chars", 'a, "b" ["c"]'),
     ]
     assert not suite.findall("./testcase/properties/property")
 
