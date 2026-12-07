@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import cast
 
@@ -106,7 +107,21 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
+        legacy_fields = self.model_fields_set.intersection({"arch", "platform", "juju"})
+        if self.features is not None and legacy_fields:
+            raise ValueError("features cannot be combined with arch, platform, or juju")
         if self.features is None:
+            replacements = {
+                "platform": "a substrate feature (k8s-api, lxd-api, or o7k-api)",
+                "arch": "arch=<arch>",
+                "juju": "juju=<version>",
+            }
+            for field in sorted(legacy_fields):
+                warnings.warn(
+                    f"ModelSpec {field} is deprecated; use {replacements[field]} in features instead",
+                    DeprecationWarning,
+                    stacklevel=3,
+                )
             return self
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
