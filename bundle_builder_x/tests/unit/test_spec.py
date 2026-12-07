@@ -158,6 +158,20 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
+    @pytest.mark.parametrize(
+        "features",
+        [
+            {"arch=amd64", "juju=3.6.4"},
+            {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
+            {"k8s-api", "juju=3.6.4"},
+            {"k8s-api", "arch=amd64", "juju=3/stable"},
+            {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
+        ],
+    )
+    def test_invalid_features(self, features: set[str]) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
         spec = ModelSpec(applications={"my-app": AppSpec(charm="my-charm")})
