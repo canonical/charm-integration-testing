@@ -98,7 +98,7 @@ class TestNotaryExtension:
             def fail_removal(model: JujuModelHandle, name_or_id: str) -> None:
                 raise subprocess.CalledProcessError(1, ["remove-secret", name_or_id], stderr="permission denied")
 
-            juju.remove_secret = fail_removal  # type: ignore[method-assign]
+            juju.remove_secret = fail_removal
 
             # WHEN configure_notary is called
             # THEN the failure propagates and nothing is created or configured
