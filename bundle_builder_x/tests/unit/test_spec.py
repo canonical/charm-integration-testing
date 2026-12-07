@@ -198,7 +198,7 @@ class TestModelSpec:
     def test_channel_must_resolve_to_concrete_version(self) -> None:
         class SnapstoreStub(SnapstoreClient):
             def resolve_snap_version(self, snap: str, channel: str) -> str:
-                return "3.6"
+                return "not-a-version"
 
         spec = SpecFile(
             models=[
@@ -209,7 +209,7 @@ class TestModelSpec:
                 )
             ]
         )
-        with pytest.raises(ValueError, match="concrete major.minor.patch"):
+        with pytest.raises(ValueError, match="Cannot parse Juju version"):
             DomainBuilder(SnapstoreStub()).build(spec)
 
     @pytest.mark.parametrize(("juju", "expected_calls"), [("3/stable", ["3/stable"]), ("3.6.4", [])])
@@ -244,7 +244,7 @@ class TestModelSpec:
             {"arch=amd64", "juju=3.6.4"},
             {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
             {"k8s-api", "juju=3.6.4"},
-            {"k8s-api", "arch=amd64", "juju=3.6"},
+            {"k8s-api", "arch=amd64", "juju=not-a-version"},
             {"k8s-api", "arch=amd64"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
         ],

@@ -10,6 +10,7 @@ from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyA
 from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
 from bundle_builder_x.juju_version import JujuVersion
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 from .conftest import CharmhubClientStub, StrictChannelCatalog, build_single_model, make_charm
@@ -101,6 +102,24 @@ def test_required_features_use_offered_values_not_unrelated_offered_values(versi
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
     assert bundle.required_features == frozenset({"arch=amd64", f"juju={version}"})
+
+
+def test_required_features_use_verbatim_version_resolved_from_channel() -> None:
+    class SnapstoreStub(SnapstoreClient):
+        def resolve_snap_version(self, snap: str, channel: str) -> str:
+            return "3.6.21-genericlinux-amd64"
+
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                applications={"worker": AppSpec(charm="worker")},
+                features=frozenset({"k8s-api", "arch=amd64", "juju=3/stable"}),
+            )
+        ]
+    )
+    bundle = BundleBuilder(_FeatureCatalog(make_charm("worker")), SnapstoreStub()).build(spec).bundles[0]
+    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.21-genericlinux-amd64"})
 
 
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:

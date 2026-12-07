@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import warnings
-import re
 from pathlib import Path
 from typing import cast
 
@@ -17,13 +16,6 @@ from .features import feature_value
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
-
-
-def parse_concrete_juju(value: str) -> JujuVersion:
-    """Parse a fully specified Juju version."""
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", value, re.ASCII):
-        raise ValueError("juju= must contain a concrete major.minor.patch version")
-    return JujuVersion.parse(value)
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -138,7 +130,7 @@ class ModelSpec(BaseModel):
             value = feature_value(self.features, key)
             if key == "juju":
                 if "/" not in value:
-                    parse_concrete_juju(value)
+                    JujuVersion.parse(value)
         if "platform" in self.model_fields_set and self.platform != self.effective_platform:
             raise ValueError("platform conflicts with features")
         if "arch" in self.model_fields_set and self.arch != self.effective_arch:

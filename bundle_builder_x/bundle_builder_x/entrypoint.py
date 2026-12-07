@@ -137,7 +137,9 @@ def main() -> None:
     # Create Bundle Builder
     bundle_builder = BundleBuilder(
         charmhub_client=charmhub_client,
-        snapstore_client=SnapstoreClient(http_client=SnapstoreHttpClient(logger=logger, base_url=args.snapcraft_url)),
+        snapstore_client=SnapstoreClient(
+            http_client=SnapstoreHttpClient(logger=logger, base_url=args.snapcraft_url), logger=logger
+        ),
         logger=logger,
         timeline=timeline,
     )

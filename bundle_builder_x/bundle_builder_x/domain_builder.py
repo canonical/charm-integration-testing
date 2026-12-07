@@ -17,8 +17,9 @@ from .domain import (
     ModelRef,
 )
 from .features import valued_feature
+from .juju_version import JujuVersion
 from .snapstore import SnapstoreClient
-from .spec import ModelSpec, SpecFile, parse_concrete_juju
+from .spec import ModelSpec, SpecFile
 
 
 def classify_integrations(
@@ -129,7 +130,7 @@ class DomainBuilder:
             integration_constraints = classify_integrations(model_spec, all_models)
             juju = model_spec.effective_juju
             resolved = self._snapstore.resolve_snap_version("juju", juju) if "/" in juju else juju
-            juju_version = parse_concrete_juju(resolved)
+            juju_version = JujuVersion.parse(resolved)
             features = (model_spec.features - {valued_feature("juju", juju)}) | {
                 valued_feature("juju", resolved),
                 "juju",
