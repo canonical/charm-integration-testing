@@ -12,7 +12,6 @@ from unittest.mock import patch
 import pytest
 from juju import JujuControllerHandle, JujuModelHandle
 from juju.client import JujuClient
-from juju.extension import JujuExtension
 from juju.resource_registry.collectors import JujuCrashdumpCollector
 from juju.resource_registry.extension import JujuResourceRegistryExtension
 from kubernetes_client import KubernetesClientRegistry
@@ -41,8 +40,6 @@ class LoggerStub(logging.Logger):
 class BootstrapKillBackendStub(NullJujuBackend):
     bootstrapped: list[str] = field(default_factory=list)
     killed: list[str] = field(default_factory=list)
-    bootstrap_error: Exception | None = None
-    create_before_failure: bool = True
     models_added: list[tuple[str, str]] = field(default_factory=list)
     status_calls: list[str] = field(default_factory=list)
 
@@ -55,13 +52,7 @@ class BootstrapKillBackendStub(NullJujuBackend):
         metadata_source: Path | None = None,
         agent_version: str | None = None,
     ) -> None:
-        if self.bootstrap_error is None or self.create_before_failure:
-            self.bootstrapped.append(controller)
-        if self.bootstrap_error is not None:
-            raise self.bootstrap_error
-
-    def controller_exists(self, controller: str) -> bool:
-        return controller in self.bootstrapped and controller not in self.killed
+        self.bootstrapped.append(controller)
 
     def kill_controller(self, controller: str) -> None:
         self.killed.append(controller)
@@ -86,9 +77,6 @@ class CrashdumpBackendStub(NullJujuBackend):
 
     k8s_controllers: set[str] = field(default_factory=set)
     kubeconfig: Path | None = None
-
-    def controller_exists(self, controller: str) -> bool:
-        return True
 
     def is_k8s_model(self, model: JujuModelHandle) -> bool:
         return model.controller in self.k8s_controllers
@@ -306,70 +294,6 @@ class TestJujuResourceRegistryExtensionPostBootstrap:
         # THEN the handle is registered in the registry
         handle = JujuControllerHandle(controller="my-ctrl")
         assert handle.resource_id in registry._entries
-
-    @pytest.mark.parametrize("created", [True, False], ids=["partial-controller", "no-controller"])
-    def test_failed_bootstrap_cleanup(self, created: bool) -> None:
-        # GIVEN bootstrap can fail either before or after registering a controller locally
-        error = subprocess.TimeoutExpired(cmd="juju bootstrap", timeout=300)
-        backend = BootstrapKillBackendStub(bootstrap_error=error, create_before_failure=created)
-        registry = self._make_registry()
-        client = JujuClient(backend, LoggerStub(), [JujuResourceRegistryExtension(backend, registry)])
-
-        # WHEN bootstrap fails and the session tears down its resources
-        with pytest.raises(subprocess.TimeoutExpired) as exc_info:
-            client.bootstrap_controller("mycloud", "my-ctrl", {}, {})
-        assert exc_info.value is error
-        registry.teardown_all()
-        registry.teardown_all()
-
-        # THEN only a controller actually created by this attempt is killed, exactly once
-        assert backend.killed == (["my-ctrl"] if created else [])
-        assert registry.registered_handles() == []
-
-    def test_bootstrap_does_not_claim_existing_controller(self) -> None:
-        # GIVEN a controller that belongs to another session
-        backend = BootstrapKillBackendStub(bootstrapped=["existing"])
-        registry = self._make_registry()
-        client = JujuClient(backend, LoggerStub(), [JujuResourceRegistryExtension(backend, registry)])
-
-        # WHEN asked to bootstrap under the same name
-        with pytest.raises(ValueError, match="already exists"):
-            client.bootstrap_controller("mycloud", "existing", {}, {})
-        registry.teardown_all()
-
-        # THEN no bootstrap or destruction was attempted
-        assert backend.bootstrapped == ["existing"]
-        assert backend.killed == []
-        assert registry.registered_handles() == []
-
-    @pytest.mark.parametrize("before", [True, False], ids=["pre-hook", "post-hook"])
-    def test_cleanup_after_another_extension_fails(self, before: bool) -> None:
-        # GIVEN a later extension that fails either before or after backend bootstrap
-        class FailingExtension(JujuExtension):
-            def pre_bootstrap_controller(
-                self, cloud: str, controller: str, bootstrap_configuration: dict[str, str]
-            ) -> dict[str, str]:
-                if before:
-                    raise RuntimeError("hook failed")
-                return bootstrap_configuration
-
-            def post_bootstrap_controller(self, controller: str) -> None:
-                raise RuntimeError("hook failed")
-
-        backend = BootstrapKillBackendStub()
-        registry = self._make_registry()
-        client = JujuClient(
-            backend, LoggerStub(), [JujuResourceRegistryExtension(backend, registry), FailingExtension()]
-        )
-
-        # WHEN an extension aborts bootstrap and the session finishes
-        with pytest.raises(RuntimeError, match="hook failed"):
-            client.bootstrap_controller("mycloud", "my-ctrl", {}, {})
-        registry.teardown_all()
-
-        # THEN cleanup is harmless before creation and retained after successful creation
-        assert backend.killed == ([] if before else ["my-ctrl"])
-        assert registry.registered_handles() == []
 
     def test_destroyer_calls_backend_kill(self) -> None:
         # GIVEN a bootstrapped controller tracked in the registry

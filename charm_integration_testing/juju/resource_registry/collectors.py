@@ -51,10 +51,6 @@ class JujuCrashdumpCollector:
             self._logger.debug(f"Output_dir is None, skipping log collection for '{handle.controller}'")
             return
 
-        if not self._backend.controller_exists(handle.controller):
-            self._logger.info("Controller '%s' is absent; skipping Juju crashdump.", handle.controller)
-            return
-
         output_dir = self._output_dir
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / f"{handle.path_segment}.tar.gz"

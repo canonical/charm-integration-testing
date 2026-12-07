@@ -28,23 +28,12 @@ class JujuResourceRegistryExtension(JujuExtension):
         self._backend = backend
         self._registry = registry
 
-    def pre_bootstrap_controller(
-        self, cloud: str, controller: str, bootstrap_configuration: dict[str, str]
-    ) -> dict[str, str]:
-        if self._backend.controller_exists(controller):
-            raise ValueError(f"Controller '{controller}' already exists; refusing to take ownership.")
-        # Bootstrap can leave resources behind even when it raises.
+    def post_bootstrap_controller(self, controller: str) -> None:
         handle = JujuControllerHandle(controller=controller)
         self._registry.register(
             handle=handle,
-            destroyer=lambda: self._kill_if_present(controller),
+            destroyer=lambda: self._backend.kill_controller(controller=controller),
         )
-
-        return bootstrap_configuration
-
-    def _kill_if_present(self, controller: str) -> None:
-        if self._backend.controller_exists(controller):
-            self._backend.kill_controller(controller=controller)
 
     def post_add_model_with_cloud(self, controller: str, model: str, cloud: str | None) -> None:
         controller_handle = JujuControllerHandle(controller=controller)

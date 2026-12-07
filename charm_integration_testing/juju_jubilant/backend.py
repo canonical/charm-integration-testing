@@ -45,7 +45,6 @@ from kubernetes_client import KubernetesClient, KubernetesClientRegistry
 
 from validators.base.validator import ValidationResult
 
-from .bootstrap import collect_bootstrap_logs
 from .client import JubilantClient
 from .structures import JujuExecTask
 from .wait import (
@@ -143,13 +142,10 @@ class JubilantBackend(JujuBackend):
         client: JubilantClient | None = None,
         kubernetes_client_registry: KubernetesClientRegistry | None = None,
         cloud_definitions: dict[str, tuple[pathlib.Path, pathlib.Path]] | None = None,
-        bootstrap_log_dir: pathlib.Path | None = None,
     ) -> None:
         self.client = client or JubilantClient()
         self.kubernetes_client_registry = kubernetes_client_registry
         self._cloud_definitions: dict[str, tuple[pathlib.Path, pathlib.Path]] = cloud_definitions or {}
-        self._bootstrap_log_dir = bootstrap_log_dir
-        self._failed_bootstrap_cleanup: set[str] = set()
 
     def scale_application(self, model: JujuModelHandle, application: str, num: int) -> None:
         client = self.client.model(model)
@@ -1060,86 +1056,30 @@ class JubilantBackend(JujuBackend):
         metadata_source: pathlib.Path | None = None,
         agent_version: str | None = None,
     ) -> None:
-        kubernetes = None
-        if (
-            self._bootstrap_log_dir is not None
-            and self.kubernetes_client_registry is not None
-            and self.kubernetes_client_registry.has_cloud(cloud)
-            and self.is_k8s_cloud(cloud)
-        ):
-            kubernetes = self.kubernetes_client_registry.client_for_cloud(cloud)
-        namespace = f"controller-{controller}"
-        if kubernetes is not None:
-            if self.controller_exists(controller) or kubernetes.namespace_uid(namespace) is not None:
-                raise ValueError(f"Controller or namespace '{controller}' already exists; refusing bootstrap.")
-        try:
-            if agent_version or metadata_source or kubernetes is not None:
-                bootstrap_args: list[str] = ["bootstrap", cloud, controller]
-                if kubernetes is not None:
-                    bootstrap_args.extend(["--keep-broken", "--no-switch"])
-                if controller_constraints:
-                    bootstrap_args.extend(
-                        [
-                            "--bootstrap-constraints",
-                            " ".join(f"{k}={v}" for k, v in controller_constraints.items()),
-                        ]
-                    )
-                if agent_version:
-                    bootstrap_args.extend(["--agent-version", agent_version])
-                if metadata_source:
-                    bootstrap_args.extend(["--metadata-source", str(metadata_source)])
-                if bootstrap_configuration:
-                    for key, val in bootstrap_configuration.items():
-                        bootstrap_args.extend(["--config", f"{key}={val}"])
-                self.client.model(None).cli(*bootstrap_args, include_model=False)
-            else:
-                self.client.model(None).bootstrap(
-                    cloud=cloud,
-                    controller=controller,
-                    bootstrap_constraints=controller_constraints,
-                    config=bootstrap_configuration,
+        if agent_version or metadata_source:
+            bootstrap_args: list[str] = ["bootstrap", cloud, controller]
+            if controller_constraints:
+                bootstrap_args.extend(
+                    [
+                        "--bootstrap-constraints",
+                        " ".join(f"{k}={v}" for k, v in controller_constraints.items()),
+                    ]
                 )
-        except Exception as error:
-            if kubernetes is not None:
-                # Keep the original bootstrap exception even if diagnostics or cleanup fail.
-                self._recover_kubernetes_bootstrap(kubernetes, controller, error)
-            raise
-
-    def _recover_kubernetes_bootstrap(self, kubernetes: KubernetesClient, controller: str, error: Exception) -> None:
-        from resource_registry import ResourceTeardownWarning, sanitize_path_segment
-
-        namespace = f"controller-{controller}"
-        self._failed_bootstrap_cleanup.add(controller)
-        try:
-            uid = kubernetes.namespace_uid(namespace)
-        except Exception as exc:
-            warnings.warn(f"Cannot identify bootstrap namespace: {exc}", ResourceTeardownWarning, stacklevel=2)
-            return
-        try:
-            assert self._bootstrap_log_dir is not None
-            collect_bootstrap_logs(
-                kubernetes,
-                namespace,
-                self._bootstrap_log_dir / f"bootstrap-{sanitize_path_segment(controller)}.tar.gz",
-                error,
+            if agent_version:
+                bootstrap_args.extend(["--agent-version", agent_version])
+            if metadata_source:
+                bootstrap_args.extend(["--metadata-source", str(metadata_source)])
+            if bootstrap_configuration:
+                for key, val in bootstrap_configuration.items():
+                    bootstrap_args.extend(["--config", f"{key}={val}"])
+            self.client.model(None).cli(*bootstrap_args, include_model=False)
+        else:
+            self.client.model(None).bootstrap(
+                cloud=cloud,
+                controller=controller,
+                bootstrap_constraints=controller_constraints,
+                config=bootstrap_configuration,
             )
-        except Exception as exc:
-            warnings.warn(f"Bootstrap log collection failed: {exc}", ResourceTeardownWarning, stacklevel=2)
-        try:
-            if uid is not None:
-                kubernetes.delete_namespace(namespace, uid=uid)
-                deadline = time.monotonic() + 120
-                while (current_uid := kubernetes.namespace_uid(namespace)) is not None:
-                    if current_uid != uid:
-                        raise RuntimeError(f"Namespace '{namespace}' was replaced; refusing further cleanup.")
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError(f"Namespace '{namespace}' deletion did not complete.")
-                    time.sleep(1)
-            if self.controller_exists(controller):
-                self.client.model(None).cli("unregister", controller, "--no-prompt", include_model=False)
-            self._failed_bootstrap_cleanup.discard(controller)
-        except Exception as exc:
-            warnings.warn(f"Bootstrap cleanup failed: {exc}", ResourceTeardownWarning, stacklevel=2)
 
     def add_model(self, controller: str, model: str, model_config: dict[str, str], cloud: str | None = None) -> None:
         self.client.model(None).add_model(model=model, controller=controller, config=model_config, cloud=cloud)
@@ -1325,15 +1265,7 @@ class JubilantBackend(JujuBackend):
                 namespace=controller_k8s_namespace, statefulset_name="controller", timeout_seconds=600
             )
 
-    def controller_exists(self, controller: str) -> bool:
-        controllers = json.loads(self.client.model(None).cli("controllers", "--format", "json", include_model=False))
-        return controller in controllers["controllers"]
-
     def kill_controller(self, controller: str) -> None:
-        if controller in self._failed_bootstrap_cleanup:
-            raise RuntimeError(
-                f"Bootstrap recovery for '{controller}' failed; inspect its cleanup warning before deleting resources."
-            )
         self.client.model(None).cli(
             "kill-controller", controller, "--no-prompt", "--timeout", "2m", include_model=False
         )

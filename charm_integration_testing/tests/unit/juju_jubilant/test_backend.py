@@ -3018,23 +3018,6 @@ class TestJubilantBackend:
             credentials.write_text(yaml.safe_dump({"credentials": {cloud: {"test": {"auth-type": "certificate"}}}}))
             return definition, credentials
 
-        @pytest.mark.parametrize("registered", [True, False], ids=["present", "absent"])
-        def test_controller_exists(self, registered: bool) -> None:
-            # GIVEN the local controller registry, without contacting a controller API
-            class ControllersStub:
-                def cli(self, *args: str, include_model: bool = True, stdin: str | None = None) -> str:
-                    assert args == ("controllers", "--format", "json")
-                    assert not include_model
-                    return json.dumps({"controllers": {"test-controller": {}} if registered else {}})
-
-            backend = JubilantBackend(JubilantClientStub(client=ControllersStub()))
-
-            # WHEN checking whether a possibly partial controller is registered
-            exists = backend.controller_exists("test-controller")
-
-            # THEN use the local registration, not controller readiness
-            assert exists is registered
-
         def test_bootstrap_controller_succeeds(self) -> None:
             # GIVEN
             stub = self.SetupStub()
