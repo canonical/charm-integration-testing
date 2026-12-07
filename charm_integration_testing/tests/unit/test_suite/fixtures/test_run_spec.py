@@ -71,6 +71,10 @@ def test_documented_example_is_valid() -> None:
         ),
         pytest.param({"target": {"charm": "a", "application": "a", "series": 22.04}}, id="unquoted-series"),
         pytest.param({"target": {"charm": "a", "application": "a"}, "tests": ["t", "t"]}, id="duplicate-tests"),
+        pytest.param({"target": {"charm": "a", "application": "a", "revision": 0}}, id="zero-revision"),
+        pytest.param(
+            {"target": {"charm": "a", "application": "a", "downgrade_revision": 0}}, id="zero-downgrade-revision"
+        ),
     ],
 )
 def test_invalid_spec_is_rejected(data: dict[str, object]) -> None:

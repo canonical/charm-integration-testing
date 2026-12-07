@@ -34,9 +34,9 @@ class TargetSpec(CharmSpec):
     """The charm under test, optionally pinned to a release."""
 
     channel: str | None = Field(default=None, min_length=1)
-    revision: int | None = Field(default=None, ge=0)
+    revision: int | None = Field(default=None, ge=1)
     series: str | None = Field(default=None, min_length=1)
-    downgrade_revision: int | None = Field(default=None, ge=0)
+    downgrade_revision: int | None = Field(default=None, ge=1)
 
 
 class RunSpec(BaseModel):
