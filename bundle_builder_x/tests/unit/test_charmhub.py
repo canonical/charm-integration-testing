@@ -668,8 +668,7 @@ class TestCharmhubClient:
         """A charm can be marked as unsupported by our testing infrastructure by adding an
         ``unsupported-*`` sentinel feature (e.g. ``unsupported-openstack``,
         ``unsupported-obsolete``) to its ``assumes`` override. Since
-        ``_ensure_compatibility()`` only ever supplies the real ``juju``/``k8s-api`` features
-        (see ``_PLATFORM_FEATURES``), such a charm can never satisfy that assumes entry and
+        environments do not offer such sentinel features, the charm cannot satisfy that entry and
         ``charm_from_store()`` always raises ``CharmReleaseNotFoundException`` for it -
         immediately and clearly when it's requested directly, and silently (caught by
         callers such as ``BundleBuilder._get_charms_for_endpoint``) when only considered as
@@ -682,6 +681,32 @@ class TestCharmhubClient:
             return _aodh_client_with_raw_overrides(
                 {"listed": False, "platforms": ["machine", "kubernetes"], "overrides": [{"assumes": [feature]}]}
             )
+
+        @pytest.mark.parametrize("risk", ["stable", None], ids=["channel", "track"])
+        def test_explicit_features_are_used_for_assumes(self, risk: str | None) -> None:
+            client = self._client_with_assumes_override("s3-api")
+
+            with pytest.raises(CharmReleaseNotFoundException):
+                client.charm_from_store(
+                    charm_name="aodh",
+                    ubuntu_arch="amd64",
+                    ubuntu_version="22.04",
+                    charm_track="latest",
+                    charm_risk=risk,
+                    platform="machine",
+                    features=frozenset({"lxd-api"}),
+                )
+
+            charm = client.charm_from_store(
+                charm_name="aodh",
+                ubuntu_arch="amd64",
+                ubuntu_version="22.04",
+                charm_track="latest",
+                charm_risk=risk,
+                platform="machine",
+                features=frozenset({"lxd-api", "s3-api"}),
+            )
+            assert charm.name == "aodh"
 
         @pytest.mark.parametrize("platform", ["machine", "kubernetes"])
         def test_charm_from_store_raises_for_sentinel_unsupported_feature(self, platform: str) -> None:

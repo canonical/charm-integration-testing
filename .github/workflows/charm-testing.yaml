@@ -1,10 +1,10 @@
 ---
 name: Execute tests against two charms and their integrations
 run-name: "Testing ${{ inputs.charm_under_test }}:${{ inputs.charm_endpoint }} against\
-  \ ${{ inputs.neighbor }}:${{ inputs.neighbor_endpoint }} (environments: ${{ inputs.target_environment }}${{\
-  \ inputs.neighbor_environment != '' && '|' || '' }}${{ inputs.neighbor_environment\
-  \ }}${{ inputs.execution_id != '' && ', test execution: ' || '' }}${{ inputs.execution_id\
-  \ }})"
+  \ ${{ inputs.neighbor }}:${{ inputs.neighbor_endpoint }} (environments: ${{ inputs.reservation_id != '' && inputs.reservation_id || inputs.target_environment }}${{\
+  \ inputs.reservation_id == '' && inputs.neighbor_environment != '' && '|' || ''\
+  \ }}${{ inputs.reservation_id == '' && inputs.neighbor_environment || '' }}${{ inputs.execution_id\
+  \ != '' && ', test execution: ' || '' }}${{ inputs.execution_id }})"
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.test_observer_environment }}-${{ inputs.execution_id
     || github.run_id }}
@@ -25,6 +25,11 @@ on:
           Replaces the implicit runner label.
         required: true
         type: string
+      reservation_id:
+        description: Opaque scheduler reservation ID to include in the run name.
+        required: false
+        type: string
+        default: ''
       neighbor_environment:
         description: Named GitHub Actions environment for the cross-model neighbor.
           Empty if not cross-model.

@@ -70,15 +70,6 @@ class StateMarker:
     transitions it differs.
     """
 
-    bridge_only: bool = False
-    """When ``True`` the test is never treated as a user-selected destination.
-
-    The test is still registered in the full state graph and may be injected
-    automatically as a bridge, but the scheduler silently ignores it as a
-    destination even when the user selects it via ``-k``.  Use this for
-    "helper" transitions that should only ever run as setup steps.
-    """
-
     @property
     def is_transition(self) -> bool:
         """``True`` when this test moves the environment to a new state."""
@@ -143,6 +134,4 @@ def read_state_marker(item: pytest.Item) -> StateMarker | None:
             f"which is not a valid State.  Valid values: {valid}"
         ) from None
 
-    bridge_only = bool(marker.kwargs.get("bridge_only", False))
-
-    return StateMarker(requires=requires, provides=provides, bridge_only=bridge_only)
+    return StateMarker(requires=requires, provides=provides)

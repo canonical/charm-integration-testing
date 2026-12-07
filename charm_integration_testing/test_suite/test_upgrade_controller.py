@@ -44,24 +44,24 @@ def test_upgrade_controller(
 
     if upgrade_mode == UpgradeMode.PATCH:
         _upgrade_in_place(juju_client, target_controller, target_version_str, model)
-        active_controller = target_controller
+        workload_model_ref = JujuModelHandle(controller=target_controller, model=model)
     else:
         # Migration path: bootstrap a new controller at the target version
         # (handled by the fixture), migrate the model to it, and upgrade the
         # model agents to match the new controller.
         temp_controller: str = request.getfixturevalue("juju_controller_at_version")
-        _upgrade_via_migration(juju_client, target_controller, temp_controller, target_version_str, model)
-        active_controller = temp_controller
+        workload_model_ref = _upgrade_via_migration(
+            juju_client, JujuModelHandle(controller=target_controller, model=model), temp_controller, target_version_str
+        )
 
     # THEN the controller version should have advanced
-    active_controller_model = JujuModelHandle(controller=active_controller, model="controller")
+    active_controller_model = JujuModelHandle(controller=workload_model_ref.controller, model="controller")
     post_version = juju_client.version(active_controller_model)
     assert (
         post_version > pre_version
     ), f"Expected controller version to increase after upgrade, but got {post_version} (was {pre_version})."
 
     # And the workload model should still be healthy
-    workload_model_ref = JujuModelHandle(controller=active_controller, model=model)
     models_to_validate = [m for m in (workload_model_ref, neighbor_model_ref) if m is not None]
     juju_client.multi_model_idle_for_period(models_to_validate, timeout=timedelta(minutes=15))
 
@@ -95,11 +95,10 @@ def _upgrade_in_place(
 
 def _upgrade_via_migration(
     juju_client: JujuClient,
-    source_controller: str,
+    model: JujuModelHandle,
     target_controller: str,
     target_version: str,
-    model: str,
-) -> None:
+) -> JujuModelHandle:
     """Upgrade by migrating the model to a new controller and upgrading model agents.
 
     Follows the Juju documentation for minor/major controller upgrades:
@@ -109,13 +108,14 @@ def _upgrade_via_migration(
     3. Upgrade the model agents to match the new controller's version.
     """
     # Migrate model to the new-version controller
-    juju_client.migrate_model(
-        model_name=model, source_controller=source_controller, target_controller=target_controller
+    new_model_ref = juju_client.migrate_model(
+        model=model,
+        target_controller=target_controller,
+        timeout=timedelta(minutes=15),
     )
-    new_model_ref = JujuModelHandle(controller=target_controller, model=model)
-    juju_client.wait_for_model_to_exist(model=new_model_ref, timeout=timedelta(minutes=15))
     juju_client.idle_for_period(model=new_model_ref, timeout=timedelta(minutes=15))
 
     # Upgrade model agents to match the new controller's version
     juju_client.upgrade_model(model=new_model_ref, agent_version=target_version)
     juju_client.idle_for_period(model=new_model_ref, timeout=timedelta(minutes=15))
+    return new_model_ref

@@ -12,3 +12,4 @@ running and debugging tests and charms.
    use-bundle-builder-x
    issue-categories
    triage/bootstrap-failures
+   triage/index
