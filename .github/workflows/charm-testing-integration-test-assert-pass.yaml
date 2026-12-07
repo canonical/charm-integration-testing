@@ -33,15 +33,26 @@ jobs:
         env:
           run_spec: ${{ inputs.run_spec }}
         run: |
+          charm=$(yq --exit-status '.target.charm' <<< "$run_spec")
+          revision=$(yq --exit-status '.target.revision' <<< "$run_spec")
           channel=$(yq --exit-status '.target.channel' <<< "$run_spec")
+          # Strict patterns also keep newlines out of GITHUB_OUTPUT.
+          if [[ ! "$charm" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::target.charm is not a valid charm name"
+            exit 1
+          fi
+          if [[ ! "$revision" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::target.revision must be a positive integer"
+            exit 1
+          fi
           # Test Observer needs both track and risk, so require the track/risk form.
-          if [[ ! "$channel" =~ ^[^/]+/(stable|candidate|beta|edge)$ ]]; then
-            echo "::error::target.channel must be <track>/<risk>, got '$channel'"
+          if [[ ! "$channel" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*/(stable|candidate|beta|edge)$ ]]; then
+            echo "::error::target.channel must be <track>/<risk>"
             exit 1
           fi
           {
-            echo "charm=$(yq --exit-status '.target.charm' <<< "$run_spec")"
-            echo "revision=$(yq --exit-status '.target.revision' <<< "$run_spec")"
+            echo "charm=$charm"
+            echo "revision=$revision"
             echo "track=${channel%%/*}"
             echo "risk=${channel#*/}"
           } >> "$GITHUB_OUTPUT"
