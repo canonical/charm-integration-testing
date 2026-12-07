@@ -3,9 +3,9 @@
 
 import logging
 from abc import ABC
-from subprocess import CalledProcessError  # nosec
 
 from juju import JujuBackend, JujuExtension, JujuModelHandle
+from juju.backend import JujuSecretNotFoundError
 
 NOTARY_CHARM = "notary"
 
@@ -42,8 +42,8 @@ class NotaryExtension(JujuExtension, ABC):
         try:
             self.juju.remove_secret(model, secret_name)
             self.logger.info(f"Removed existing secret '{secret_name}'")
-        except CalledProcessError as err:
-            self.logger.info(f"Ignoring failure to remove secret '{secret_name}': {err.stderr}")
+        except JujuSecretNotFoundError:
+            self.logger.info(f"No existing secret '{secret_name}' to remove")
 
         secret_id = self.juju.add_secret(model, secret_name, {HTTPREQ_ENDPOINT_CONFIG_KEY: DUMMY_HTTPREQ_ENDPOINT})
         self.juju.grant_secret(model, secret_name, application)

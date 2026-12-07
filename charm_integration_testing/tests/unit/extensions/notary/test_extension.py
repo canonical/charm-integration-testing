@@ -13,6 +13,7 @@ from extensions.notary.extension import (
     NotaryExtension,
 )
 from juju import JujuModelHandle
+from juju.backend import JujuSecretNotFoundError
 
 from ..shared import JujuStub as JujuStubBase
 
@@ -38,7 +39,7 @@ class JujuStub(JujuStubBase):
         try:
             del self.secrets[name_or_id]
         except KeyError as err:
-            raise subprocess.CalledProcessError(-1, ["remove-secret", name_or_id], stderr="not found") from err
+            raise JujuSecretNotFoundError(1, ["remove-secret", name_or_id]) from err
 
 
 class TestNotaryExtension:
@@ -91,6 +92,20 @@ class TestNotaryExtension:
             # THEN the stale secret is removed and a fresh one created
             assert secret_name in juju.secrets_removed
             assert juju.secrets[secret_name] == {HTTPREQ_ENDPOINT_CONFIG_KEY: DUMMY_HTTPREQ_ENDPOINT}
+
+        def test_aborts_on_other_secret_removal_failures(self, extension: NotaryExtension, juju: JujuStub) -> None:
+            # GIVEN removing the secret fails for a reason other than it being missing
+            def fail_removal(model: JujuModelHandle, name_or_id: str) -> None:
+                raise subprocess.CalledProcessError(1, ["remove-secret", name_or_id], stderr="permission denied")
+
+            juju.remove_secret = fail_removal  # type: ignore[method-assign]
+
+            # WHEN configure_notary is called
+            # THEN the failure propagates and nothing is created or configured
+            with pytest.raises(subprocess.CalledProcessError):
+                extension.configure_notary(TEST_MODEL, "target")
+            assert juju.secrets == {}
+            assert juju.configured_applications == []
 
         def test_skips_when_secret_id_already_set(self, extension: NotaryExtension, juju: JujuStub) -> None:
             # GIVEN the application already has plugin-config-secret-id set
