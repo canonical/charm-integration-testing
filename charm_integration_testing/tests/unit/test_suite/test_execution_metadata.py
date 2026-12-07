@@ -60,8 +60,10 @@ def test_execution_metadata_in_junit_with_scheduler(pytester: pytest.Pytester) -
     suite = ET.parse(junit).getroot().find("testsuite")
     assert suite is not None
     assert [(prop.get("name"), prop.get("value")) for prop in suite.findall("./properties/property")] == [
-        ("charm", '["mysql", "zookeeper"]'),
-        ("charm", '["postgresql"]'),
+        ("charm_qa:charm", "mysql"),
+        ("charm_qa:charm", "zookeeper"),
+        ("charm_qa:charm", "postgresql"),
+        ("charm_qa:special_chars", 'a, "b" ["c"]'),
     ]
     assert not suite.findall("./testcase/properties/property")
 
