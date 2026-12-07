@@ -87,19 +87,20 @@ def test_required_features_reuses_mandatory_model_features() -> None:
     assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4"})
 
 
-def test_required_features_use_resolved_values_not_unrelated_offered_values() -> None:
+@pytest.mark.parametrize("version", ["3.6", "3.6.21-genericlinux-amd64"])
+def test_required_features_use_offered_values_not_unrelated_offered_values(version: str) -> None:
     worker = make_charm("worker")
     spec = SpecFile(
         models=[
             ModelSpec(
                 name="target",
                 applications={"worker": AppSpec(charm="worker")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6", "region=example"}),
+                features=frozenset({"k8s-api", "arch=amd64", f"juju={version}", "region=example"}),
             )
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.0"})
+    assert bundle.required_features == frozenset({"arch=amd64", f"juju={version}"})
 
 
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
