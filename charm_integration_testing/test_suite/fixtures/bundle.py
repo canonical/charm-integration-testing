@@ -71,9 +71,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
-                    arch=target_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={
@@ -98,9 +95,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
-                    arch=target_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
@@ -117,9 +111,6 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
-                    arch=neighbor_arch,
-                    juju=str(juju_cli_version),
                     features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},

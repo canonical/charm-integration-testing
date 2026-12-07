@@ -16,9 +16,7 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
-       arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       features: [k8s-api, arch=amd64, juju=3.6.29]
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -72,22 +70,22 @@ Model
    * - ``platform``
      - no
      - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
+     - Deprecated. Use a substrate feature: ``k8s-api``, ``lxd-api``, or ``o7k-api``.
    * - ``arch``
      - no
      - ``amd64``
-     - Target architecture.
+     - Deprecated. Use ``arch=<arch>`` in ``features``.
    * - ``juju``
      - no
      - ``3/stable``
-     - Juju snap channel for version resolution.
+     - Deprecated. Use ``juju=<version>`` in ``features``.
    * - ``features``
      - no
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
+       concrete ``juju=<version>``. Combining ``features`` with explicit
+       ``platform``, ``arch``, or ``juju`` is an error.
    * - ``controller``
      - no
      - --
