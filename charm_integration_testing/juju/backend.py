@@ -372,6 +372,21 @@ class JujuBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        """Wait for a model to be removed from its controller."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def model_owner(self, model: JujuModelHandle) -> str:
+        """Return the owner of the specified model."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def model_migration_status(self, model: JujuModelHandle) -> str | None:
+        """Return the model's latest migration status, or None if the controller no longer serves it."""
+        raise NotImplementedError
+
+    @abstractmethod
     def application_charm(self, model: JujuModelHandle, application: str) -> str | None:
         raise NotImplementedError
 
@@ -500,7 +515,7 @@ class JujuBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
         raise NotImplementedError
 
     @abstractmethod

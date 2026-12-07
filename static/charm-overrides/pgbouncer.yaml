@@ -41,7 +41,8 @@ overrides:
           plugin_pltcl, plugin_postgis, plugin_postgis_raster, plugin_postgis_tiger_geocoder,
           plugin_postgis_topology, plugin_prefix, plugin_rdkit, plugin_seg, plugin_spi,
           plugin_tablefunc, plugin_tcn, plugin_tds_fdw, plugin_timescaledb, plugin_tsm_system_rows,
-          plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector]
+          plugin_tsm_system_time, plugin_unaccent, plugin_uuid-ossp, plugin_vector,
+          postgresql_16]
     requires:
       backend-database:
         features: *extensions
@@ -145,4 +146,6 @@ overrides:
       - '("plugin_uuid-ossp" in features(endpoint[database])) == ("plugin_uuid-ossp"
         in features(endpoint[backend-database]))'
       - '("plugin_vector" in features(endpoint[database])) == ("plugin_vector" in
+        features(endpoint[backend-database]))'
+      - '("postgresql_16" in features(endpoint[database])) == ("postgresql_16" in
         features(endpoint[backend-database]))'

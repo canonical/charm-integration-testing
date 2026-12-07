@@ -16,7 +16,7 @@ scripts/sandbox.sh run --interactive
 ```
 
 Ask Copilot to develop or test a validator, reproduce a failure, or review a PR.
-Skills such as `/setup-k8s`, `/setup-lxd`, `/develop-validator`, and `/test-validator`
+Skills such as `/setup-k8s`, `/setup-lxd`, `/validator-develop`, and `/validator-test`
 handle substrate setup and testing.
 
 The sandbox delegates Copilot execution to a reusable Mise task. On a prepared

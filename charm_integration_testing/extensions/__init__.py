@@ -7,6 +7,7 @@ from .istio_mesh import IstioMeshExtension
 from .lego import LegoExtension
 from .metacontroller import MetacontrollerExtension
 from .mysql_replication import MysqlDatabaseReplicationExtension, MysqlK8sDatabaseReplicationExtension
+from .notary import NotaryExtension
 from .remote_logging import RemoteLoggingExtension
 from .s3_integrator import S3IntegratorExtension
 from .superset import SupersetSigningSecretExtension
@@ -21,6 +22,7 @@ __all__ = [
     "MetacontrollerExtension",
     "MysqlDatabaseReplicationExtension",
     "MysqlK8sDatabaseReplicationExtension",
+    "NotaryExtension",
     "PostgresqlDatabaseReplicationExtension",
     "PostgresqlK8sDatabaseReplicationExtension",
     "RemoteLoggingExtension",

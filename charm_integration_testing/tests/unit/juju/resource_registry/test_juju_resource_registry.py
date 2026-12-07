@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import subprocess
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -64,7 +65,16 @@ class BootstrapKillBackendStub(NullJujuBackend):
         self.status_calls.append(model.uri)
         return f"status for {model.uri}"
 
-    def migrate_model(self, model_name: str, source_controller: str, target_controller: str) -> None:
+    def migrate_model(self, model: JujuModelHandle, target_controller: str) -> None:
+        pass
+
+    def model_owner(self, model: JujuModelHandle) -> str:
+        return "admin"
+
+    def wait_for_model_to_exist(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
+        pass
+
+    def wait_for_model_to_be_removed(self, model: JujuModelHandle, timeout: timedelta | None) -> None:
         pass
 
 
@@ -551,11 +561,14 @@ class TestJujuResourceRegistryExtensionPostMigrateModel:
         client.add_model(controller="src-ctrl", model="my-model", model_config={})
 
         # WHEN the model is migrated to a new controller
-        client.migrate_model(model_name="my-model", source_controller="src-ctrl", target_controller="dst-ctrl")
+        client.migrate_model(JujuModelHandle(model="my-model", controller="src-ctrl", owner="alice"), "dst-ctrl")
 
         # THEN the old handle is gone and the new one is present under the target controller
         assert JujuModelHandle(controller="src-ctrl", model="my-model").resource_id not in registry._entries
         assert JujuModelHandle(controller="dst-ctrl", model="my-model").resource_id in registry._entries
+        migrated = registry._entries[JujuModelHandle(controller="dst-ctrl", model="my-model").resource_id].handle
+        assert isinstance(migrated, JujuModelHandle)
+        assert migrated.uri == "dst-ctrl:alice/my-model"
         assert (
             registry._entries[JujuModelHandle(controller="dst-ctrl", model="my-model").resource_id].parent_id
             == JujuControllerHandle(controller="dst-ctrl").resource_id
@@ -573,7 +586,7 @@ class TestJujuResourceRegistryExtensionPostMigrateModel:
         client.add_model(controller="src-ctrl", model="my-model", model_config={})
 
         # WHEN migrating to a controller that was never bootstrapped in this session
-        client.migrate_model(model_name="my-model", source_controller="src-ctrl", target_controller="dst-ctrl")
+        client.migrate_model(JujuModelHandle(model="my-model", controller="src-ctrl"), "dst-ctrl")
 
         # THEN the target controller is registered with no destroyer
         dst_handle = JujuControllerHandle(controller="dst-ctrl")
@@ -595,7 +608,7 @@ class TestJujuResourceRegistryExtensionPostMigrateModel:
         client.add_model(controller="src-ctrl", model="my-model", model_config={})
 
         # WHEN migrating to the already-registered target controller
-        client.migrate_model(model_name="my-model", source_controller="src-ctrl", target_controller="dst-ctrl")
+        client.migrate_model(JujuModelHandle(model="my-model", controller="src-ctrl"), "dst-ctrl")
 
         # THEN the target controller is still registered (not double-registered or reset)
         dst_handle = JujuControllerHandle(controller="dst-ctrl")

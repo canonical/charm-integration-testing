@@ -276,10 +276,10 @@ class ValidatorInjectorExtension(JujuExtension):
         if failed_validations:
             raise JujuValidationError(failed_validations)
 
-    def post_migrate_model(self, model: str, source: str, target: str) -> None:
+    def post_migrate_model(self, source: JujuModelHandle, target: JujuModelHandle) -> None:
         # A migrated model's units and relation_ids are unchanged, but its controller is not, so
         # every tracked key for it is now stale. Re-key in place so callers never have to.
-        rekey_persistence_state_controller(self.persistence_state, model, source, target)
+        rekey_persistence_state_controller(self.persistence_state, source.model, source.controller, target.controller)
 
     def _run_validators_on_unit(
         self, model: JujuModelHandle, unit: str, level: str, is_k8s: bool = True
