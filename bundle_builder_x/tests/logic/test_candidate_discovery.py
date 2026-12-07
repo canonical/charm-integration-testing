@@ -87,7 +87,7 @@ def test_required_features_reuses_mandatory_model_features() -> None:
     assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4"})
 
 
-@pytest.mark.parametrize("version", ["3.6", "3.6.21-genericlinux-amd64"])
+@pytest.mark.parametrize("version", ["3.6", "3.6.21-genericlinux-amd64", "3.6.0+build"])
 def test_required_features_use_offered_values_not_unrelated_offered_values(version: str) -> None:
     worker = make_charm("worker")
     spec = SpecFile(

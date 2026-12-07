@@ -16,6 +16,7 @@ from .domain import (
     DomainModel,
     ModelRef,
 )
+from .features import valued_feature
 from .snapstore import SnapstoreClient
 from .spec import ModelSpec, SpecFile, parse_concrete_juju
 
@@ -129,7 +130,10 @@ class DomainBuilder:
             juju = model_spec.effective_juju
             resolved = self._snapstore.resolve_snap_version("juju", juju) if "/" in juju else juju
             juju_version = parse_concrete_juju(resolved)
-            features = (model_spec.features - {f"juju={juju}"}) | {f"juju={resolved}", "juju"}
+            features = (model_spec.features - {valued_feature("juju", juju)}) | {
+                valued_feature("juju", resolved),
+                "juju",
+            }
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=model_spec.effective_platform,
