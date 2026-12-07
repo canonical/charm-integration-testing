@@ -16,6 +16,7 @@ def _create_bundle_with_revision_override(
     destination_bundle: Path,
     target_application: str,
     target_revision: int,
+    target_charm: str | None = None,
 ) -> None:
     with bundle_path.open("r", encoding="utf-8") as file:
         bundle_data = next(yaml.safe_load_all(file))
@@ -31,6 +32,8 @@ def _create_bundle_with_revision_override(
     if not isinstance(target_application_data, dict):
         raise ValueError(f"Invalid application definition for '{target_application}' in {bundle_path}")
 
+    if target_charm is not None:
+        target_application_data["charm"] = target_charm
     target_application_data["revision"] = target_revision
 
     with destination_bundle.open("w", encoding="utf-8") as file:
@@ -62,6 +65,7 @@ def test_deploy_target_old_revision(
         destination_bundle=overridden_bundle,
         target_application=target_application,
         target_revision=target_downgrade_revision,
+        target_charm=target_charm,
     )
 
     # Deploy the original bundle with only the target app revision overridden

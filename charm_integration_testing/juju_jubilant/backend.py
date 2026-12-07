@@ -936,6 +936,7 @@ class JubilantBackend(JujuBackend):
             revision=app_info.charm_rev,
             channel=CharmChannel.parse(app_info.charm_channel) if app_info.charm_channel else None,
             base=app_info.base.channel if app_info.base else None,
+            origin=app_info.charm_origin,
         )
 
     def list_consumed_offers(self, model: JujuModelHandle) -> dict[str, JujuConsumedOfferInfo]:
@@ -1165,16 +1166,25 @@ class JubilantBackend(JujuBackend):
         revision: int | None = None,
         channel: str | None = None,
     ) -> None:
+        app_status = self.status(model).apps.get(application)
         timeout = timedelta(minutes=10)
         retry_delay = timedelta(seconds=30)
         deadline = time.monotonic() + timeout.total_seconds()
         while True:
             try:
-                self.client.model(model).refresh(
-                    app=application,
-                    revision=revision,
-                    channel=channel,
-                )
+                if app_status is not None and app_status.charm_origin == "local":
+                    # Juju requires --switch when returning from a local charm to Charmhub.
+                    switch = f"ch:{app_status.charm_name}" + (f"-{revision}" if revision is not None else "")
+                    args = ["refresh", application, "--switch", switch]
+                    if channel:
+                        args.extend(["--channel", channel])
+                    self.client.model(model).cli(*args)
+                else:
+                    self.client.model(model).refresh(
+                        app=application,
+                        revision=revision,
+                        channel=channel,
+                    )
                 return
             except jubilant.CLIError as error:
                 # Juju rejects this before mutation while a prior charm download resolves (#598).
@@ -1186,6 +1196,14 @@ class JubilantBackend(JujuBackend):
                 time.sleep(min(retry_delay.total_seconds(), remaining))
                 if time.monotonic() >= deadline:
                     raise
+
+    def refresh_application_from_path(
+        self, model: JujuModelHandle, application: str, path: pathlib.Path, resources: dict[str, str] | None = None
+    ) -> None:
+        args = ["refresh", application, "--path", str(path)]
+        for name, value in (resources or {}).items():
+            args.extend(["--resource", f"{name}={value}"])
+        self.client.model(model).cli(*args)
 
     def validate_application(
         self, model: JujuModelHandle, application: str, level: str

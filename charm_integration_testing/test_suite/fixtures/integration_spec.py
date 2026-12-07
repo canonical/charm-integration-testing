@@ -190,10 +190,13 @@ def _resolve_deployed_charm(
     application: str,
     cache: dict[JujuModelHandle, dict[str, JujuApplicationInfo]],
     arch: str,
+    local_charm: Charm | None = None,
 ) -> Charm | None:
     if model_ref not in cache:
         cache[model_ref] = juju_client.list_applications(model=model_ref)
     info = cache[model_ref].get(application)
+    if info is not None and info.origin == "local" and local_charm is not None and info.charm == local_charm.name:
+        return local_charm
     if info is None or info.channel is None:
         return None
     channel = CharmChannel.model_validate(str(info.channel))
@@ -210,6 +213,7 @@ def _resolve_deployed_charm(
 
 @pytest.fixture
 def target_deployed_charm(
+    request: pytest.FixtureRequest,
     charmhub_client: CharmhubClient,
     juju_client: JujuClient,
     target_model_ref: JujuModelHandle,
@@ -227,6 +231,7 @@ def target_deployed_charm(
         target_application,
         _applications_cache,
         target_arch,
+        request.getfixturevalue("local_target_context"),
     )
 
 

@@ -547,3 +547,37 @@ def test_record_charm_info_execution_metadata_raises_for_unknown_application() -
 
     with pytest.raises(KeyError):
         _record_metadata(_RecordCharmInfoBackend(applications, consumed_offers={}, integrations=integrations))
+
+
+def test_local_revision_is_not_reported_as_a_store_release() -> None:
+    from pathlib import Path
+
+    from bundle_builder_x import Charm
+
+    local = Charm(
+        name="example",
+        channel="2/edge",
+        revision=427,
+        ubuntu_arch="amd64",
+        ubuntu_version="22.04",
+        platforms=["kubernetes"],
+        endpoints={},
+        source_path=Path("/local/charm"),
+    )
+    backend = _RecordCharmInfoBackend(
+        {"target": JujuApplicationInfo(charm="example", revision=0, origin="local")}, {}, set()
+    )
+    entries: list[tuple[str, str]] = []
+    record_charm_info_execution_metadata_instantaneous(
+        JujuClient(backend=backend, logger=logging.getLogger("test")),
+        JujuModelHandle(controller="test", model="test"),
+        lambda key, value: entries.append((key, value)),
+        local,
+        "a" * 64,
+    )
+    assert ("charm:example:origin", "local") in entries
+    assert ("charm:example:artifact-sha256", "a" * 64) in entries
+    assert ("charm:example:local-revision", "0") in entries
+    assert ("charm:example:test-channel", "2/edge") in entries
+    assert ("charm:example:test-revision", "427") in entries
+    assert all(key != "charm:example:revision" for key, _ in entries)

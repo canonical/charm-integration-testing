@@ -3,7 +3,11 @@
 
 import logging
 import re
+from pathlib import Path
 from typing import Any
+
+import yaml
+from requests import HTTPError
 
 from .charm import (
     ASSUMES_OPS,
@@ -185,6 +189,153 @@ class CharmhubClient:
             self.timeline.off(token)
         return result
 
+    def charm_from_local(
+        self,
+        charm_path: Path,
+        charm_name: str,
+        ubuntu_arch: str,
+        juju_version: JujuVersion | None = None,
+        platform: str | None = None,
+        ubuntu_version: str | None = None,
+        channel: CharmChannel | None = None,
+        revision: int | None = None,
+        resources: dict[str, str] | None = None,
+    ) -> Charm:
+        """Build charm metadata from an unpacked local charm artifact."""
+        charm_path = charm_path.resolve()
+        if not charm_path.is_dir():
+            raise ValueError(f"Local charm path is not a directory: {charm_path}")
+
+        metadata_path = charm_path / "metadata.yaml"
+        manifest_path = charm_path / "manifest.yaml"
+        config_path = charm_path / "config.yaml"
+        for required_path in (metadata_path, manifest_path):
+            if not required_path.is_file():
+                raise ValueError(f"Local charm is missing required file: {required_path}")
+
+        metadata_contents = yaml.safe_load(metadata_path.read_text(encoding="utf-8")) or {}
+        if not isinstance(metadata_contents, dict):
+            raise ValueError(f"Local charm metadata must contain a mapping: {metadata_path}")
+        if metadata_contents.get("name") != charm_name:
+            raise ValueError(
+                f"Local charm metadata name {metadata_contents.get('name')!r} "
+                f"does not match --target-charm {charm_name!r}"
+            )
+        metadata = CharmMetadata.model_validate(metadata_contents)
+        config_contents = yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+        if config_contents is not None and not isinstance(config_contents, dict):
+            raise ValueError(f"Local charm config must contain a mapping: {config_path}")
+        config_schema = CharmConfigSchema.model_validate(config_contents or {})
+
+        manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+        if not isinstance(manifest, dict):
+            raise ValueError(f"Local charm manifest must contain a mapping: {manifest_path}")
+        bases = manifest.get("bases")
+        if not isinstance(bases, list):
+            raise ValueError(f"Local charm manifest must contain a list of bases: {manifest_path}")
+        runtime_bases = []
+        for base in bases:
+            if not isinstance(base, dict):
+                raise ValueError(f"Local charm manifest contains an invalid base entry: {base!r}")
+            run_on = base.get("run-on")
+            if run_on is not None and not isinstance(run_on, list):
+                raise ValueError(f"Local charm manifest run-on must be a list: {run_on!r}")
+            for runtime_base in run_on if run_on is not None else [base]:
+                if not isinstance(runtime_base, dict):
+                    raise ValueError(f"Local charm manifest contains an invalid run-on entry: {runtime_base!r}")
+                if not isinstance(runtime_base.get("architectures"), list) or not isinstance(
+                    runtime_base.get("channel"), str
+                ):
+                    raise ValueError(f"Local charm manifest run-on entry is missing base details: {runtime_base!r}")
+                runtime_bases.append(runtime_base)
+        supported_bases = [
+            base
+            for base in runtime_bases
+            if base.get("name") == "ubuntu" and ubuntu_arch in base.get("architectures", [])
+        ]
+        requested_base = ubuntu_version.removeprefix("ubuntu@") if ubuntu_version else None
+        selected_base = next(
+            (base for base in supported_bases if base.get("channel") == requested_base),
+            None,
+        )
+        if selected_base is None and requested_base is None and supported_bases:
+            selected_base = supported_bases[0]
+        if selected_base is None:
+            available_bases = sorted({base.get("channel", "unknown") for base in supported_bases})
+            detail = (
+                f" does not support requested base {requested_base!r};"
+                if requested_base
+                else " has no Ubuntu base for the requested architecture;"
+            )
+            raise ValueError(f"Local charm {charm_name!r}{detail} available bases for {ubuntu_arch}: {available_bases}")
+
+        channel, revision = self._resolve_local_release_context(
+            charm_name,
+            channel,
+            revision,
+            ubuntu_arch=ubuntu_arch,
+            ubuntu_version=selected_base["channel"],
+        )
+        charm = self._build_charm(
+            charm_name=charm_name,
+            channel=channel,
+            revision=revision,
+            ubuntu_version=selected_base["channel"],
+            ubuntu_arch=ubuntu_arch,
+            metadata=metadata,
+            config_schema=config_schema,
+            source_path=charm_path,
+        )
+        for name, value in (resources or {}).items():
+            if name not in metadata.resources:
+                raise ValueError(f"Unknown local charm resource: {name}")
+            charm.resources[name] = [value]
+        missing = set(metadata.resources) - set(charm.resources)
+        if missing:
+            raise ValueError(f"Local charm resources need explicit values: {', '.join(sorted(missing))}")
+        return self._ensure_compatibility(charm, juju_version, platform)
+
+    def _resolve_local_release_context(
+        self,
+        charm_name: str,
+        channel: CharmChannel | None,
+        revision: int | None,
+        ubuntu_arch: str,
+        ubuntu_version: str,
+    ) -> tuple[CharmChannel, int]:
+        """Select override context without treating a local build as a published release."""
+        if channel is not None and revision is not None:
+            return channel, revision
+        try:
+            info = self.http_client.info(charm_name, include_channel_map=True)
+        except HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 404:
+                raise
+            entries = []
+        else:
+            entries = [
+                entry
+                for entry in info.channel_map
+                if entry.revision is not None
+                and entry.channel.base.architecture == ubuntu_arch
+                and entry.channel.base.channel == ubuntu_version
+                and (
+                    channel is None
+                    or (
+                        CharmChannel.model_validate(entry.channel.name).explicit_track == channel.explicit_track
+                        and entry.channel.risk == channel.risk
+                        and CharmChannel.model_validate(entry.channel.name).branch == channel.branch
+                    )
+                )
+            ]
+        entries.sort(key=lambda entry: (-(entry.revision.revision if entry.revision else 0), entry.channel.name))
+        selected = entries[0] if entries else None
+        if channel is None:
+            channel = CharmChannel.model_validate(selected.channel.name if selected else "latest/stable")
+        if revision is None:
+            revision = selected.revision.revision + 1 if selected and selected.revision else 1
+        return channel, revision
+
     def find_charms(
         self, provides: str | None = None, requires: str | None = None, platform: str | None = None
     ) -> set[str]:
@@ -275,6 +426,7 @@ class CharmhubClient:
         ubuntu_arch: str,
         metadata: CharmMetadata,
         config_schema: CharmConfigSchema,
+        source_path: Path | None = None,
     ) -> Charm:
         return Charm(
             name=charm_name,
@@ -282,6 +434,7 @@ class CharmhubClient:
             revision=revision,
             ubuntu_version=ubuntu_version,
             ubuntu_arch=ubuntu_arch,
+            source_path=source_path,
             subordinate=metadata.subordinate,
             endpoints=self._get_charm_endpoints(charm_name, metadata, channel, ubuntu_version),
             proxies=self.overrides_client.get_charm_proxy_overrides(charm_name, channel, ubuntu_version),
@@ -436,7 +589,7 @@ class CharmhubClient:
             refresh_info.charm.bases, ubuntu_arch, charm_name, charm_revision, ubuntu_version
         )
 
-        # Find suitable channel (must support base)
+        # Find the current default channel that supports the selected base.
         default_refresh_info = self._default_refresh_info(
             charm_name,
             CharmhubBase(

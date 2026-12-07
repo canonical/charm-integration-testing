@@ -109,12 +109,17 @@ def target_charm_source(
     logger: logging.Logger,
     git_client: GitClient | None,
 ) -> Iterator[Path | None]:
-    """Check out the source revision recorded in the target charm's packed version file."""
-    if git_client is None:
-        yield None
-        return
+    """Use a local artifact directly, or check out the recorded source of a store charm."""
     target_resolved_charm: Charm | None = request.getfixturevalue("target_resolved_charm")
     if target_resolved_charm is None:
+        yield None
+        return
+
+    if target_resolved_charm.source_path is not None:
+        yield target_resolved_charm.source_path
+        return
+
+    if git_client is None:
         yield None
         return
 

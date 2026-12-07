@@ -29,7 +29,7 @@ from resource_tracking import (
     StateResourceTracker,
 )
 
-from bundle_builder_x import CharmChannel, OverridesClient
+from bundle_builder_x import Charm, CharmChannel, OverridesClient
 from test_suite.conftest import failure_message, skipped_message
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.scheduler.markers import read_state_marker
@@ -66,16 +66,20 @@ def _resolve_resource_tracking_skips(
     overrides_client: OverridesClient | None,
     juju_client: JujuClient | None,
     model_handles: list[JujuModelHandle],
+    local_target: Charm | None = None,
 ) -> dict[tuple[str, str, str], frozenset[str]]:
     skips_by_application: dict[tuple[str, str, str], frozenset[str]] = {}
     if overrides_client is not None and juju_client is not None:
         for handle in model_handles:
             applications = juju_client.list_applications(model=handle)
             for application, info in applications.items():
-                if info.channel is None or info.base is None:
+                if info.origin == "local" and local_target is not None and info.charm == local_target.name:
+                    channel, base = local_target.channel, local_target.ubuntu_version
+                elif info.channel is not None and info.base is not None:
+                    channel, base = CharmChannel.model_validate(str(info.channel)), info.base
+                else:
                     continue
-                channel = CharmChannel.model_validate(str(info.channel))
-                resolved = overrides_client.get_charm_resource_tracking_skips(info.charm, channel, info.base)
+                resolved = overrides_client.get_charm_resource_tracking_skips(info.charm, channel, base)
                 if resolved:
                     scope = (handle.controller, handle.model, application)
                     skips_by_application[scope] = skips_by_application.get(scope, frozenset()) | resolved
@@ -112,7 +116,8 @@ def resource_tracking_skips_by_application(
     if client_and_models is None:
         return {}
     juju_client, model_handles = client_and_models
-    return _resolve_resource_tracking_skips(overrides_client, juju_client, model_handles)
+    local_target = request.getfixturevalue("local_target_context")
+    return _resolve_resource_tracking_skips(overrides_client, juju_client, model_handles, local_target)
 
 
 @pytest.fixture(autouse=True)

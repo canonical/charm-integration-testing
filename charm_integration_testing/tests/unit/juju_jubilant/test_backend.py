@@ -2605,7 +2605,7 @@ class TestJubilantBackend:
             result = JubilantBackend(client).resolve_consumed_offer_application(self.OFFER)
 
             # THEN the resolved application matches the offering model's status
-            assert result == JujuApplicationInfo(charm="postgresql-k8s", revision=495)
+            assert result == JujuApplicationInfo(charm="postgresql-k8s", revision=495, origin="charmhub")
             # AND the offering model was queried qualified with its owner (not just the bare model
             # name), since the offering model's owner may differ from the current user
             assert client.requested_models == [
@@ -4130,6 +4130,13 @@ class RefreshClockStub:
 
 
 class RefreshModelStub:
+    def status(self) -> jubilant.Status:
+        return jubilant.Status(
+            model=ModelStatus(name="test", type="caas", controller="test", cloud="test", version="3.6.29"),
+            machines={},
+            apps={},
+        )
+
     def __init__(
         self,
         clock: RefreshClockStub,

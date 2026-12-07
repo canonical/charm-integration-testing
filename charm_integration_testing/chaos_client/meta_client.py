@@ -7,7 +7,7 @@ from typing import Callable, Literal, NoReturn
 
 from juju import JujuBackend, JujuModelHandle
 
-from bundle_builder_x import CharmChannel
+from bundle_builder_x import Charm, CharmChannel
 
 from .backend import ChaosClient, IoLatencyInjection
 from .resource_constraints import CharmResourceConstraints, ResourceConstraintsClient
@@ -60,7 +60,9 @@ class MetaChaosClient(ChaosClient):
         resource_constraints_client: ResourceConstraintsClient,
         *,
         on_unsupported: Callable[[str], NoReturn] = _raise_unsupported,
+        local_target: Charm | None = None,
     ) -> None:
+        self._local_target = local_target
         self._tools = tuple(tools)
         self._backend = backend
         self._resource_constraints_client = resource_constraints_client
@@ -301,6 +303,11 @@ class MetaChaosClient(ChaosClient):
 
         application_name = unit.split("/", 1)[0]
         info = applications.get(application_name)
+        local = self._local_target
+        if info is not None and info.origin == "local" and local is not None and info.charm == local.name:
+            return self._resource_constraints_client.get_charm_resource_constraints(
+                local.name, local.channel, local.ubuntu_version
+            )
         if info is None or not info.charm or info.channel is None or info.base is None:
             raise ChaosResourceConstraintsError(
                 f"Incomplete application metadata for unit '{unit}' in model '{model.uri}': "

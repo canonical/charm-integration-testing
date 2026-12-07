@@ -378,6 +378,33 @@ def test_checkout_accepts_build_only_charmcraft(tmp_path: Path) -> None:
 TEMPLATES = Path(__file__).parent / "charm_source_templates"
 
 
+def test_local_artifact_is_available_without_git(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest("""
+        import logging
+        import pytest
+        from bundle_builder_x import Charm
+        from test_suite.fixtures.charm_source import target_charm_source
+
+        @pytest.fixture(scope="session")
+        def logger():
+            return logging.getLogger("local-charm-source")
+
+        @pytest.fixture(scope="session")
+        def git_client():
+            return None
+
+        @pytest.fixture(scope="session")
+        def target_resolved_charm(tmp_path_factory):
+            return Charm.model_construct(source_path=tmp_path_factory.mktemp("local-charm"))
+    """)
+    pytester.makepyfile("""
+        def test_local(target_charm_source, target_resolved_charm):
+            assert target_charm_source == target_resolved_charm.source_path
+    """)
+
+    pytester.runpytest("-q").assert_outcomes(passed=1)
+
+
 @pytest.fixture
 def charmlint_pytester(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
     executable = pytester.path / "charmlint"

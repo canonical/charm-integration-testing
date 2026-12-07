@@ -51,10 +51,14 @@ def bundle_solution(
     neighbor_platform: str,
     neighbor_arch: str,
     is_cmr_test: bool,
+    local_target_charm: Path | None,
+    local_target_resources: dict[str, str],
 ) -> Solution:
     """Synthesize the immutable test plan once, including all integration constraints."""
     target_app_spec = AppSpec(
         charm=target_charm,
+        local_charm=local_target_charm,
+        local_resources=local_target_resources or {},
         channel=target_channel,
         revision=target_revision,
         base=target_series,
@@ -125,6 +129,11 @@ class _TargetCharmSelectors(BaseModel):
     channel: CharmChannel | None = None
     revision: int | None = Field(default=None, strict=True, ge=1)
     base: str | None = Field(default=None, pattern=r"^ubuntu@\d+\.\d+$")
+    resources: dict[str, str | int] = Field(default_factory=dict)
+
+    @property
+    def is_local(self) -> bool:
+        return Path(self.charm).is_absolute() or self.charm.startswith(".")
 
 
 class _BundleDocument(BaseModel):
@@ -158,7 +167,22 @@ def target_resolved_charm(
 
         application: _TargetCharmSelectors = request.getfixturevalue("target_bundle_charm_selectors")
         channel = application.channel
-        client: CharmhubClient = request.getfixturevalue("charmhub_client")
+        if application.is_local:
+            client: CharmhubClient = request.getfixturevalue("charmhub_client")
+            return client.charm_from_local(
+                charm_path=Path(application.charm),
+                resources={name: str(value) for name, value in application.resources.items()},
+                juju_version=BundleJujuVersion.parse(str(request.getfixturevalue("juju_cli_version"))),
+                charm_name=request.getfixturevalue("target_charm"),
+                ubuntu_arch=request.getfixturevalue("target_arch"),
+                platform=request.getfixturevalue("target_platform"),
+                ubuntu_version=application.base.removeprefix("ubuntu@") if application.base else None,
+                channel=CharmChannel.model_validate(request.getfixturevalue("target_channel"))
+                if request.getfixturevalue("target_channel")
+                else None,
+                revision=request.getfixturevalue("target_revision"),
+            )
+        client = request.getfixturevalue("charmhub_client")
         arch: str = request.getfixturevalue("target_arch")
         platform: str = request.getfixturevalue("target_platform")
         juju_cli_version: JujuVersion = request.getfixturevalue("juju_cli_version")
@@ -186,7 +210,7 @@ def target_resolved_charm_for_refresh(request: pytest.FixtureRequest) -> Charm |
     """Resolve the target for a refresh cycle, or return None when it cannot be restored."""
     if State(request.config.getoption("--current-state")) != State.NO_BUNDLE:
         application: _TargetCharmSelectors = request.getfixturevalue("target_bundle_charm_selectors")
-        if application.revision is None:
+        if application.revision is None and not application.is_local:
             return None
     target: Charm | None = request.getfixturevalue("target_resolved_charm")
     return target

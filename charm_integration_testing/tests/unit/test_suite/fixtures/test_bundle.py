@@ -17,6 +17,7 @@ from test_suite.conftest import (
     pytest_addoption, target_bundle, neighbor_bundle, bundle_mermaid_output,
     target_application, target_endpoint, neighbor_application, neighbor_endpoint,
     target_charm, neighbor_charm, target_channel, target_revision, target_series,
+    local_target_charm, local_target_resources, local_target_context,
     target_platform, target_arch, neighbor_platform, neighbor_arch, target_downgrade_revision,
 )
 
@@ -208,7 +209,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
             def validate_model(self, **kwargs):
                 pass
 
-        def test_restore_bundle_release(target_resolved_charm_for_refresh, target_model_ref, neighbor_model_ref):
+        def test_restore_bundle_release(target_resolved_charm_for_refresh, target_model_ref, neighbor_model_ref, target_bundle):
             juju = JujuStub()
             module.test_upgrade_charm(
                 juju_client=juju,
@@ -216,6 +217,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
                 target_model_ref=target_model_ref,
                 neighbor_model_ref=neighbor_model_ref,
                 target_application="target",
+                target_bundle=target_bundle,
                 target_resolved_charm_for_refresh=target_resolved_charm_for_refresh,
             )
             assert juju.refreshed["revision"] == 200
@@ -869,3 +871,80 @@ def test_failed_synthesis_skips_only_charmlint(
     assert failure is not None
     assert "UnsatisfiableBundleError" in failure.get("message", "")
     assert "charmlint must not run" not in result.stdout.str()
+
+
+def test_packed_local_target_flows_through_suite_and_saved_bundle(pytester: pytest.Pytester) -> None:
+    from zipfile import ZipFile
+
+    artifact = pytester.path / "nrpe.charm"
+    with ZipFile(artifact, "w") as archive:
+        archive.writestr("metadata.yaml", "name: nrpe\nrequires:\n  general-info:\n    interface: juju-info\n")
+        archive.writestr("manifest.yaml", "bases:\n- name: ubuntu\n  channel: '22.04'\n  architectures: [amd64]\n")
+    pytester.makeconftest(_FIXTURES + _CATALOG)
+    pytester.makepyfile(
+        test_00_export="from test_suite.test_build_bundle import test_build_bundle",
+        test_01_local="""
+        import yaml
+        from pathlib import Path
+
+        def test_local_bundle(target_bundle, target_resolved_charm, target_resolved_charm_for_refresh, local_target_context):
+            app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"]["target"]
+            assert Path(app["charm"]).is_dir()
+            assert app["charm"] == str(target_resolved_charm.source_path)
+            assert "revision" not in app
+            assert "channel" not in app
+            assert target_resolved_charm.revision == 201
+            assert str(target_resolved_charm.channel) == "1/stable"
+            assert target_resolved_charm_for_refresh.source_path == target_resolved_charm.source_path
+            assert local_target_context is target_resolved_charm
+        """,
+    )
+    bundle = pytester.path / "local.yaml"
+    args = [
+        "--target-application",
+        "target",
+        "--neighbor-application",
+        "neighbor",
+        "--mermaid-output",
+        str(pytester.path / "local.mmd"),
+        "--target-charm",
+        "nrpe",
+        "--target-charm-file",
+        str(artifact),
+        "--target-channel",
+        "1/stable",
+        "--target-revision",
+        "201",
+        "--target-platform",
+        "machine",
+        "--target-endpoint",
+        "general-info",
+        "--neighbor-charm",
+        "ubuntu",
+        "--neighbor-endpoint",
+        "juju-info",
+        "--target-controller",
+        "test",
+        "--target-model",
+        "test",
+        "--target-bundle",
+        str(bundle),
+        "-q",
+    ]
+    result = pytester.runpytest("--current-state", "no_bundle", *args)
+    result.assert_outcomes(passed=2)
+    artifact_option = args.index("--target-charm-file")
+    del args[artifact_option : artifact_option + 2]
+    result = pytester.runpytest("--current-state", "deployed", *args, "-k", "test_local_bundle")
+    result.assert_outcomes(passed=1, deselected=1)
+
+
+def test_saved_store_bundle_preserves_integer_resource_revisions() -> None:
+    from test_suite.fixtures.bundle import _TargetCharmSelectors
+
+    selectors = _TargetCharmSelectors.model_validate(
+        {"charm": "mysql-k8s", "revision": 435, "resources": {"mysql-image": 123}}
+    )
+
+    assert selectors.resources == {"mysql-image": 123}
+    assert not selectors.is_local

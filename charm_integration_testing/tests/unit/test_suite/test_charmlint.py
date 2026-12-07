@@ -92,7 +92,7 @@ def test_missing_git_skips_lint_without_skipping_other_tests(
 
         @pytest.fixture(scope="session")
         def target_resolved_charm():
-            return SimpleNamespace(name="example", revision=1)
+            return SimpleNamespace(name="example", revision=1, source_path=None)
 
         @pytest.fixture(scope="session")
         def juju_client():

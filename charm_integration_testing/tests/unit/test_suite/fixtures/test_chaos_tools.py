@@ -821,6 +821,7 @@ class TestExperimentClients:
             _kubernetes_client_registry(backend),
             RESOURCE_CONSTRAINTS_CLIENT,
             None,
+            None,
         )
 
         # WHEN requesting clients and executing an experiment in each model
@@ -928,6 +929,10 @@ def chaos_pytester(pytester: pytest.Pytester) -> pytest.Pytester:
         @pytest.fixture(scope="session")
         def juju_backend():
             return JujuBackendStub()
+
+        @pytest.fixture(scope="session")
+        def local_target_context():
+            return None
 
         @pytest.fixture(scope="session")
         def resource_constraints_client():

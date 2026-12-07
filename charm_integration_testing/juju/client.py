@@ -576,6 +576,12 @@ class JujuClient:
         self.logger.info(f"Refreshing application {application}{options_suffix}.")
         self.backend.refresh_application(model, application, revision=revision, channel=channel)
 
+    def refresh_application_from_path(
+        self, application: str, path: Path, model: JujuModelHandle, resources: dict[str, str] | None = None
+    ) -> None:
+        self.logger.info(f"Refreshing application {application} from local charm {path}.")
+        self.backend.refresh_application_from_path(model, application, path, resources=resources)
+
     def remove_applications(self, *applications: str, model: JujuModelHandle) -> None:
         # Call extensions
         for extension in self.extensions:
