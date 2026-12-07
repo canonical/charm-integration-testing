@@ -8,6 +8,8 @@ Overview
 
 The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and serialized as JSON arrays in JUnit properties, with one property per category containing the unique values recorded by each test. A category may have multiple properties across tests.
 
+The fixture prefixes every category with ``charm_qa:`` when writing the JUnit property, for example ``charm_qa:charm``. Categories on this page are shown without the prefix.
+
 Normalization
 -------------
 
@@ -336,9 +338,9 @@ The values are JSON-encoded arrays to support multiple values per category.
 In Test Observer
 ~~~~~~~~~~~~~~~~
 
-CI posts suite and test case properties to the Test Observer test execution,
-prefixing each category with ``charm_qa:``, for example
-``charm_qa:charm:postgresql:revision``. Values are merged across properties,
+CI posts suite and test case properties to the Test Observer test execution
+under their JUnit names, which already carry the ``charm_qa:`` prefix, for
+example ``charm_qa:charm:postgresql:revision``. Values are merged across properties,
 so the metadata describes the whole execution rather than one test result. An
 attachment rule that matches execution metadata matches every result in a
 matching execution unless it also filters by test case or result status.

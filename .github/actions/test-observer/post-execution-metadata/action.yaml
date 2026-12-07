@@ -40,7 +40,7 @@ runs:
                   .properties.property[],
                   .testcase[].properties.property[]
                 ) |
-                {("charm_qa:" + ."+@name"): (."+@value" | fromjson)}
+                {(."+@name"): (."+@value" | fromjson)}
               ] | reduce .[] as $item (
                 {};
                 reduce ($item | to_entries[]) as $entry (

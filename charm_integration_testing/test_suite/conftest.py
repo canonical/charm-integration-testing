@@ -1108,6 +1108,10 @@ def print_setup_and_teardown_info(
     _print_all_model_statuses()
 
 
+# Test Observer ingests testsuite properties verbatim, so the final key is written here
+EXECUTION_METADATA_PREFIX = "charm_qa:"
+
+
 @pytest.fixture
 def execution_metadata(
     record_testsuite_property: Callable[[str, object], None],
@@ -1131,7 +1135,7 @@ def execution_metadata(
         # Execution metadata is category value, where one category can be mapped to multiple values
         # So just store the values as a list in the single key
         # and use JSON to ensure characters are escaped properly
-        record_testsuite_property(category, json.dumps([value for value in sorted(values)]))
+        record_testsuite_property(f"{EXECUTION_METADATA_PREFIX}{category}", json.dumps(sorted(values)))
 
 
 @pytest.fixture(autouse=True)
