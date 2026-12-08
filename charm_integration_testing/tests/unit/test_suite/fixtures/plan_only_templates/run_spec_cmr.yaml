@@ -1,0 +1,12 @@
+---
+model_topology: cross-model
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  endpoint: database
+neighbor:
+  charm: data-integrator
+  application: data-integrator
+  endpoint: postgresql
+tests:
+  - test_deploy

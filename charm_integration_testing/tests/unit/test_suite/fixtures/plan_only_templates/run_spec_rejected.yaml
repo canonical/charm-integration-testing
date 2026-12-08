@@ -1,0 +1,6 @@
+---
+target:
+  charm: hello-kubecon
+  application: hello-kubecon
+tests:
+  - test_deploy

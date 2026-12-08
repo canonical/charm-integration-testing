@@ -1,0 +1,6 @@
+---
+target:
+  charm: prometheus-k8s
+  application: prometheus
+tests:
+  - test_deploy

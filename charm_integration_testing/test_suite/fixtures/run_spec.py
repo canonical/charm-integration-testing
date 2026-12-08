@@ -66,6 +66,7 @@ class RunSpec(BaseModel):
 
 
 RUN_SPEC_KEY = pytest.StashKey[RunSpec]()
+RUN_SPEC_ERROR_KEY = pytest.StashKey[str]()
 
 # TODO(#1386): Remove with the deprecated options, along with _spec_from_options.
 _DEPRECATED_OPTIONS = {
@@ -84,7 +85,7 @@ _DEPRECATED_OPTIONS = {
 
 
 def _deprecated_option(config: pytest.Config, dest: str) -> str | None:
-    value = getattr(config.option, dest)
+    value = getattr(config.option, dest, None)
     # The workflow always forwards these options, as "default" or empty when unset.
     return None if value in (None, False, "", "default") else value
 
@@ -134,7 +135,7 @@ def _spec_from_options(config: pytest.Config) -> RunSpec:
     return RunSpec.model_construct(model_topology=model_topology, target=target, neighbor=neighbor, tests=None)
 
 
-def _load_spec(config: pytest.Config, path: Path) -> RunSpec:
+def _load_spec(config: pytest.Config, path: Path, *, plan_only: bool = False) -> RunSpec:
     try:
         spec = RunSpec.from_file(path)
     except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
@@ -147,7 +148,7 @@ def _load_spec(config: pytest.Config, path: Path) -> RunSpec:
         pytest.exit(f"--run-spec cannot be combined with {', '.join(conflicting)}.", returncode=4)
 
     is_cmr = config.getoption("--neighbor-cloud", default=None) is not None
-    if is_cmr != (spec.model_topology != "single-model"):
+    if not plan_only and is_cmr != (spec.model_topology != "single-model"):
         pytest.exit(
             f"model_topology {spec.model_topology!r} in the run spec requires --neighbor-cloud "
             "to be set only for cross-model and cross-controller topologies.",
@@ -166,14 +167,55 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "Replaces the deprecated individual charm options and --same-controller."
         ),
     )
+    parser.addoption(
+        "--plan-only",
+        action="store_true",
+        help="Build and write a run plan during collection without running tests.",
+    )
+    parser.addoption(
+        "--target-offered-features",
+        type=str,
+        default=None,
+        help="Comma-separated features offered to the target role when using --plan-only.",
+    )
+    parser.addoption(
+        "--neighbor-offered-features",
+        type=str,
+        default=None,
+        help="Comma-separated features offered to the neighbor role when using --plan-only.",
+    )
+    parser.addoption(
+        "--juju-channel",
+        type=str,
+        default="3/stable",
+        help="Juju client snap channel recorded in a run plan (default: 3/stable).",
+    )
+    parser.addoption(
+        "--plan-output",
+        type=str,
+        default="run-plan.yaml",
+        help="Path for the run plan written by --plan-only (default: run-plan.yaml).",
+    )
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Resolve the run spec before other plugins validate options that depend on it."""
+    plan_only = config.getoption("--plan-only")
     raw_path = config.getoption("--run-spec", default=None)
+    if plan_only and raw_path is None:
+        config.stash[RUN_SPEC_ERROR_KEY] = "--plan-only requires --run-spec."
+        return
     if raw_path is not None:
-        config.stash[RUN_SPEC_KEY] = _load_spec(config, Path(raw_path))
+        try:
+            config.stash[RUN_SPEC_KEY] = _load_spec(config, Path(raw_path), plan_only=plan_only)
+        except pytest.exit.Exception as exc:
+            if not plan_only:
+                raise
+            config.stash[RUN_SPEC_ERROR_KEY] = str(exc)
+        return
+    if plan_only:
+        config.stash[RUN_SPEC_ERROR_KEY] = "--plan-only requires --run-spec."
         return
     used = sorted(
         option for dest, option in _DEPRECATED_OPTIONS.items() if _deprecated_option(config, dest) is not None
@@ -195,6 +237,47 @@ def run_spec(request: pytest.FixtureRequest) -> RunSpec:
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Keep only the spec's tests, before the scheduler plans the run."""
+    if config.getoption("--plan-only"):
+        from .plan_only import (
+            PLAN_ERROR_EXIT_CODE,
+            PLAN_REJECTED_EXIT_CODE,
+            PlanRejectedError,
+            _run_plan,
+            add_failure_properties,
+            clear_collected_items,
+        )
+
+        config_error = config.stash.get(RUN_SPEC_ERROR_KEY, None)
+        if config_error is not None:
+            clear_collected_items(config, items)
+            add_failure_properties(config, config_error)
+            pytest.exit(config_error, returncode=PLAN_ERROR_EXIT_CODE)
+
+        spec = config.stash.get(RUN_SPEC_KEY, None)
+        if spec is None:
+            message = "--plan-only could not load a run spec."
+            clear_collected_items(config, items)
+            add_failure_properties(config, message)
+            pytest.exit(message, returncode=PLAN_ERROR_EXIT_CODE)
+
+        try:
+            plan_path = _run_plan(config, items, spec)
+        except PlanRejectedError as exc:
+            clear_collected_items(config, items)
+            add_failure_properties(config, str(exc), exc.metadata)
+            pytest.exit(str(exc), returncode=PLAN_REJECTED_EXIT_CODE)
+        except pytest.exit.Exception as exc:
+            clear_collected_items(config, items)
+            add_failure_properties(config, str(exc))
+            raise
+        except Exception as exc:
+            clear_collected_items(config, items)
+            add_failure_properties(config, str(exc))
+            pytest.exit(str(exc), returncode=PLAN_ERROR_EXIT_CODE)
+
+        clear_collected_items(config, items)
+        pytest.exit(f"Run plan written to {plan_path}.", returncode=0)
+
     spec = config.stash.get(RUN_SPEC_KEY, None)
     if spec is None or spec.tests is None:
         return

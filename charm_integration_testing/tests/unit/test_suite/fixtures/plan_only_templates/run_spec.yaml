@@ -1,0 +1,8 @@
+---
+model_topology: single-model
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  revision: 468
+tests:
+  - test_deploy

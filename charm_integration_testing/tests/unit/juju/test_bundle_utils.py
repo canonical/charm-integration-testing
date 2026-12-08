@@ -10,6 +10,8 @@ from juju.bundle_utils import (
     strip_saas_from_bundle,
 )
 
+from bundle_builder_x import Bundle
+
 # ---------------------------------------------------------------------------
 # Fixtures: sample bundle YAML
 # ---------------------------------------------------------------------------
@@ -190,6 +192,30 @@ def test_parse_offers_from_bundle_returns_app_and_endpoints() -> None:
     assert "glauth-k8s" in offers
     assert offers["glauth-k8s"].app == "glauth-k8s"
     assert offers["glauth-k8s"].endpoints == ["glauth-auxiliary"]
+
+
+def test_inline_offers_mapping_flows_through_existing_deployment_utilities() -> None:
+    bundle_yaml = Bundle.export_mapping(
+        {
+            "applications": {
+                "provider": {
+                    "charm": "provider",
+                    "offers": {"database": {"endpoints": ["database"]}},
+                }
+            },
+            "relations": [],
+            "saas": {"consumer": {"url": "admin/consumer:database"}},
+        }
+    )
+
+    offers = parse_offers_from_bundle(bundle_yaml)
+
+    assert offers["database"].app == "provider"
+    assert offers["database"].endpoints == ["database"]
+    assert "offers:" not in strip_offers_from_bundle(bundle_yaml)
+    phase_one = strip_saas_from_bundle(bundle_yaml)
+    assert "offers:" in phase_one
+    assert "saas:" not in phase_one
 
 
 def test_parse_offers_from_bundle_empty_for_simple_bundle() -> None:
