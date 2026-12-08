@@ -46,28 +46,43 @@ inside the `charm_integration_testing` package, which pulls in Juju, Kubernetes 
 - `charm_test_reporter/` is a new workspace package with the `charm-test-reporter` console script.
   It depends on the client, not on the suite.
 - The TO environment and test plan naming moves from test-scheduler's `charm_qa/environment.py` and
-  `charm_qa/integration.py` into a module both projects import, so names stay byte-identical.
+  `charm_qa/integration.py` into this repository, which test-scheduler imports, so names stay
+  byte-identical. This continues moving Charm QA logic from test-scheduler into this repository.
 - This repository runs it through a mise task; GitHub Actions call that task. Maintainers run it with
   `uvx --from "git+https://github.com/canonical/charm-integration-testing@<ref>#subdirectory=charm_test_reporter" charm-test-reporter`.
 
 ### The suite's JUnit describes its execution
 
-The suite writes these testsuite properties, which mark the JUnit as a Charm QA suite run:
+The suite writes these testsuite properties, which mark the JUnit as a Charm QA suite run. It takes
+them from the run plan it executed (ADR 0002). When planning fails there is no plan, so it takes them
+from the run spec and offered features instead.
 
-| Property | Example | Source |
+| Property | Example | From the run plan |
 | --- | --- | --- |
-| `charm_qa:report:charm` | `postgresql-k8s` | `--target-charm` |
-| `charm_qa:report:revision` | `495` | deployed revision of the target |
-| `charm_qa:report:channel` | `14/edge` | `--target-channel` |
-| `charm_qa:report:arch` | `amd64` | `--target-arch` |
-| `charm_qa:report:juju` | `3/stable` | Juju channel of the run (new suite option) |
-| `charm_qa:report:ubuntu` | `24.04` | `--target-series` |
-| `charm_qa:report:topology` | `kubernetes` | `--topology` (ADR 0003) |
-| `charm_qa:report:test_plan` | `integration/postgresql-k8s:database/postgresql_client/app:db` | planned integration |
+| `charm_qa:report:charm` | `postgresql-k8s` | target role's application in its bundle |
+| `charm_qa:report:revision` | `495` | same bundle entry |
+| `charm_qa:report:channel` | `14/edge` | same bundle entry |
+| `charm_qa:report:arch` | `amd64` | `arch=` in the target's required features |
+| `charm_qa:report:juju` | `3/stable` | `juju.channel`; the channel, not the agent version |
+| `charm_qa:report:ubuntu` | `24.04` | target bundle entry's `base` |
+| `charm_qa:report:topology` | `kubernetes` | new plan field |
+| `charm_qa:report:test_plan` | `integration/postgresql-k8s:database/postgresql_client/app:db` | role endpoints, plus new interface and orientation fields |
+| `charm_qa:report:run_plan_version` | `1` | `version` |
+| `charm_qa:report:run_plan_sha256` | `9f86d08...` | SHA-256 of the plan as JSON with sorted keys and compact separators |
 
-Like all testsuite properties, they are also stored as execution metadata. A planning failure that
-never resolved a revision omits `charm_qa:report:revision`; it can then only be reported into an
-existing execution.
+The hash records exactly which plan produced the JUnit. The plan itself cannot travel in the JUnit:
+TO metadata values are at most 200 characters, and the JUnit endpoint ignores testsuite
+`<system-out>`. The workflow stores the plan as a CI artifact and links it from the execution, and
+the hash outlives the artifact's retention. If TO gains execution attachments, the plan moves there.
+
+Rules for suite JUnit:
+
+- Each `charm_qa:report:*` property has one value; the reporter rejects a JUnit with two.
+- They are also stored as execution metadata, which is add-only. Planning JUnits for one execution
+  (one per scheduling attempt, with no test cases) must repeat the same values.
+- A planning failure that never resolved a revision omits `charm_qa:report:revision`; it can then
+  only be reported into an existing execution.
+- The reporter never renames results, so ADR 0002's `test_build_bundle` contract is kept.
 
 Any other JUnit needs `--charm`, `--revision`, `--channel` and `--test-plan`. `--charm` defaults to
 the name in `./charmcraft.yaml`. The `integration/` test plan prefix is reserved for suite JUnit.
@@ -82,6 +97,9 @@ of SQA applications kept in the tool:
 | --- | --- | --- |
 | SQA | `juju:<channel> ubuntu:<version> <topology>`, as test-scheduler names it | `--execution-id`, or a new one |
 | Maintainer | `source:<owner>/<repo>` plus the parts the JUnit has, e.g. `source:o/r juju:3/stable ubuntu:24.04 kubernetes` | Always a new one |
+
+An environment without `source:` implicitly means `source:canonical/charm-integration-testing`.
+SQA environment names stay unchanged; they may later be migrated to the explicit form.
 
 `--expect-role` fails the run if the token has a different role, so `charm-testing.yaml` cannot report
 into maintainer environments by mistake. `rerun` is refused for maintainers, because test-scheduler
@@ -199,8 +217,9 @@ the workflow. The composite actions are deleted.
    maintainer CI often tests a commit. A future `--commit SHA` could map to an unpublished artefact.
 1. **SQA applications.** Which TO application names count as SQA, and whether TO should expose the
    role instead of the tool keeping a list.
-1. **Topology validation.** `charm_qa:report:topology` should be checked against
-   `static/topologies.yaml` once it exists (ADR 0003 migration step 2).
+1. **Run plan fields.** The plan (#1431, #1418) has no topology, interface or provider/requirer
+   orientation yet; ADR 0002's plan `version` is bumped to add them. The topology should be checked
+   against `static/topologies.yaml` once it exists (ADR 0003 migration step 2).
 1. **GitHub Action.** Whether to publish a thin action for maintainers, or document `uvx` only.
 
 ## Consequences
