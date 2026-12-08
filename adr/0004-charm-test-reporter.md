@@ -21,18 +21,20 @@ inside the `charm_integration_testing` package, which pulls in Juju, Kubernetes 
 
 ## Decision Drivers
 
+- Reporting a suite run takes only the JUnit file: `charm-test-reporter report junit.xml`.
 - One reporting path for SQA and maintainers, so `charm-testing.yaml` exercises what maintainers use.
 - Any CI: no assumptions about GitHub Actions, Swift or log hosting.
-- Deterministic: the same inputs give the same execution, environment, test plan and results.
-- Mode-specific guardrails, e.g. maintainer results always land in a `source:` environment.
+- Deterministic: the same JUnit and token give the same execution, environment, test plan and results.
 - Small install for maintainers: no framework checkout or Juju dependencies.
 
 ## Considered Options
 
-1. **Publish the composite actions.** GitHub only, untestable, and no policy.
-1. **A generic TO reporting CLI.** Reusable beyond charms, but cannot enforce charm conventions
+1. **Publish the composite actions.** GitHub only, untestable, and every caller passes identity.
+1. **A generic TO reporting CLI.** Reusable beyond charms, but cannot apply charm conventions
    (artefact identity, `source:` environments, `integration/` test plans).
-1. **A charm-specific CLI with modes, over a shared TO client** (chosen).
+1. **A charm CLI with explicit modes** (`--mode sqa|maintainer-qa|maintainer-tests`). Callers
+   repeat what the JUnit and token already say.
+1. **A charm CLI that infers identity from the JUnit and the role from the token** (chosen).
 
 ## Decision Outcome
 
@@ -43,22 +45,52 @@ inside the `charm_integration_testing` package, which pulls in Juju, Kubernetes 
   reporter. Only idempotent calls are retried.
 - `charm_test_reporter/` is a new workspace package with the `charm-test-reporter` console script.
   It depends on the client, not on the suite.
+- The TO environment and test plan naming moves from test-scheduler's `charm_qa/environment.py` and
+  `charm_qa/integration.py` into a module both projects import, so names stay byte-identical.
 - This repository runs it through a mise task; GitHub Actions call that task. Maintainers run it with
   `uvx --from "git+https://github.com/canonical/charm-integration-testing@<ref>#subdirectory=charm_test_reporter" charm-test-reporter`.
 
-### Modes
+### The suite's JUnit describes its execution
 
-| | `sqa` | `maintainer-qa` | `maintainer-tests` |
-| --- | --- | --- | --- |
-| For | SQA Charm QA | Charm QA suite in maintainer CI | Any JUnit from maintainer CI |
-| Execution | Claimed by `--execution-id`, created by test-scheduler | Created by `start` | Created by `start` |
-| Artefact | From the execution | `--charm`, `--revision`, `--channel`, `--arch` | Same as `maintainer-qa` |
-| Environment | From the execution; must not contain `source:` | `source:<repo> juju:<channel> ubuntu:<version> <topology>` | `source:<repo>`, plus `juju:`/`ubuntu:` if given |
-| Test plan | From the execution; must start with `integration/` | `--test-plan`, must be an `integration/` plan | `--test-plan`, must not start with `integration/` |
-| Reruns | Allowed | Refused | Refused |
+The suite writes these testsuite properties, which mark the JUnit as a Charm QA suite run:
 
-The tool builds environment names from parts; there is no free-form `--environment`. These checks are
-guardrails against mistakes. Enforcement belongs in TO, with tokens scoped to an environment prefix.
+| Property | Example | Source |
+| --- | --- | --- |
+| `charm_qa:report:charm` | `postgresql-k8s` | `--target-charm` |
+| `charm_qa:report:revision` | `495` | deployed revision of the target |
+| `charm_qa:report:channel` | `14/edge` | `--target-channel` |
+| `charm_qa:report:arch` | `amd64` | `--target-arch` |
+| `charm_qa:report:juju` | `3/stable` | Juju channel of the run (new suite option) |
+| `charm_qa:report:ubuntu` | `24.04` | `--target-series` |
+| `charm_qa:report:topology` | `kubernetes` | `--topology` (ADR 0003) |
+| `charm_qa:report:test_plan` | `integration/postgresql-k8s:database/postgresql_client/app:db` | planned integration |
+
+Like all testsuite properties, they are also stored as execution metadata. A planning failure that
+never resolved a revision omits `charm_qa:report:revision`; it can then only be reported into an
+existing execution.
+
+Any other JUnit needs `--charm`, `--revision`, `--channel` and `--test-plan`. `--charm` defaults to
+the name in `./charmcraft.yaml`. The `integration/` test plan prefix is reserved for suite JUnit.
+Flags given alongside suite JUnit must match the inferred values.
+
+### The token decides the role
+
+`charm-test-reporter` calls `GET /v1/applications/me` and compares the application name with a list
+of SQA applications kept in the tool:
+
+| Role | Environment | Execution |
+| --- | --- | --- |
+| SQA | `juju:<channel> ubuntu:<version> <topology>`, as test-scheduler names it | `--execution-id`, or a new one |
+| Maintainer | `source:<owner>/<repo>` plus the parts the JUnit has, e.g. `source:o/r juju:3/stable ubuntu:24.04 kubernetes` | Always a new one |
+
+`--expect-role` fails the run if the token has a different role, so `charm-testing.yaml` cannot report
+into maintainer environments by mistake. `rerun` is refused for maintainers, because test-scheduler
+ignores `source:` environments.
+
+**This is not a security control.** Any token with `change_test` can write to any execution, and a
+maintainer can call TO directly or edit the JUnit. Isolation needs TO to scope application tokens,
+e.g. to an environment prefix; until then, SQA results are protected only by who holds a token. The
+`/applications/me` response includes the API key, so the tool never logs it.
 
 ### Command-line interface
 
@@ -69,20 +101,20 @@ usage: charm-test-reporter [-h] [--version] [--api-url URL] [--token TOKEN]
 
 Report charm test results to Test Observer.
 
-commands:
-  report     start, upload, link and finish in one call
-  start      create or claim an execution and mark it IN_PROGRESS
-  event      add a status event to the execution
-  upload     upload JUnit XML results and testsuite properties
-  link       add labelled links to the execution
-  finish     mark the execution COMPLETED; TO derives PASSED or FAILED
-  rerun      request a rerun of the execution (sqa mode only)
-  validate   check inputs offline and print the requests that would be sent
+The token decides where results go: SQA applications report to SQA environments,
+other applications to source:OWNER/REPO environments. JUnit written by
+charm-integration-testing names its own charm, environment and test plan.
 
-modes (start, report, validate):
-  sqa                SQA Charm QA; claims an execution created by test-scheduler
-  maintainer-qa      Charm QA suite in a maintainer's CI; source: environment
-  maintainer-tests   any JUnit from a maintainer's CI; source: environment
+commands:
+  report     report JUnit files: start, upload, link and finish in one call
+  start      claim or create the execution and mark it IN_PROGRESS
+  event      add a status event to the started execution
+  upload     upload JUnit files to the started execution
+  link       add labelled links to the started execution
+  finish     mark the started execution COMPLETED; TO derives PASSED or FAILED
+  rerun      request a rerun of the started execution (SQA only)
+  whoami     print the token's application name and role
+  validate   print the inferred identity and the requests, without writing
 
 options:
   --api-url URL          Test Observer API URL [env: TEST_OBSERVER_API]
@@ -95,50 +127,50 @@ options:
 exit status:
   0  reported
   1  reported, with failed tests (only with --fail-on-test-failure)
-  2  invalid input or policy violation; nothing written
+  2  invalid input, identity mismatch or role mismatch; nothing written
   3  Test Observer request failed
 ```
 
 ```text
-usage: charm-test-reporter start --mode MODE [options]
-       charm-test-reporter report --mode MODE --junit FILE [--junit FILE ...] [options]
+usage: charm-test-reporter report [options] JUNIT [JUNIT ...]
+       charm-test-reporter start [options] [JUNIT ...]
 
-sqa:
-  --execution-id ID        execution created by test-scheduler
-
-maintainer-qa and maintainer-tests:
-  --charm NAME             charm under test
-  --revision N             Charmhub revision under test
+identity, inferred from suite JUnit and required otherwise:
+  --charm NAME               charm under test [default: name in ./charmcraft.yaml]
+  --revision N               Charmhub revision under test
   --channel TRACK/RISK[/BRANCH]
-                           channel the revision was taken from
-  --arch ARCH              architecture [default: amd64]
-  --source OWNER/REPO      reporting repository [default: from CI, e.g. GITHUB_REPOSITORY]
-  --juju CHANNEL           adds juju:CHANNEL to the environment
-  --ubuntu VERSION         adds ubuntu:VERSION to the environment
-  --topology NAME          Charm QA topology (maintainer-qa only; required)
-  --test-plan NAME         test plan
+                             channel the revision was taken from
+  --arch ARCH                architecture [default: amd64]
+  --test-plan NAME           test plan; integration/ is reserved for suite JUnit
+  --juju CHANNEL             adds juju:CHANNEL to the environment
+  --ubuntu VERSION           adds ubuntu:VERSION to the environment
 
-all modes:
-  --ci-link URL            link to this CI job [default: from CI]
-  --link LABEL=URL         link to add; repeatable
-  --metadata KEY=VALUE     execution metadata to add; repeatable
+execution:
+  --execution-id ID          report into this execution (SQA only)
+  --source OWNER/REPO        reporting repository (maintainers only)
+                             [default: from CI, e.g. GITHUB_REPOSITORY]
+  --ci-link URL              link to this CI job [default: from CI]
+  --link LABEL=URL           link to add; repeatable
+  --metadata KEY=VALUE       execution metadata to add; repeatable
+  --expect-role {sqa,maintainer}
+                             fail if the token has a different role
 
 report only:
-  --fail-on-test-failure   exit 1 if any result FAILED
+  --fail-on-test-failure     exit 1 if any result FAILED
 ```
 
-`event NAME [--detail TEXT]`, `upload --junit FILE...`, `link --link LABEL=URL...`, `finish` and
-`rerun` act on the execution in the state file, or on `--execution-id`.
+`start` without JUnit needs `--execution-id` or the identity flags. `event NAME [--detail TEXT]`,
+`upload JUNIT...`, `link --link LABEL=URL...`, `finish` and `rerun` act on the execution in the state
+file.
 
 ### Behaviour
 
-- **Execution reuse.** TO reuses an execution by `ci_link`. In maintainer modes, the default
-  `ci_link` is the CI job URL plus a fragment hashing the execution identity, so matrix legs differ and
+- **Execution reuse.** TO reuses an execution by `ci_link`. For maintainers, the default `ci_link`
+  is the CI job URL plus a fragment hashing the execution identity, so matrix legs differ and
   rerunning the reporter in one job reuses its execution. Each CI attempt has a new URL and so a new
-  execution. `start` fails if the reused execution's identity differs from the request.
+  execution. The tool fails if a reused or claimed execution's identity differs from the JUnit's.
 - **Results.** `upload` sends files unchanged to the JUnit endpoint, which merges per test case, so
-  uploads can be repeated. `upload` fails if the JUnit's `charm_qa:charm:<charm>:revision` values do
-  not include the execution's revision.
+  uploads can be repeated.
 - **Links.** TO does not deduplicate links
   ([canonical/test_observer#1013](https://github.com/canonical/test_observer/issues/1013)), so `link`
   skips label and URL pairs the execution already has. The tool never builds log URLs; the step that
@@ -148,32 +180,33 @@ report only:
 
 ### `charm-testing.yaml` after the change
 
-| Today | With `charm-test-reporter` |
+| Today | With `charm-test-reporter --expect-role sqa` |
 | --- | --- |
-| `patch-test-execution` (IN_PROGRESS, `ci_link`) | `start --mode sqa --execution-id ID --ci-link URL` |
+| `patch-test-execution` (IN_PROGRESS, `ci_link`) | `start --execution-id ID --ci-link URL` |
 | `post-events` (seven events) | `event NAME` |
-| `post-execution-metadata`, `post-results` | `upload --junit junit.xml` |
+| `post-execution-metadata`, `post-results` | `upload junit.xml`, which checks the JUnit matches the execution |
 | `post-links` (hardcoded Swift URL) | `link --link "Logs=<URL from the upload step>"` |
 | `patch-test-execution` (COMPLETED) | `finish` |
 | `trigger-rerun` | `rerun` |
 
-Successful runs make nine TO calls instead of ten, plus a GET for each of `start` and `link`; the
-JUnit is no longer parsed in the workflow. The composite actions are deleted.
+Successful runs make nine TO writes instead of ten, plus a few reads; the JUnit is no longer parsed in
+the workflow. The composite actions are deleted.
 
 ## Open Questions
 
 1. **Unpublished charms**
    ([SQT-1398](https://warthogs.atlassian.net/browse/SQT-1398)). `--revision` is required, but
    maintainer CI often tests a commit. A future `--commit SHA` could map to an unpublished artefact.
-1. **Self-describing JUnit.** The suite could record the charm under test and test plan as
-   testsuite properties, letting `report --mode maintainer-qa --junit junit.xml` need no identity
-   flags. Today `charm_qa:integration` lists every integration, so it cannot identify the test plan.
-1. **Topology validation.** `--topology` should be checked against `static/topologies.yaml` once it
-   exists (ADR 0003 migration step 2).
+1. **SQA applications.** Which TO application names count as SQA, and whether TO should expose the
+   role instead of the tool keeping a list.
+1. **Topology validation.** `charm_qa:report:topology` should be checked against
+   `static/topologies.yaml` once it exists (ADR 0003 migration step 2).
 1. **GitHub Action.** Whether to publish a thin action for maintainers, or document `uvx` only.
 
 ## Consequences
 
-- SQA and maintainers share one tested reporting path; changes to it reach maintainers by `@<ref>`.
+- Maintainers report a suite run with one command and no identity flags.
+- The suite's JUnit becomes the record of what ran; a mismatch with the scheduler's execution fails
+  the report instead of filing results under the wrong artefact.
 - Maintainers pin a version of this repository to report, even for unit tests.
-- Guardrails are client-side until TO scopes tokens.
+- Role detection is a convenience; SQA results are not isolated until TO scopes tokens.
