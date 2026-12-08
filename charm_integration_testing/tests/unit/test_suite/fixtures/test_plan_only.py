@@ -144,8 +144,8 @@ def _pytester(
     pytester: pytest.Pytester,
     *args: str,
 ) -> tuple[pytest.RunResult, ET.Element]:
-    pytester.makeconftest((TEMPLATES / "conftest.py").read_text(encoding="utf-8"))
-    pytester.makepyfile((TEMPLATES / "test_collection.py").read_text(encoding="utf-8"))
+    pytester.makeconftest((TEMPLATES / "conftest.py.template").read_text(encoding="utf-8"))
+    pytester.makepyfile((TEMPLATES / "test_collection.py.template").read_text(encoding="utf-8"))
     spec = pytester.path / "run-spec.yaml"
     spec.write_text((TEMPLATES / "run_spec.yaml").read_text(encoding="utf-8"), encoding="utf-8")
     junit = pytester.path / "junit.xml"
@@ -217,3 +217,30 @@ def test_planning_pytest_exit_writes_junit_failure_properties(
     assert result.ret == 5
     properties = {prop.get("name"): prop.get("value") for prop in suite.findall("./properties/property")}
     assert properties["charm_qa:planning:failure:message"] == '["planning exited"]'
+
+
+def test_planning_rejection_preserves_exit_code_without_junitxml(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def reject(_config: pytest.Config, _items: list[pytest.Item], _spec: RunSpec) -> Path:
+        raise plan_only.PlanRejectedError("bundle cannot be built", [])
+
+    monkeypatch.setattr(plan_only, "_run_plan", reject)
+    pytester.makeconftest((TEMPLATES / "conftest.py.template").read_text(encoding="utf-8"))
+    pytester.makepyfile((TEMPLATES / "test_collection.py.template").read_text(encoding="utf-8"))
+    spec = pytester.path / "run-spec.yaml"
+    spec.write_text((TEMPLATES / "run_spec.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+
+    result = pytester.runpytest(
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--plan-only",
+        "--run-spec",
+        str(spec),
+        "--target-offered-features",
+        _TARGET_FEATURES,
+    )
+
+    assert result.ret == plan_only.PLAN_REJECTED_EXIT_CODE

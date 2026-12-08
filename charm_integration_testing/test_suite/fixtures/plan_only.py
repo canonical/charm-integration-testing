@@ -268,7 +268,7 @@ def add_failure_properties(
 
     reporter = config.stash.get(junitxml.xml_key, None)
     if reporter is None:
-        raise RuntimeError("The pytest junitxml plugin is unavailable.")
+        return
 
     values: dict[str, set[str]] = defaultdict(set)
     values["failure:message"].add(normalize_string(message))
