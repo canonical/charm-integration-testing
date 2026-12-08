@@ -55,6 +55,12 @@ class RunSpec(BaseModel):
             raise ValueError(f"model_topology {self.model_topology!r} requires a neighbor")
         if self.neighbor is not None and (self.target.endpoint is None or self.neighbor.endpoint is None):
             raise ValueError("target and neighbor endpoints are required when a neighbor is set")
+        if (
+            self.model_topology == "single-model"
+            and self.neighbor is not None
+            and self.target.application == self.neighbor.application
+        ):
+            raise ValueError("target and neighbor applications must differ for single-model topology")
         if self.tests is not None and len(set(self.tests)) != len(self.tests):
             raise ValueError("tests must not contain duplicates")
         return self

@@ -66,6 +66,13 @@ def test_documented_example_is_valid() -> None:
             id="cross-model-without-neighbor",
         ),
         pytest.param(
+            {
+                "target": {"charm": "a", "application": "same", "endpoint": "e"},
+                "neighbor": {"charm": "b", "application": "same", "endpoint": "e"},
+            },
+            id="duplicate-app-single-model",
+        ),
+        pytest.param(
             {"target": {"charm": "a", "application": "a"}, "neighbor": {"charm": "b", "application": "b"}},
             id="neighbor-without-endpoints",
         ),
