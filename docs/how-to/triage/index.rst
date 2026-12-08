@@ -56,3 +56,4 @@ Scenarios
 
    known-bad-revisions
    generic-issue-scenarios
+   bootstrap-failures
