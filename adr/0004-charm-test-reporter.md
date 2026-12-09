@@ -169,6 +169,7 @@ source:                         # inputs, verbatim
     host:     [arch=amd64]
     target:   [arch=amd64, k8s-api, s3-api]
     neighbor: [arch=amd64, lxd-api]
+  suite_commit: 1a2b3c4         # also pins static/charm-overrides
 topology: cross-model
 host:
   features: [arch=amd64, juju=3.6.30]
@@ -210,7 +211,12 @@ tests: ...                      # resolved from the spec; the planner may resolv
   `static/github-runners.yaml` (dispatcher) or `dpkg --print-architecture` (local).
 - The host stays out of ADR 0002 coverage and attempt events. Resolved role `juju=` values go into
   attempt events.
+- Role endpoints are the ones the builder chose (from the bundle relation), not only those the spec
+  gave.
+- A single-model neighbor is deployed inside the target's bundle, so its role has no `deployment`.
 - No TO names are stored in the plan; the reporter recomputes them, so they cannot disagree.
+- The plan is explainable, not recomputable: replanning also depends on Charmhub, the Snap Store and
+  overrides. Revisions and the client snap are pinned, so the plan itself is what reproduces a run.
 
 ### TO identity
 
@@ -372,8 +378,6 @@ The JUnit is no longer parsed in the workflow. The composite actions are deleted
 1. **SQA applications.** Which TO application names count as SQA, and whether TO should expose the
    role instead of the tool keeping a list.
 1. **GitHub Action.** Whether to publish a thin action for maintainers, or document `uvx` only.
-1. **Reproducing plans.** Whether `source.offered` suffices to reproduce a plan once Charmhub
-   changes.
 1. **UI filtering** of `source:` environments.
 1. **Environment reviews.** How TO's environment review treats `source:` environments.
 
@@ -382,11 +386,14 @@ The JUnit is no longer parsed in the workflow. The composite actions are deleted
 Follow-ups, not part of this ADR:
 
 - Supersede ADR 0000's environment format, ADR 0001's topologies section, and ADR 0003's topologies
-  section and key:value rule.
+  section and key:value rule. ADR 0001's feature table adds the grammar and marks `juju=` and
+  `ubuntu=` as setup parameters that are never offered or matched; runner features return to
+  `static/github-runners.yaml`.
 - Amend ADR 0002
   ([canonical/test-scheduler#169](https://github.com/canonical/test-scheduler/pull/169)): the plan
   example; the `juju.channel` paragraph; offered features lose `juju=`; `--juju-channel` is replaced
-  by the profile; the major.minor check compares the host with each role; drop the out-of-scope
+  by the profile; "adding a feature never makes a build fail" covers matched features only; the
+  major.minor check compares the host with each role; drop the out-of-scope
   bullet about pinning the Juju client; add the runner features registry.
 - [#1328](https://github.com/canonical/charm-integration-testing/pull/1328): `model_topology` and
   `series` move to the profile.
