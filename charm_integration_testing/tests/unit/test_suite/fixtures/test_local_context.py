@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+from inspect import unwrap
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -72,7 +73,7 @@ def test_context_fixture_is_lazy_until_local_target_exists(state: str) -> None:
         if state == "absent-app"
         else {"target": JujuApplicationInfo(charm="test", revision=1, is_local=state == "local")}
     )
-    result = local_charm_contexts.__wrapped__(request, registry, backend, MODEL, "target")
+    result = unwrap(local_charm_contexts)(request, registry, backend, MODEL, "target")
     if state == "local":
         assert result == {(MODEL, "target"): request.getfixturevalue.return_value}
         request.getfixturevalue.assert_called_once_with("target_resolved_charm")

@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+from inspect import unwrap
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -29,7 +30,7 @@ def test_resumed_local_deployment_uses_saved_target_without_cli_file_option() ->
     client.list_applications.return_value = {
         "target": JujuApplicationInfo(charm="my-charm", revision=1, is_local=True, channel=None)
     }
-    result = target_deployed_charm.__wrapped__(
+    result = unwrap(target_deployed_charm)(
         request,
         store,
         client,

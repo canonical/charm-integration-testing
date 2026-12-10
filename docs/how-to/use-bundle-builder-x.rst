@@ -141,14 +141,14 @@ from the archive. For example:
            local_resources:
              workload-image: registry.example/my-charm:test
 
-Use the name from the artifact's ``metadata.yaml`` for ``charm``. The channel
+Use the name from ``metadata.yaml`` in the artifact for ``charm``. The channel
 and revision supply compatibility context for overrides and solver constraints;
 they do not identify a published version of the artifact. An omitted revision
 defaults to ``0``. An omitted channel uses the existing published-release default
 selection for the requested base and architecture. If no default can be resolved,
 specify a channel explicitly.
 
-The exported application uses the artifact's absolute path and omits channel and
+The exported application uses the absolute path to the artifact and omits channel and
 revision. Keep the artifact available at that path. Required resources must have
 values from ``local_resources`` or the applicable overrides. The solver cannot
 replace the local artifact with a published release to satisfy a constraint.
@@ -185,8 +185,8 @@ bases or architectures, fail instead of falling back to a published charm.
 Keep the artifact unchanged between runs. Resume does not require repeating
 ``--target-charm-file``, ``--target-channel`` or ``--target-revision``.
 
-Source-based checks read the original local artifact's source URL and packed
-``version`` instead of downloading a published revision. They retain the existing
+Source-based checks read the source URL and packed ``version`` from the original
+local artifact instead of downloading a published revision. They retain the existing
 requirement for an HTTPS Git repository and a clean, retrievable source revision;
 uncommitted local source changes are not reconstructed from the packed charm.
 The checked-out repository must contain the charm metadata at its root;

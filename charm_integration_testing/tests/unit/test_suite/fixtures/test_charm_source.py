@@ -6,6 +6,7 @@ import logging
 import sys
 import zipfile
 from dataclasses import dataclass
+from inspect import unwrap
 from pathlib import Path
 from subprocess import CalledProcessError
 from unittest.mock import MagicMock
@@ -55,7 +56,7 @@ def test_local_source_reads_original_artifact_without_juju(
 
     request.getfixturevalue.side_effect = get_fixture
     git.checkout.side_effect = checkout
-    source = module.target_charm_source.__wrapped__(request, logger, git)
+    source = unwrap(module.target_charm_source)(request, logger, git)
     if version.endswith("-dirty"):
         with pytest.raises(ValueError, match="clean Git commit"):
             next(source)
