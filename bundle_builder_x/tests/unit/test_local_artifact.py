@@ -2,7 +2,7 @@
 # See LICENSE file for licensing details.
 
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from zipfile import ZipFile
 
 import pytest
@@ -17,7 +17,7 @@ from bundle_builder_x.domain import DomainApplication
 
 
 def _artifact(
-    path: Path, *, bases: list[dict] | None = None, resources: bool = False, name: str = "local-test"
+    path: Path, *, bases: list[dict[str, Any]] | None = None, resources: bool = False, name: str = "local-test"
 ) -> Path:
     metadata = {"name": name, "provides": {"data": {"interface": "test-data", "optional": True}}}
     if resources:
@@ -139,7 +139,7 @@ def test_local_application_rejects_store_candidate(tmp_path: Path) -> None:
 
 
 def test_incompatible_local_peers_are_not_replaced_from_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def reject_discovery(*args, **kwargs):
+    def reject_discovery(*args: object, **kwargs: object) -> None:
         pytest.fail("Local artifacts must not enter published candidate discovery")
 
     monkeypatch.setattr(CandidateDiscovery, "candidates", reject_discovery)

@@ -75,6 +75,7 @@ def test_default_channel_reuses_store_resolution(override: str | None) -> None:
     assert len(captured) == 1
     assert captured[0].charm_revision is None
     assert captured[0].charm_channel == override
+    assert captured[0].base is not None
     assert captured[0].base.architecture == "amd64"
     assert captured[0].base.channel == "24.04"
 

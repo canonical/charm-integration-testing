@@ -120,7 +120,7 @@ The Mermaid output shows all models, their applications, and the integrations
 between them, including cross-model relations.
 
 Generate a bundle with a local charm
------------------------------------
+----------------------------------------
 
 Set ``local_charm`` on an application to the path of a packed ``.charm`` file.
 The builder reads its metadata, configuration schema, and runtime bases directly
