@@ -19,3 +19,4 @@ def test_bridge(execution_metadata: Callable[[str, str], None]) -> None:
 @pytest.mark.state(requires=State.EMPTY_MODEL)
 def test_destination(execution_metadata: Callable[[str, str], None]) -> None:
     execution_metadata("charm", "postgresql")
+    execution_metadata("special_chars", 'a, "b" ["c"]')

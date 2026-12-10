@@ -2,7 +2,6 @@
 # See LICENSE file for licensing details.
 
 
-import json
 import logging
 import os
 import warnings
@@ -1094,6 +1093,10 @@ def print_setup_and_teardown_info(
     _print_all_model_statuses()
 
 
+# Test Observer ingests testsuite properties verbatim, so the final key is written here
+EXECUTION_METADATA_PREFIX = "charm_qa:"
+
+
 @pytest.fixture
 def execution_metadata(
     record_testsuite_property: Callable[[str, object], None],
@@ -1113,11 +1116,10 @@ def execution_metadata(
 
     # After the test, record all the metadata
     for category, values in metadata.items():
-        # JUnit properties are key value, where one key can only be mapped to one value
-        # Execution metadata is category value, where one category can be mapped to multiple values
-        # So just store the values as a list in the single key
-        # and use JSON to ensure characters are escaped properly
-        record_testsuite_property(category, json.dumps([value for value in sorted(values)]))
+        # JUnit properties are key value, but one name can repeat, which Test Observer reads
+        # as several values of one category, so write one property per value
+        for value in sorted(values):
+            record_testsuite_property(f"{EXECUTION_METADATA_PREFIX}{category}", value)
 
 
 @pytest.fixture(autouse=True)
