@@ -7,11 +7,22 @@ from typing import Any, cast
 
 import pytest
 from test_suite.fixtures import controller_spec
+from test_suite.fixtures.run_spec import RUN_SPEC_KEY, RunSpec
+
+
+def _spec(options: dict[str, Any]) -> RunSpec:
+    # Mirrors how the deprecated --same-controller and --neighbor-cloud map to a topology.
+    if options.get("--same-controller"):
+        return RunSpec.model_construct(topology="cross-model")
+    if options.get("--neighbor-cloud") is not None:
+        return RunSpec.model_construct(topology="cross-controller")
+    return RunSpec.model_construct(topology="single-model")
 
 
 class ConfigStub:
     def __init__(self, options: dict[str, Any]) -> None:
         self.options = options
+        self.stash = {RUN_SPEC_KEY: _spec(options)}
 
     def getoption(self, name: str, default: Any = None) -> Any:
         return self.options.get(name, default)
@@ -44,7 +55,7 @@ def test_neighbor_cloud_alone_enables_cmr() -> None:
     request = _request(**{"--neighbor-cloud": "lxd"})
 
     # WHEN resolving the CMR fixtures
-    same_controller = _fixture("same_controller")(request)
+    same_controller = _fixture("same_controller")(request.config.stash[RUN_SPEC_KEY])
     is_cmr_test = _fixture("is_cmr_test")(request)
 
     # THEN the run is treated as a cross-controller CMR test
@@ -57,7 +68,7 @@ def test_same_controller_with_neighbor_cloud_enables_cmr() -> None:
     request = _request(**{"--same-controller": True, "--neighbor-cloud": "lxd"})
 
     # WHEN resolving the CMR fixtures
-    same_controller = _fixture("same_controller")(request)
+    same_controller = _fixture("same_controller")(request.config.stash[RUN_SPEC_KEY])
     is_cmr_test = _fixture("is_cmr_test")(request)
 
     # THEN the run is treated as a same-controller CMR test

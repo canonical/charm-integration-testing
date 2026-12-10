@@ -6,7 +6,9 @@ Execution metadata are arbitrary attributes automatically collected during test 
 Overview
 --------
 
-The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and serialized as JSON arrays in JUnit properties, with one property per category containing the unique values recorded by each test. A category may have multiple properties across tests.
+The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and written to JUnit properties, with one property per unique value recorded by each test. A category appears as a repeated property name, within a test and across tests.
+
+The fixture prefixes every category with ``charm_qa:`` when writing the JUnit property, for example ``charm_qa:charm``. Categories on this page are shown without the prefix.
 
 Normalization
 -------------
@@ -322,23 +324,24 @@ Execution metadata is written to JUnit XML files as properties:
 
     <testsuite name="pytest">
         <properties>
-            <property name="charm" value="[&quot;postgresql&quot;, &quot;vault&quot;]"/>
-            <property name="charm:postgresql:revision" value="[&quot;123&quot;]"/>
-            <property name="integration" value="[&quot;postgresql:db/postgresql/app:database&quot;]"/>
-            <property name="warning:message" value="[&quot;DeprecationWarning: ...&quot;]"/>
+            <property name="charm_qa:charm" value="postgresql"/>
+            <property name="charm_qa:charm" value="vault"/>
+            <property name="charm_qa:charm:postgresql:revision" value="123"/>
+            <property name="charm_qa:integration" value="postgresql:db/postgresql/app:database"/>
+            <property name="charm_qa:warning:message" value="DeprecationWarning: ..."/>
         </properties>
     </testsuite>
 
-The values are JSON-encoded arrays to support multiple values per category.
+Values are written as is, not JSON-encoded. Test Observer's JUnit endpoint stores each property as one value of the category named by the property.
 
 .. _execution-metadata-test-observer:
 
 In Test Observer
 ~~~~~~~~~~~~~~~~
 
-CI posts suite and test case properties to the Test Observer test execution,
-prefixing each category with ``charm_qa:``, for example
-``charm_qa:charm:postgresql:revision``. Values are merged across properties,
+CI posts suite and test case properties to the Test Observer test execution
+under their JUnit names, which already carry the ``charm_qa:`` prefix, for
+example ``charm_qa:charm:postgresql:revision``. Values are merged across properties,
 so the metadata describes the whole execution rather than one test result. An
 attachment rule that matches execution metadata matches every result in a
 matching execution unless it also filters by test case or result status.

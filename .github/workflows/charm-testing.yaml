@@ -1,4 +1,5 @@
 ---
+# TODO(#1386): Derive the charm names in run-name from run_spec.
 name: Execute tests against two charms and their integrations
 run-name: "Testing ${{ inputs.charm_under_test }}:${{ inputs.charm_endpoint }} against\
   \ ${{ inputs.neighbor }}:${{ inputs.neighbor_endpoint }} (environments: ${{ inputs.reservation_id != '' && inputs.reservation_id || inputs.target_environment }}${{\
@@ -36,6 +37,9 @@ on:
         required: false
         type: string
         default: ''
+      # TODO(#1386): Remove same_controller, charm_under_test, charm_endpoint, neighbor,
+      # neighbor_endpoint, revision, downgrade_revision, channel and series; run_spec
+      # replaces them.
       same_controller:
         description: When neighbor_environment is set, place the neighbor model on
           the target controller instead of bootstrapping a new one for it. Requires
@@ -43,12 +47,19 @@ on:
         required: false
         type: boolean
         default: false
+      run_spec:
+        description: Run spec YAML (see docs/reference/run-spec.rst). Replaces the
+          charm inputs and same_controller, which must then be left unset.
+        required: false
+        default: ''
       charm_under_test:
-        description: charmhub.io name of the primary charm under test
-        required: true
+        description: charmhub.io name of the primary charm under test. Leave empty
+          when run_spec is set.
+        required: false
       charm_endpoint:
-        description: Endpoint of the charm being tested.
-        required: true
+        description: Endpoint of the charm being tested. Leave empty when run_spec
+          is set.
+        required: false
       execution_id:
         description: Test Observer execution ID to post results from this test to.
         required: false
@@ -58,10 +69,12 @@ on:
         required: false
       neighbor:
         description: charmhub.io name of the charm to test the primary charm against.
-        required: true
+          Leave empty when run_spec is set.
+        required: false
       neighbor_endpoint:
-        description: Endpoint for the neighbor charm being tested.
-        required: true
+        description: Endpoint for the neighbor charm being tested. Leave empty when
+          run_spec is set.
+        required: false
       revision:
         description: Revision number of the charm under test.
         required: false
@@ -145,6 +158,7 @@ jobs:
       TARGET_BUNDLE_OUTPUT: ./generated-target-bundle.yaml
       NEIGHBOR_BUNDLE_OUTPUT: ./generated-neighbor-bundle.yaml
       BUNDLE_MERMAID_OUTPUT: ./generated-bundle.mmd
+      RUN_SPEC_FILE: ./run-spec.yaml
       # TODO: Replace with per-role feature requests from the scheduler. See https://github.com/canonical/test-scheduler/pull/169
       # Until then, S3 is requested for both roles and local setup provisions both APIs.
       CLOUD_FEATURES: '["s3-api"]'
@@ -194,6 +208,7 @@ jobs:
           debug_extra_ssh_imports: ${{ inputs.debug_extra_ssh_imports }}
           debug_sleep_seconds: ${{ inputs.debug_sleep_seconds }}
           log_level: ${{ inputs.log_level }}
+          run_spec: ${{ inputs.run_spec }}
         run: |
           echo "### Job inputs" >> $GITHUB_STEP_SUMMARY
           echo "| Input | Value |" >> $GITHUB_STEP_SUMMARY
@@ -216,6 +231,12 @@ jobs:
           echo "| \`debug_extra_ssh_imports\` | \`${debug_extra_ssh_imports}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`debug_sleep_seconds\` | \`${debug_sleep_seconds}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`log_level\` | \`${log_level}\` |" >> $GITHUB_STEP_SUMMARY
+          if [[ -n "${run_spec}" ]]; then
+            echo '### Run spec' >> $GITHUB_STEP_SUMMARY
+            echo '```yaml' >> $GITHUB_STEP_SUMMARY
+            printf '%s\n' "${run_spec}" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          fi
       - name: Validate CMR inputs
         if: ${{ inputs.same_controller }}
         env:
@@ -226,6 +247,12 @@ jobs:
             echo "same_controller requires neighbor_environment." >&2
             exit 1
           fi
+      - name: Write run spec
+        if: ${{ inputs.run_spec != '' }}
+        env:
+          run_spec: ${{ inputs.run_spec }}
+        shell: bash
+        run: printf '%s\n' "${run_spec}" > "${RUN_SPEC_FILE}"
       - name: Report Test Execution Start To Test Observer
         if: ${{ !cancelled() && env.TEST_OBSERVER_API != '' && inputs.execution_id != '' }}
         uses: ./.github/actions/test-observer/patch-test-execution
@@ -345,6 +372,12 @@ jobs:
           run_id: ${{ github.run_id }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
+          # TODO(#1386): Pass only --spec once the charm inputs are removed.
+          # The run spec names the applications; otherwise use fixed names.
+          SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
+          if [[ -f "${RUN_SPEC_FILE}" ]]; then
+            SPEC_ARGS=(--spec "${RUN_SPEC_FILE}")
+          fi
           SAME_CONTROLLER_ARG=()
           if [[ "${same_controller}" == "true" ]]; then
             SAME_CONTROLLER_ARG=(--same-controller)
@@ -369,7 +402,7 @@ jobs:
             --neighbor-model-config "${neighbor_model_config}" \
             ${neighbor_remote_logging:+--neighbor-remote-logging-endpoint "${neighbor_remote_logging}"} \
             \
-            --target-charm "${charm_under_test}" \
+            ${charm_under_test:+--target-charm "${charm_under_test}"} \
             --target-channel "${channel}" \
             --target-revision "${revision}" \
             --target-downgrade-revision "${downgrade_revision}" \
@@ -377,14 +410,13 @@ jobs:
             --target-platform "${platform}" \
             --target-arch "${target_arch}" \
             \
-            --neighbor-charm "${neighbor}" \
+            ${neighbor:+--neighbor-charm "${neighbor}"} \
             --neighbor-platform "${neighbor_platform}" \
             --neighbor-arch "${neighbor_arch}" \
             \
-            --target-application "target" \
-            --target-endpoint "${charm_endpoint}" \
-            --neighbor-application "neighbor" \
-            --neighbor-endpoint "${neighbor_endpoint}" \
+            "${SPEC_ARGS[@]}" \
+            ${charm_endpoint:+--target-endpoint "${charm_endpoint}"} \
+            ${neighbor_endpoint:+--neighbor-endpoint "${neighbor_endpoint}"} \
             \
             --current-state "no_bundle" \
             --charm-overrides "./static/charm-overrides/" \
@@ -419,6 +451,12 @@ jobs:
           target_arch: ${{ steps.setup_target.outputs.arch }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
+          # TODO(#1386): Pass only --spec once the charm inputs are removed.
+          # The run spec names the applications; otherwise use fixed names.
+          SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
+          if [[ -f "${RUN_SPEC_FILE}" ]]; then
+            SPEC_ARGS=(--spec "${RUN_SPEC_FILE}")
+          fi
           ./scripts/run-tests.sh \
             --target-cloud "${target_cloud}" \
             --target-bundle "${TARGET_BUNDLE_OUTPUT}" \
@@ -429,7 +467,7 @@ jobs:
             --target-model-config "${model_config}" \
             ${target_remote_logging:+--target-remote-logging-endpoint "${target_remote_logging}"} \
             \
-            --target-charm "${charm_under_test}" \
+            ${charm_under_test:+--target-charm "${charm_under_test}"} \
             --target-channel "${channel}" \
             --target-revision "${revision}" \
             --target-downgrade-revision "${downgrade_revision}" \
@@ -437,12 +475,11 @@ jobs:
             --target-platform "${platform}" \
             --target-arch "${target_arch}" \
             \
-            --neighbor-charm "${neighbor}" \
+            ${neighbor:+--neighbor-charm "${neighbor}"} \
             \
-            --target-application "target" \
-            --target-endpoint "${charm_endpoint}" \
-            --neighbor-application "neighbor" \
-            --neighbor-endpoint "${neighbor_endpoint}" \
+            "${SPEC_ARGS[@]}" \
+            ${charm_endpoint:+--target-endpoint "${charm_endpoint}"} \
+            ${neighbor_endpoint:+--neighbor-endpoint "${neighbor_endpoint}"} \
             \
             --current-state "no_bundle" \
             --charm-overrides "./static/charm-overrides/" \
@@ -508,6 +545,7 @@ jobs:
           [ -f "${junit_xml}" ] && cp "${junit_xml}" "logs/junit.xml"
           [ -f "${TARGET_BUNDLE_OUTPUT}" ] && cp "${TARGET_BUNDLE_OUTPUT}" "logs/generated-target-bundle.yaml"
           [ -f "${NEIGHBOR_BUNDLE_OUTPUT}" ] && cp "${NEIGHBOR_BUNDLE_OUTPUT}" "logs/generated-neighbor-bundle.yaml"
+          [ -f "${RUN_SPEC_FILE}" ] && cp "${RUN_SPEC_FILE}" "logs/run-spec.yaml"
           echo "directory_path=$(realpath "logs")" >> $GITHUB_OUTPUT
       - name: Post Logs To Swift
         id: post_logs_to_swift

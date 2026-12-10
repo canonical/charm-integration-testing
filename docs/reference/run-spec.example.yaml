@@ -1,0 +1,39 @@
+---
+# Example run spec. The spec describes test intent.
+
+# Optional. Defaults to 1.
+version: 1
+# Defaults to single-model when omitted.
+# single-model: the target and optional neighbor share a model.
+# cross-model: separate models share a controller.
+# cross-controller: separate models use separate controllers.
+# Both cross-model and cross-controller require a neighbor.
+topology: single-model
+# The charm under test. Only the charm is required; the fields marked
+# "Charm QA" are needed for the run to describe itself (see CharmTestIdentity).
+target:
+  charm: postgresql-k8s
+  application: postgresql  # Defaults to the charm name.
+  channel: 14/stable  # Charm QA: <track>/<risk>[/<branch>].
+  revision: 468  # Charm QA.
+  arch: amd64  # Charm QA.
+  juju: 3/stable  # Charm QA.
+  base: ubuntu@22.04  # Charm QA: ubuntu@<series>.
+  features:  # Charm QA: capabilities, with exactly one substrate.
+    - k8s-api
+  endpoint: database  # Charm QA. Required together with the neighbor endpoint.
+  role: provider  # Charm QA: provider or requirer.
+  interface: postgresql_client  # Charm QA.
+# Optional in the spec, but the suite does not yet support runs without one.
+neighbor:
+  charm: data-integrator
+  application: data-integrator  # Defaults to the charm name.
+  endpoint: postgresql  # Charm QA.
+  # channel and revision may pin the neighbor release.
+  # features is only allowed when topology is not single-model.
+# Optional. Select tests by exact suite test name; omit to run the full suite.
+# Prerequisite transitions may be added.
+tests:
+  - test_scale_in_and_scale_out_charm
+  - test_remove_and_restore_integration
+# Environment, bundles and existing resources are supplied separately.
