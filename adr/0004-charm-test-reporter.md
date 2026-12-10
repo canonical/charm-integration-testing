@@ -117,7 +117,7 @@ test_observer_client  <-  charm_test_reporter  <-  charm_integration_testing
 | `arch` | `str` (default `"amd64"`) |
 | `version` | `str \| None` (default `None`; projects as `str(revision)` when omitted) |
 | `test_suite` | `str` (required; `"charm-integration-testing"` is reserved for CIT) |
-| `extra` | `dict[str, list[str]]` (default `{}`; values sorted, deduplicated non-empty strings) |
+| `extra` | `dict[str, list[str]]` (default `{}`; keys contain no whitespace or `:`; values sorted, deduplicated non-empty strings without whitespace) |
 
 **Storage in TO `execution_metadata`.** Core fields are written as
 `charm_qa:identity:<field>: [<value>]` (omitting `version` when `None`), and each `extra` entry is
@@ -163,9 +163,9 @@ deterministically).
 ### Unified `run-spec.yaml`, `--environment`, `--identity`, and `run-plan.yaml`
 
 ```text
-run-spec.yaml  --(--spec run-spec.yaml --environment env.yaml --plan-only -o run-plan.yaml)-->  run-plan.yaml
-identity.yaml  --(--identity identity.yaml --environment env.yaml --plan-only -o run-plan.yaml)-> run-plan.yaml
-run-plan.yaml  --(--spec run-plan.yaml --locked --junitxml junit.xml)------------------------->  junit.xml
+run-spec.yaml  --(--spec run-spec.yaml --environment env.yaml --plan-only --plan-output run-plan.yaml)-->  run-plan.yaml
+identity.yaml  --(--identity identity.yaml --environment env.yaml --plan-only --plan-output run-plan.yaml)-> run-plan.yaml
+run-plan.yaml  --(--spec run-plan.yaml --locked --junitxml junit.xml)------------------------------------->  junit.xml
 ```
 
 `run-spec.yaml` (`RunSpec`) and `run-plan.yaml` (`LockedRunSpec`) share one YAML schema: a plan is
@@ -194,7 +194,7 @@ neighbor:                           # omitted/null when topology == single-model
 ```
 
 ```yaml
-# run-spec.yaml (unresolved) / run-plan.yaml (locked, with origin + resolved fields)
+# Resolved run-plan.yaml example (an unlocked run-spec.yaml omits "# resolvable" fields)
 version: 1                          # optional (default: 1)
 topology: cross-model               # optional (default: single-model) | cross-model | cross-controller
 suite_commit: 1a2b3c4d5e6f...       # resolvable (filled by --plan-only; required by --locked)
@@ -332,7 +332,7 @@ global options:
   --api-url URL               Test Observer API URL [env: TEST_OBSERVER_API]
   --token TOKEN               Test Observer API token [env: TEST_OBSERVER_TOKEN]
   --dry-run                   print requests instead of sending writes
-  --output {text,json,yaml}   output format [default: text]
+  --output {text,json,yaml}   output format (accepted before or after COMMAND) [default: text]
 
 exit status:
   0  succeeded
@@ -363,7 +363,7 @@ Identity input and producer workflows:
   `test_suite != "charm-integration-testing"` (or non-`integration/` test plan on legacy
   executions), creates a fresh `NOT_STARTED` execution via `start --identity identity.yaml` when
   `rerun.test_execution.ci_link is not None`, plans via `mise` with
-  `pytest --identity identity.yaml --environment environment.yaml --plan-only -o run-plan.yaml --junitxml plan.xml`,
+  `pytest --identity identity.yaml --environment environment.yaml --plan-only --plan-output run-plan.yaml --junitxml plan.xml`,
   and reports planning JUnit, status events, and ADR 0002's compatibility `test_build_bundle` via
   `mise run charm-test-reporter`.
 - **SQA Charm QA (`charm-testing.yaml`).** Receives `execution_id` and `run-plan.yaml`, runs
@@ -386,11 +386,12 @@ Identity input and producer workflows:
   retrying the reporter within the same attempt reuses its execution, and a new CI attempt creates
   a new execution. After `start-test`, the reporter verifies the returned execution's artefact,
   environment, test plan, and `charm_qa:identity:*` match the request and exits 2 on any mismatch.
-- **Results and external properties.** `upload` rewrites any `<testsuite>` `<property>` whose name
-  does not start with `charm_qa:` to `charm_qa:external:<name>` and posts the JUnit XML to
-  `POST /v1/test-executions/{id}/junit` (merge mode, which accepts zero-testcase planning JUnits
-  and upserts test cases). Test case names are never rewritten, preserving ADR 0002's
-  `test_build_bundle` contract.
+- **Results and external properties.** `upload` verifies any `charm_qa:identity:*` `<testsuite>`
+  `<property>` tags match the target execution's identity (exiting 2 on mismatch), rewrites any
+  `<testsuite>` `<property>` whose name does not start with `charm_qa:` to
+  `charm_qa:external:<name>`, and posts the JUnit XML to `POST /v1/test-executions/{id}/junit`
+  (merge mode, which accepts zero-testcase planning JUnits and upserts test cases). Test case names
+  are never rewritten, preserving ADR 0002's `test_build_bundle` contract.
 - **Links.** Because TO does not deduplicate links
   ([canonical/test_observer#1013](https://github.com/canonical/test_observer/issues/1013)), `link`
   fetches existing `(label, url)` pairs first and posts only missing ones. Callers pass log URLs
@@ -445,10 +446,10 @@ The workflow no longer parses JUnit XML, and `.github/actions/test-observer/*` a
   and [canonical/test-scheduler#185](https://github.com/canonical/test-scheduler/pull/185): three
   execution parts, `source:external` shim, `charm_qa:external:*` rewriting, multi-value JUnit
   property accumulation, and `charm_qa:identity:*`.
-- [#1328](https://github.com/canonical/charm-integration-testing/pull/1328): `--spec [--locked]`,
-  `--identity`, `--environment`, `BaseRunSpec`/`RunSpec`/`LockedRunSpec` (`origin` + `fulfills`),
-  self-describing JUnit emission, and the `mise`-wrapped `RunSpec -> CharmTestIdentity` module
-  entry point.
+- [#1328](https://github.com/canonical/charm-integration-testing/pull/1328): rework `--run-spec` to
+  `--spec [--locked]`, `--identity`, `--environment`, `BaseRunSpec`/`RunSpec`/`LockedRunSpec`
+  (`origin` + `fulfills`), self-describing JUnit emission, and the `mise`-wrapped
+  `RunSpec -> CharmTestIdentity` module entry point.
 - [#1459](https://github.com/canonical/charm-integration-testing/pull/1459): `--plan-only` over
   `RunSpec` -> `LockedRunSpec` + `--environment` (Snap Store Juju resolution, capability `features`
   including `s3-api`, `downgrade_revision`, and `charm_qa:planning:failure:*` JUnit properties).
