@@ -372,11 +372,11 @@ jobs:
           run_id: ${{ github.run_id }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
-          # TODO(#1386): Pass only --run-spec once the charm inputs are removed.
+          # TODO(#1386): Pass only --spec once the charm inputs are removed.
           # The run spec names the applications; otherwise use fixed names.
           SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
           if [[ -f "${RUN_SPEC_FILE}" ]]; then
-            SPEC_ARGS=(--run-spec "${RUN_SPEC_FILE}")
+            SPEC_ARGS=(--spec "${RUN_SPEC_FILE}")
           fi
           SAME_CONTROLLER_ARG=()
           if [[ "${same_controller}" == "true" ]]; then
@@ -451,11 +451,11 @@ jobs:
           target_arch: ${{ steps.setup_target.outputs.arch }}
         run: |
           echo "junit_xml=$(realpath junit.xml)" >> $GITHUB_OUTPUT
-          # TODO(#1386): Pass only --run-spec once the charm inputs are removed.
+          # TODO(#1386): Pass only --spec once the charm inputs are removed.
           # The run spec names the applications; otherwise use fixed names.
           SPEC_ARGS=(--target-application "target" --neighbor-application "neighbor")
           if [[ -f "${RUN_SPEC_FILE}" ]]; then
-            SPEC_ARGS=(--run-spec "${RUN_SPEC_FILE}")
+            SPEC_ARGS=(--spec "${RUN_SPEC_FILE}")
           fi
           ./scripts/run-tests.sh \
             --target-cloud "${target_cloud}" \

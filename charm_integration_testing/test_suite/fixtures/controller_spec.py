@@ -9,7 +9,7 @@ from juju import JujuModelHandle
 from pydantic import TypeAdapter, ValidationError
 from utils import generate_juju_name
 
-from test_suite.fixtures.run_spec import RUN_SPEC_KEY, RunSpec
+from test_suite.fixtures.run_spec import RUN_SPEC_KEY, AnyRunSpec
 from test_suite.scheduler.states import STATES_WITHOUT_EXISTING_CONTROLLER, STATES_WITHOUT_EXISTING_MODEL, State
 
 
@@ -166,7 +166,7 @@ def pytest_configure(config: pytest.Config) -> None:
     neighbor_cloud = config.getoption("--neighbor-cloud", default=None)
     neighbor_controller = config.getoption("--neighbor-controller", default=None)
     neighbor_model = config.getoption("--neighbor-model", default=None)
-    same_controller = config.stash[RUN_SPEC_KEY].model_topology == "cross-model"
+    same_controller = config.stash[RUN_SPEC_KEY].topology == "cross-model"
     is_cmr = neighbor_cloud is not None
 
     _validate_cmr_options(
@@ -231,7 +231,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Only used by Juju in OpenStack-based clouds. Path to the local folder where the metadata sources should be fetched and stored.",
     )
-    # TODO(#1386): Remove; --run-spec replaces this with model_topology.
+    # TODO(#1386): Remove; --spec replaces this with topology.
     parser.addoption(
         "--same-controller",
         action="store_true",
@@ -401,9 +401,9 @@ def target_controller_bootstrap_metadata_source(request: pytest.FixtureRequest) 
 
 
 @pytest.fixture(scope="session")
-def same_controller(run_spec: RunSpec) -> bool:
+def same_controller(run_spec: AnyRunSpec) -> bool:
     """True when the neighbor model shares the target controller (cross-model topology)."""
-    return run_spec.model_topology == "cross-model"
+    return run_spec.topology == "cross-model"
 
 
 @pytest.fixture(scope="session")

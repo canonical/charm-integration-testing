@@ -13,10 +13,10 @@ from test_suite.fixtures.run_spec import RUN_SPEC_KEY, RunSpec
 def _spec(options: dict[str, Any]) -> RunSpec:
     # Mirrors how the deprecated --same-controller and --neighbor-cloud map to a topology.
     if options.get("--same-controller"):
-        return RunSpec.model_construct(model_topology="cross-model")
+        return RunSpec.model_construct(topology="cross-model")
     if options.get("--neighbor-cloud") is not None:
-        return RunSpec.model_construct(model_topology="cross-controller")
-    return RunSpec.model_construct(model_topology="single-model")
+        return RunSpec.model_construct(topology="cross-controller")
+    return RunSpec.model_construct(topology="single-model")
 
 
 class ConfigStub:

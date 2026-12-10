@@ -24,7 +24,7 @@ jobs:
                 endpoint: certificates
                 channel: 14/stable
                 revision: 960
-                series: "22.04"
+                base: ubuntu@22.04
               neighbor:
                 charm: self-signed-certificates
                 application: self-signed-certificates
@@ -39,7 +39,7 @@ jobs:
                 endpoint: database
                 channel: 14/stable
                 revision: 960
-                series: "22.04"
+                base: ubuntu@22.04
               neighbor:
                 charm: data-integrator
                 application: data-integrator
