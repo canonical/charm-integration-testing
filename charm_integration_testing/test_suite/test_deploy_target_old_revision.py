@@ -8,6 +8,8 @@ import pytest
 import yaml
 from juju import JujuClient, JujuModelHandle
 
+from bundle_builder_x import Charm
+
 from .scheduler.states import State
 
 
@@ -16,7 +18,7 @@ def _create_bundle_with_revision_override(
     destination_bundle: Path,
     target_application: str,
     target_revision: int,
-    target_charm: str | None = None,
+    target_charm_context: Charm | None = None,
 ) -> None:
     with bundle_path.open("r", encoding="utf-8") as file:
         bundle_data = next(yaml.safe_load_all(file))
@@ -32,9 +34,10 @@ def _create_bundle_with_revision_override(
     if not isinstance(target_application_data, dict):
         raise ValueError(f"Invalid application definition for '{target_application}' in {bundle_path}")
 
-    if target_charm is not None:
-        target_application_data["charm"] = target_charm
     target_application_data["revision"] = target_revision
+    if target_charm_context is not None and target_charm_context.source_path is not None:
+        target_application_data["charm"] = target_charm_context.name
+        target_application_data["channel"] = str(target_charm_context.channel)
 
     with destination_bundle.open("w", encoding="utf-8") as file:
         yaml.safe_dump(bundle_data, file, sort_keys=False)
@@ -50,6 +53,7 @@ def test_deploy_target_old_revision(
     target_charm: str,
     tmp_path: Path,
     target_bundle: Path,
+    target_resolved_charm_for_refresh: Charm | None,
 ) -> None:
     if target_downgrade_revision is None:
         pytest.skip("A compatible downgrade revision is required for this test.")
@@ -65,7 +69,7 @@ def test_deploy_target_old_revision(
         destination_bundle=overridden_bundle,
         target_application=target_application,
         target_revision=target_downgrade_revision,
-        target_charm=target_charm,
+        target_charm_context=target_resolved_charm_for_refresh,
     )
 
     # Deploy the original bundle with only the target app revision overridden

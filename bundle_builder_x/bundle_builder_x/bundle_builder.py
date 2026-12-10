@@ -888,14 +888,14 @@ class BundleBuilder:
         if app.local_charm is not None:
             return self.charmhub_client.charm_from_local(
                 charm_path=app.local_charm,
-                resources=app.local_resources,
                 charm_name=app.charm,
                 ubuntu_arch=model.arch,
+                ubuntu_version=app.base,
                 channel=app.channel,
                 revision=app.revision,
+                resources=app.local_resources,
                 juju_version=model.juju_version,
                 platform=model.platform,
-                ubuntu_version=app.base,
             )
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,

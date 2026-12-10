@@ -972,9 +972,9 @@ class TestTrackStateResources:
             pytest_plugins = ["test_suite.fixtures.resource_tracking"]
             client_requests = []
 
-            @pytest.fixture(scope="session")
-            def local_target_context():
-                return None
+            @pytest.fixture
+            def local_charm_contexts():
+                return {}
 
             def pytest_addoption(parser):
                 parser.addoption("--charm-overrides", default=None)
@@ -993,7 +993,7 @@ class TestTrackStateResources:
             def juju_client():
                 client_requests.append(True)
                 application = SimpleNamespace(
-                    charm="postgresql-k8s", channel="14/stable", base="ubuntu@22.04", origin="charmhub"
+                    charm="postgresql-k8s", channel="14/stable", base="ubuntu@22.04", is_local=False
                 )
                 return SimpleNamespace(
                     backend=SimpleNamespace(kubernetes_cloud_for_model=lambda _: None),

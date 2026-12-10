@@ -6,8 +6,9 @@ from datetime import timedelta
 from typing import Callable, Literal, NoReturn
 
 from juju import JujuBackend, JujuModelHandle
+from utils.charm_context import override_context
 
-from bundle_builder_x import Charm, CharmChannel
+from bundle_builder_x import Charm
 
 from .backend import ChaosClient, IoLatencyInjection
 from .resource_constraints import CharmResourceConstraints, ResourceConstraintsClient
@@ -60,13 +61,13 @@ class MetaChaosClient(ChaosClient):
         resource_constraints_client: ResourceConstraintsClient,
         *,
         on_unsupported: Callable[[str], NoReturn] = _raise_unsupported,
-        local_target: Charm | None = None,
+        local_charms: dict[tuple[JujuModelHandle, str], Charm] | None = None,
     ) -> None:
-        self._local_target = local_target
         self._tools = tuple(tools)
         self._backend = backend
         self._resource_constraints_client = resource_constraints_client
         self._on_unsupported = on_unsupported
+        self._local_charms = local_charms or {}
         self._cleanups: list[_CleanupAction] = []
         self._network_cleanups: list[_CleanupAction] = []
 
@@ -293,29 +294,25 @@ class MetaChaosClient(ChaosClient):
         return _CleanupAction((model.uri, unit), path, lambda: tool.cleanup(model, unit, path))
 
     def _resolve_constraints(self, model: JujuModelHandle, unit: str) -> CharmResourceConstraints:
+        application = unit.split("/", 1)[0]
         try:
             applications = self._backend.list_applications(model)
         except Exception as error:
             raise ChaosResourceConstraintsError(
                 f"Could not list applications for model '{model.uri}' while resolving chaos resource "
-                f"constraints for unit '{unit}'."
+                f"constraints for application '{application}'."
             ) from error
 
-        application_name = unit.split("/", 1)[0]
-        info = applications.get(application_name)
-        local = self._local_target
-        if info is not None and info.origin == "local" and local is not None and info.charm == local.name:
-            return self._resource_constraints_client.get_charm_resource_constraints(
-                local.name, local.channel, local.ubuntu_version
-            )
-        if info is None or not info.charm or info.channel is None or info.base is None:
+        info = applications.get(application)
+        context = override_context(info, self._local_charms.get((model, application))) if info is not None else None
+        if info is None or not info.charm or context is None:
             raise ChaosResourceConstraintsError(
-                f"Incomplete application metadata for unit '{unit}' in model '{model.uri}': "
+                f"Incomplete application metadata for application '{application}' in model '{model.uri}': "
                 "cannot resolve chaos resource constraints without a known charm, channel and base."
             )
 
-        channel = CharmChannel.model_validate(str(info.channel))
-        return self._resource_constraints_client.get_charm_resource_constraints(info.charm, channel, info.base)
+        channel, base = context
+        return self._resource_constraints_client.get_charm_resource_constraints(info.charm, channel, base)
 
     @staticmethod
     def _merged_int(constraint_value: int | None, caller_value: int) -> int:

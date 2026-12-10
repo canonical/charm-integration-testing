@@ -84,6 +84,7 @@ class DomainApplication(BaseModel):
         return (
             self.charm == charm.name
             and self.local_charm == charm.source_path
+            and all(charm.resources.get(name) == [value] for name, value in self.local_resources.items())
             and (
                 self.channel is None
                 or (

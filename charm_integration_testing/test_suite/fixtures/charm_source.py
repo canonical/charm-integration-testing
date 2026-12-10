@@ -109,31 +109,28 @@ def target_charm_source(
     logger: logging.Logger,
     git_client: GitClient | None,
 ) -> Iterator[Path | None]:
-    """Use a local artifact directly, or check out the recorded source of a store charm."""
+    """Check out the source revision recorded in the target charm's packed version file."""
+    if git_client is None:
+        yield None
+        return
     target_resolved_charm: Charm | None = request.getfixturevalue("target_resolved_charm")
     if target_resolved_charm is None:
         yield None
         return
 
-    if target_resolved_charm.source_path is not None:
-        yield target_resolved_charm.source_path
-        return
-
-    if git_client is None:
-        yield None
-        return
-
-    juju_client: JujuClient = request.getfixturevalue("juju_client")
     # Juju's snap cannot write to pytest's hidden /tmp paths.
-    with tempfile.TemporaryDirectory(prefix="cit-target-charm-", dir=Path.home()) as cache_dir:
+    with tempfile.TemporaryDirectory(prefix="charm-integration-testing-source-", dir=Path.home()) as cache_dir:
         cache_path = Path(cache_dir)
-        charm_archive = cache_path / "target.charm"
+        charm_archive = target_resolved_charm.source_path
         source_dir = cache_path / "source"
-        juju_client.download_charm(
-            target_resolved_charm.name,
-            target_resolved_charm.revision,
-            charm_archive,
-        )
+        if charm_archive is None:
+            charm_archive = cache_path / "target.charm"
+            juju_client: JujuClient = request.getfixturevalue("juju_client")
+            juju_client.download_charm(
+                target_resolved_charm.name,
+                target_resolved_charm.revision,
+                charm_archive,
+            )
 
         with zipfile.ZipFile(charm_archive) as archive:
             source = _read_source(archive)
@@ -141,9 +138,8 @@ def target_charm_source(
         _verify_charm_root(source_dir, target_resolved_charm.name)
 
         logger.info(
-            "Checked out target charm %s revision %s from %s at %s (packed version %s) to %s.",
+            "Checked out target charm %s source from %s at %s (packed version %s) to %s.",
             target_resolved_charm.name,
-            target_resolved_charm.revision,
             source.repository,
             commit,
             source.version,

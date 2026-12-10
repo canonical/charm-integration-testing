@@ -29,19 +29,21 @@ def test_upgrade_charm(
     target_revision = target_resolved_charm_for_refresh.revision
     resolved_target_channel = str(target_resolved_charm_for_refresh.channel)
 
-    # Upgrading the charm to the target revision specified by the fixture
-    juju_client.logger.info(
-        f"Refreshing {target_application} from downgrade revision {target_downgrade_revision} "
-        f"to original bundle revision {target_revision}."
-    )
-    if target_resolved_charm_for_refresh.source_path is not None:
-        bundle = next(yaml.safe_load_all(target_bundle.read_text()))
-        resources = bundle["applications"][target_application].get("resources", {})
-        juju_client.refresh_application_from_path(
+    local_path = target_resolved_charm_for_refresh.source_path
+    if local_path is not None:
+        app = next(yaml.safe_load_all(target_bundle.read_text()))["applications"][target_application]
+        juju_client.refresh_application(
             application=target_application,
             model=target_model_ref,
-            path=target_resolved_charm_for_refresh.source_path,
-            resources=resources,
+            path=local_path,
+            resources={name: str(value) for name, value in app.get("resources", {}).items()},
+        )
+        juju_client.wait_for_application_revision(
+            application=target_application,
+            expected_revision=None,
+            is_local=True,
+            model=target_model_ref,
+            timeout=timedelta(minutes=5),
         )
     else:
         juju_client.refresh_application(
@@ -62,16 +64,18 @@ def test_upgrade_charm(
     juju_client.multi_model_idle_for_period(models_to_validate, timeout=timedelta(minutes=15))
 
     # Verify the application is upgraded to the target revision and the model is healthy
-    upgraded_revision = juju_client.application_revision(application=target_application, model=target_model_ref)
-    if target_resolved_charm_for_refresh.source_path is None and upgraded_revision != target_revision:
-        pytest.fail(
-            f"Expected '{target_application}' to be on upgraded revision "
-            f"{target_revision}, got {upgraded_revision}."
-        )
-    if target_resolved_charm_for_refresh.source_path is not None:
-        restored = juju_client.list_applications(model=target_model_ref)[target_application]
-        if restored.origin != "local" or restored.charm != target_resolved_charm_for_refresh.name:
-            pytest.fail("Refresh did not restore the local target charm.")
+    if local_path is not None:
+        observed = juju_client.list_applications(model=target_model_ref)[target_application]
+        if not observed.is_local or observed.charm != target_resolved_charm_for_refresh.name:
+            pytest.fail(f"Expected '{target_application}' to be restored to the local charm.")
+        juju_client.logger.info(f"Restored local charm with Juju-assigned revision {observed.revision}.")
+    else:
+        upgraded_revision = juju_client.application_revision(application=target_application, model=target_model_ref)
+        if upgraded_revision != target_revision:
+            pytest.fail(
+                f"Expected '{target_application}' to be on upgraded revision "
+                f"{target_revision}, got {upgraded_revision}."
+            )
     # For a CMR the persistence validator lives on the neighbor's requirer units, so validate there too.
     for model_ref in models_to_validate:
         juju_client.validate_model(model=model_ref, level="simple")

@@ -110,7 +110,7 @@ def chaos_client_for_model(
     model: JujuModelHandle,
     resource_constraints_client: ResourceConstraintsClient,
     kubernetes_client_registry: KubernetesClientRegistry,
-    local_target: Charm | None = None,
+    local_charms: dict[tuple[JujuModelHandle, str], Charm] | None = None,
 ) -> MetaChaosClient:
     """Build experiment clients for the model's substrate."""
     tools: list[ChaosClient] = []
@@ -128,7 +128,7 @@ def chaos_client_for_model(
         pytest.skip(f"No available chaos client supports '{operation}' for {model.uri}.")
 
     return MetaChaosClient(
-        tools, backend, resource_constraints_client, on_unsupported=skip_unsupported, local_target=local_target
+        tools, backend, resource_constraints_client, on_unsupported=skip_unsupported, local_charms=local_charms
     )
 
 
@@ -139,13 +139,13 @@ def chaos_tool_for_model(
     kubernetes_client_registry: KubernetesClientRegistry,
     resource_constraints_client: ResourceConstraintsClient,
     detect_chaos_tools: None,
-    local_target_context: Charm | None,
 ) -> Callable[[JujuModelHandle], MetaChaosClient]:
     """Provide experiment clients with cleanup at test teardown."""
 
     def resolve(model: JujuModelHandle) -> MetaChaosClient:
+        local_charms = request.getfixturevalue("local_charm_contexts")
         client = chaos_client_for_model(
-            juju_backend, model, resource_constraints_client, kubernetes_client_registry, local_target_context
+            juju_backend, model, resource_constraints_client, kubernetes_client_registry, local_charms
         )
         request.addfinalizer(client.cleanup_all)
         return client

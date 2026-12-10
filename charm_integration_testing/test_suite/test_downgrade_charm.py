@@ -24,26 +24,24 @@ def test_downgrade_charm(
         pytest.skip("A resolvable target and compatible downgrade revision are required for the refresh cycle.")
 
     juju_client.logger.info(
-        f"Selected historical revision {target_downgrade_revision} for "
+        f"Selected comparison revision {target_downgrade_revision} for "
         f"{target_application} ({target_resolved_charm_for_refresh.name})"
     )
 
-    # Downgrading the charm to the target revision specified by the fixture
-    juju_client.logger.info(
-        f"Refreshing {target_application} from current revision "
-        f"{target_resolved_charm_for_refresh.revision} to older bundle revision {target_downgrade_revision}."
-    )
+    local_target = target_resolved_charm_for_refresh.source_path is not None
     juju_client.refresh_application(
         application=target_application,
         revision=target_downgrade_revision,
         channel=str(target_resolved_charm_for_refresh.channel),
         model=target_model_ref,
+        switch=target_resolved_charm_for_refresh.name if local_target else None,
     )
     juju_client.wait_for_application_revision(
         application=target_application,
         expected_revision=target_downgrade_revision,
         model=target_model_ref,
         timeout=timedelta(minutes=5),
+        is_local=False if local_target else None,
     )
     models_to_validate = [m for m in (target_model_ref, neighbor_model_ref) if m is not None]
 

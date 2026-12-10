@@ -5,6 +5,7 @@ import logging
 from collections.abc import Collection
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 from validators.base import ValidationResult
 
@@ -566,6 +567,10 @@ class JujuClient:
         model: JujuModelHandle,
         revision: int | None = None,
         channel: str | None = None,
+        *,
+        path: Path | None = None,
+        resources: dict[str, str] | None = None,
+        switch: str | None = None,
     ) -> None:
         options: list[str] = []
         if revision is not None:
@@ -574,13 +579,14 @@ class JujuClient:
             options.append(f"channel={channel}")
         options_suffix = f" ({', '.join(options)})" if options else ""
         self.logger.info(f"Refreshing application {application}{options_suffix}.")
-        self.backend.refresh_application(model, application, revision=revision, channel=channel)
-
-    def refresh_application_from_path(
-        self, application: str, path: Path, model: JujuModelHandle, resources: dict[str, str] | None = None
-    ) -> None:
-        self.logger.info(f"Refreshing application {application} from local charm {path}.")
-        self.backend.refresh_application_from_path(model, application, path, resources=resources)
+        extra: dict[str, Any] = {}
+        if path is not None:
+            extra["path"] = path
+        if resources is not None:
+            extra["resources"] = resources
+        if switch is not None:
+            extra["switch"] = switch
+        self.backend.refresh_application(model, application, revision=revision, channel=channel, **extra)
 
     def remove_applications(self, *applications: str, model: JujuModelHandle) -> None:
         # Call extensions
@@ -665,14 +671,21 @@ class JujuClient:
     def wait_for_application_revision(
         self,
         application: str,
-        expected_revision: int,
+        expected_revision: int | None,
         timeout: timedelta | None,
         model: JujuModelHandle,
+        *,
+        is_local: bool | None = None,
     ) -> None:
         self.logger.info(
             f"Waiting {timeout} for application '{application}' to reach charm revision {expected_revision}."
         )
-        self.backend.wait_for_application_revision(application, expected_revision, timeout, model)
+        if is_local is None:
+            self.backend.wait_for_application_revision(application, expected_revision, timeout, model)
+        else:
+            self.backend.wait_for_application_revision(
+                application, expected_revision, timeout, model, is_local=is_local
+            )
 
     def list_integrations(self, model: JujuModelHandle) -> set[JujuIntegration]:
         self.logger.info("Getting list of integrations.")

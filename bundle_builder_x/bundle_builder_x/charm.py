@@ -164,11 +164,11 @@ CharmResourceValue = str | None
 
 class Charm(BaseModel):
     name: str
+    source_path: Path | None = None
     channel: CharmChannel
     revision: int
     ubuntu_version: str
     ubuntu_arch: str
-    source_path: Path | None = None
     subordinate: bool = False
     endpoints: dict[str, CharmEndpoint]
     proxies: list[CharmEndpointProxy] = Field(default_factory=list)
@@ -188,9 +188,3 @@ class Charm(BaseModel):
 
     def __repr__(self) -> str:
         return self.name
-
-    @property
-    def source_label(self) -> str:
-        if self.source_path is not None:
-            return f"local charm {self.source_path} tested as {self.channel} revision {self.revision}"
-        return f"{self.name} revision {self.revision} ({self.channel})"

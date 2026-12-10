@@ -8,13 +8,64 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CalledProcessError
+from unittest.mock import MagicMock
 
 import pytest
 import requests
 from test_suite.fixtures import charm_source as module
 from utils.git import GitClient
 
+from bundle_builder_x import Charm
+
 pytest_plugins = ["pytester"]
+
+
+@pytest.mark.parametrize("version", ["abcdef0", "abcdef0-dirty"])
+def test_local_source_reads_original_artifact_without_juju(
+    tmp_path: Path, logger: logging.Logger, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    artifact = tmp_path / "example.charm"
+    with zipfile.ZipFile(artifact, "w") as archive:
+        archive.writestr("metadata.yaml", "name: example\nsource: https://example.com/repo")
+        archive.writestr("version", version)
+    original = artifact.read_bytes()
+    target = Charm(
+        name="example",
+        revision=0,
+        channel="1/stable",
+        source_path=artifact,
+        ubuntu_arch="amd64",
+        ubuntu_version="22.04",
+        endpoints={},
+        platforms=["machine"],
+    )
+    request, git = MagicMock(), MagicMock()
+
+    def get_fixture(name: str) -> Charm:
+        assert name == "target_resolved_charm", "Local source lookup must not acquire Juju"
+        return target
+
+    def checkout(repository: str, ref: str, destination: Path) -> str:
+        assert repository == "https://example.com/repo"
+        assert ref == "abcdef0"
+        destination.mkdir()
+        (destination / "metadata.yaml").write_text("name: example\n")
+        return "abcdef0"
+
+    request.getfixturevalue.side_effect = get_fixture
+    git.checkout.side_effect = checkout
+    source = module.target_charm_source.__wrapped__(request, logger, git)
+    if version.endswith("-dirty"):
+        with pytest.raises(ValueError, match="clean Git commit"):
+            next(source)
+        git.checkout.assert_not_called()
+    else:
+        checkout_path = next(source)
+        assert checkout_path is not None and (checkout_path / "metadata.yaml").is_file()
+        source.close()
+        assert not checkout_path.exists()
+    assert artifact.read_bytes() == original
 
 
 @pytest.mark.parametrize(
@@ -376,33 +427,6 @@ def test_checkout_accepts_build_only_charmcraft(tmp_path: Path) -> None:
 
 
 TEMPLATES = Path(__file__).parent / "charm_source_templates"
-
-
-def test_local_artifact_is_available_without_git(pytester: pytest.Pytester) -> None:
-    pytester.makeconftest("""
-        import logging
-        import pytest
-        from bundle_builder_x import Charm
-        from test_suite.fixtures.charm_source import target_charm_source
-
-        @pytest.fixture(scope="session")
-        def logger():
-            return logging.getLogger("local-charm-source")
-
-        @pytest.fixture(scope="session")
-        def git_client():
-            return None
-
-        @pytest.fixture(scope="session")
-        def target_resolved_charm(tmp_path_factory):
-            return Charm.model_construct(source_path=tmp_path_factory.mktemp("local-charm"))
-    """)
-    pytester.makepyfile("""
-        def test_local(target_charm_source, target_resolved_charm):
-            assert target_charm_source == target_resolved_charm.source_path
-    """)
-
-    pytester.runpytest("-q").assert_outcomes(passed=1)
 
 
 @pytest.fixture

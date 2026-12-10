@@ -30,12 +30,36 @@ from ..scheduler.states import State
 
 
 @pytest.fixture(scope="session")
+def target_charm_file(request: pytest.FixtureRequest) -> Path | None:
+    value = request.config.getoption("--target-charm-file")
+    if value is None:
+        return None
+    return Path(value)
+
+
+@pytest.fixture(scope="session")
+def target_local_resources(request: pytest.FixtureRequest, target_charm_file: Path | None) -> dict[str, str]:
+    values = request.config.getoption("--target-resource")
+    if values and target_charm_file is None:
+        pytest.fail("--target-resource requires --target-charm-file")
+    resources: dict[str, str] = {}
+    for item in values:
+        name, separator, value = item.partition("=")
+        if not separator or not name or not value or name in resources:
+            pytest.fail("--target-resource requires a unique NAME and nonempty VALUE in NAME=VALUE format")
+        resources[name] = value
+    return resources
+
+
+@pytest.fixture(scope="session")
 def bundle_solution(
     bundle_builder: BundleBuilder,
     juju_cli_version: JujuVersion,
     target_application: str,
     target_channel: str | None,
     target_charm: str,
+    target_charm_file: Path | None,
+    target_local_resources: dict[str, str],
     target_controller: str,
     target_endpoint: str,
     model: str,
@@ -51,17 +75,15 @@ def bundle_solution(
     neighbor_platform: str,
     neighbor_arch: str,
     is_cmr_test: bool,
-    local_target_charm: Path | None,
-    local_target_resources: dict[str, str],
 ) -> Solution:
     """Synthesize the immutable test plan once, including all integration constraints."""
     target_app_spec = AppSpec(
         charm=target_charm,
-        local_charm=local_target_charm,
-        local_resources=local_target_resources or {},
         channel=target_channel,
         revision=target_revision,
         base=target_series,
+        local_charm=target_charm_file,
+        local_resources=target_local_resources,
     )
     neighbor_app_spec = AppSpec(charm=neighbor_charm)
     if not is_cmr_test:
@@ -133,7 +155,18 @@ class _TargetCharmSelectors(BaseModel):
 
     @property
     def is_local(self) -> bool:
-        return Path(self.charm).is_absolute() or self.charm.startswith(".")
+        return Path(self.charm).is_absolute() or self.charm.endswith(".charm")
+
+
+class LocalCharmContext(BaseModel):
+    """Compatibility inputs saved alongside a deployment bundle, not Juju metadata."""
+
+    path: Path
+    name: str
+    channel: CharmChannel
+    revision: int = Field(strict=True, ge=0)
+    architecture: str
+    base: str
 
 
 class _BundleDocument(BaseModel):
@@ -142,7 +175,7 @@ class _BundleDocument(BaseModel):
 
 @pytest.fixture(scope="session")
 def target_bundle_charm_selectors(target_bundle: Path, target_application: str) -> _TargetCharmSelectors:
-    """Read the target's Charmhub selectors without validating unrelated applications."""
+    """Read target selectors without validating unrelated applications."""
     documents = yaml.safe_load_all(target_bundle.read_text(encoding="utf-8"))
     bundle = _BundleDocument.model_validate(next(documents, None))
     return _TargetCharmSelectors.model_validate(bundle.applications[target_application])
@@ -167,25 +200,36 @@ def target_resolved_charm(
 
         application: _TargetCharmSelectors = request.getfixturevalue("target_bundle_charm_selectors")
         channel = application.channel
-        if application.is_local:
-            client: CharmhubClient = request.getfixturevalue("charmhub_client")
-            return client.charm_from_local(
-                charm_path=Path(application.charm),
-                resources={name: str(value) for name, value in application.resources.items()},
-                juju_version=BundleJujuVersion.parse(str(request.getfixturevalue("juju_cli_version"))),
-                charm_name=request.getfixturevalue("target_charm"),
-                ubuntu_arch=request.getfixturevalue("target_arch"),
-                platform=request.getfixturevalue("target_platform"),
-                ubuntu_version=application.base.removeprefix("ubuntu@") if application.base else None,
-                channel=CharmChannel.model_validate(request.getfixturevalue("target_channel"))
-                if request.getfixturevalue("target_channel")
-                else None,
-                revision=request.getfixturevalue("target_revision"),
-            )
-        client = request.getfixturevalue("charmhub_client")
+        client: CharmhubClient = request.getfixturevalue("charmhub_client")
         arch: str = request.getfixturevalue("target_arch")
         platform: str = request.getfixturevalue("target_platform")
         juju_cli_version: JujuVersion = request.getfixturevalue("juju_cli_version")
+        if application.is_local:
+            bundle_path: Path = request.getfixturevalue("target_bundle")
+            context_path = bundle_path.with_suffix(".local-charm.json")
+            if not context_path.is_file():
+                pytest.fail(f"Local bundle resume requires saved compatibility context: {context_path}")
+            context = LocalCharmContext.model_validate_json(context_path.read_text(encoding="utf-8"))
+            artifact = Path(application.charm)
+            if not artifact.is_absolute():
+                artifact = bundle_path.parent / artifact
+            if (
+                artifact.resolve() != context.path
+                or arch != context.architecture
+                or application.base != f"ubuntu@{context.base}"
+            ):
+                pytest.fail("Saved local charm context does not match the bundle path, base or target architecture")
+            return client.charm_from_local(
+                charm_path=artifact,
+                charm_name=context.name,
+                ubuntu_arch=arch,
+                ubuntu_version=context.base,
+                channel=context.channel,
+                revision=context.revision,
+                resources={name: str(value) for name, value in application.resources.items()},
+                platform=platform,
+                juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
+            )
         return client.charm_from_store(
             charm_name=application.charm,
             ubuntu_arch=arch,

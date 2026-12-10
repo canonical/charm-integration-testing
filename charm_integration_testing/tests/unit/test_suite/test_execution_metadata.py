@@ -403,6 +403,27 @@ def _record_metadata(backend: NullJujuBackend) -> list[tuple[str, str]]:
     return recorded
 
 
+def test_refresh_metadata_distinguishes_local_and_published_revisions() -> None:
+    recorded: list[tuple[str, str]] = []
+    for is_local, revision in [(True, 0), (False, 380), (True, 1)]:
+        entries = _record_metadata(
+            _RecordCharmInfoBackend(
+                {"target": JujuApplicationInfo(charm="example", revision=revision, is_local=is_local)},
+                consumed_offers={},
+                integrations=set(),
+            )
+        )
+        key = "local_revision" if is_local else "revision"
+        assert (f"charm:example:{key}", str(revision)) in entries
+        assert ("charm:example:origin", "local" if is_local else "charmhub") in entries
+        if is_local:
+            assert not any(category == "charm:example:revision" for category, _ in entries)
+        recorded.extend(entries)
+    # Start/end metadata accumulates across transitions; local values cannot look like store releases.
+    assert {value for category, value in recorded if category == "charm:example:revision"} == {"380"}
+    assert {value for category, value in recorded if category == "charm:example:local_revision"} == {"0", "1"}
+
+
 def test_record_charm_info_execution_metadata_records_same_model_integration() -> None:
     applications = {
         "postgresql-k8s": JujuApplicationInfo(charm="postgresql-k8s", revision=1),
@@ -547,37 +568,3 @@ def test_record_charm_info_execution_metadata_raises_for_unknown_application() -
 
     with pytest.raises(KeyError):
         _record_metadata(_RecordCharmInfoBackend(applications, consumed_offers={}, integrations=integrations))
-
-
-def test_local_revision_is_not_reported_as_a_store_release() -> None:
-    from pathlib import Path
-
-    from bundle_builder_x import Charm
-
-    local = Charm(
-        name="example",
-        channel="2/edge",
-        revision=427,
-        ubuntu_arch="amd64",
-        ubuntu_version="22.04",
-        platforms=["kubernetes"],
-        endpoints={},
-        source_path=Path("/local/charm"),
-    )
-    backend = _RecordCharmInfoBackend(
-        {"target": JujuApplicationInfo(charm="example", revision=0, origin="local")}, {}, set()
-    )
-    entries: list[tuple[str, str]] = []
-    record_charm_info_execution_metadata_instantaneous(
-        JujuClient(backend=backend, logger=logging.getLogger("test")),
-        JujuModelHandle(controller="test", model="test"),
-        lambda key, value: entries.append((key, value)),
-        local,
-        "a" * 64,
-    )
-    assert ("charm:example:origin", "local") in entries
-    assert ("charm:example:artifact-sha256", "a" * 64) in entries
-    assert ("charm:example:local-revision", "0") in entries
-    assert ("charm:example:test-channel", "2/edge") in entries
-    assert ("charm:example:test-revision", "427") in entries
-    assert all(key != "charm:example:revision" for key, _ in entries)

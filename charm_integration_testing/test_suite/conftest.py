@@ -2,11 +2,9 @@
 # See LICENSE file for licensing details.
 
 
-import hashlib
 import json
 import logging
 import os
-import tempfile
 import warnings
 from datetime import timedelta
 from pathlib import Path
@@ -14,7 +12,6 @@ from subprocess import CalledProcessError  # nosec B404
 from typing import Any, Callable, Iterator
 
 import pytest
-import yaml
 from chaos_client import ResourceConstraintsClient
 from extensions import (
     ConfigureLivepatchServerExtension,
@@ -85,12 +82,10 @@ from bundle_builder_x import (
     UnresolvedApplicationDiagnostic,
     UnresolvedIntegrationDiagnostic,
     leaf_release_errors,
-    unpack_charm_artifact,
 )
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
-from bundle_builder_x.charmhub_http import CharmMetadata
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.remote_logging import (
@@ -532,21 +527,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Endpoint on the neighbor application used for the integration under test.",
     )
-    parser.addoption("--target-charm-file", type=str, default=None, help="Built local .charm artifact for the target.")
-    parser.addoption(
-        "--target-resource",
-        action="append",
-        default=[],
-        help="Local target resource NAME=VALUE; repeat for multiple resources.",
-    )
-    parser.addoption(
-        "--target-image-registry", type=str, default=None, help="Registry prefix for local target OCI image resources."
-    )
     parser.addoption(
         "--target-charm",
         type=str,
         default=None,
         help="Charmhub name of the charm under test (used by bundle building).",
+    )
+    parser.addoption(
+        "--target-charm-file", type=str, default=None, help="Packed local .charm file for bundle generation."
+    )
+    parser.addoption(
+        "--target-resource", action="append", default=[], help="Local target resource NAME=VALUE; may be repeated."
     )
     parser.addoption(
         "--neighbor-charm",
@@ -570,7 +561,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--target-downgrade-revision",
         type=str,
         default="default",
-        help="Revision to downgrade to (integer). Use 'default' to query Test Observer for a historical revision with a passing deploy.",
+        help="Comparison revision (integer). Default: historical passing revision for published targets, channel release for local targets.",
     )
     parser.addoption(
         "--target-series",
@@ -721,118 +712,6 @@ def validators_path() -> Path | None:
     return file_path
 
 
-def _unpack_local_charm_artifact(artifact: Path, project_root: Path, juju_snap_common: Path | None) -> Path:
-    """Return a stable, project-scoped unpacked charm directory readable by Juju."""
-    project_root = project_root.resolve()
-    artifact_bytes = artifact.read_bytes()
-    artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
-    if juju_snap_common is None:
-        artifact_root = project_root / ".pytest_cache" / "charm-artifacts"
-    else:
-        project_name = project_root.name or "project"
-        project_hash = hashlib.sha256(str(project_root).encode()).hexdigest()[:16]
-        artifact_root = juju_snap_common / "charm-artifacts" / f"{project_name}-{project_hash}"
-
-    charm_dir = artifact_root / artifact_hash / "charm"
-    if charm_dir.is_dir():
-        return charm_dir
-    if charm_dir.exists():
-        raise ValueError(f"Local charm cache path is not a directory: {charm_dir}")
-
-    charm_dir.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=charm_dir.parent) as staging:
-        snapshot = Path(staging) / "artifact.charm"
-        snapshot.write_bytes(artifact_bytes)
-        staged_charm = unpack_charm_artifact(snapshot, Path(staging) / "charm")
-        try:
-            os.rename(staged_charm, charm_dir)
-        except OSError:
-            # Concurrent test agents may unpack the same artifact at once. The rename is
-            # atomic, so an existing destination means another agent already finished it.
-            if not charm_dir.is_dir():
-                raise
-        record = Path(staging) / "artifact.sha256"
-        record.write_text(artifact_hash, encoding="ascii")
-        os.replace(record, charm_dir.with_suffix(".sha256"))
-    return charm_dir
-
-
-@pytest.fixture(scope="session")
-def local_target_charm(request: pytest.FixtureRequest) -> Path | None:
-    """Unpacked ``--target-charm-file`` artifact, or ``None`` when the target comes from Charmhub."""
-    value = request.config.getoption("--target-charm-file")
-    if value is None:
-        return None
-    artifact = Path(value).resolve()
-    if artifact.suffix != ".charm":
-        pytest.fail("--target-charm-file must point to a packed .charm artifact.")
-    juju_snap_common = Path.home() / "snap/juju/common"
-    # Juju installed as a snap cannot read pytest's usual /tmp-based fixture directories.
-    try:
-        charm_dir = _unpack_local_charm_artifact(
-            artifact=artifact,
-            project_root=Path(request.config.rootpath),
-            juju_snap_common=juju_snap_common if Path("/snap/juju/current").exists() else None,
-        )
-    except (OSError, ValueError) as exc:
-        pytest.fail(f"Unable to prepare local charm artifact {artifact}: {exc}")
-    return charm_dir
-
-
-@pytest.fixture(scope="session")
-def local_target_resources(request: pytest.FixtureRequest, local_target_charm: Path | None) -> dict[str, str]:
-    values = request.config.getoption("--target-resource")
-    registry = request.config.getoption("--target-image-registry")
-    if local_target_charm is None:
-        if values or registry:
-            raise ValueError("Local resource options require --target-charm-file.")
-        return {}
-    metadata = CharmMetadata.model_validate(yaml.safe_load((local_target_charm / "metadata.yaml").read_text()))
-    definitions = metadata.resources
-    result = {}
-    for value in values:
-        name, separator, resource = value.partition("=")
-        if not separator or not resource or name not in definitions:
-            raise ValueError(f"Expected a declared local resource NAME=VALUE, got {value!r}")
-        if name in result:
-            raise ValueError(f"Duplicate local resource: {name}")
-        if definitions[name].type == "oci-image":
-            if registry:
-                resource = f"{registry.rstrip('/')}/{resource.lstrip('/')}"
-        else:
-            path = Path(resource).expanduser().resolve()
-            if not path.is_file():
-                raise ValueError(f"Local file resource does not exist: {path}")
-            resource = str(path)
-        result[name] = resource
-    return result
-
-
-@pytest.fixture(scope="session")
-def local_target_context(request: pytest.FixtureRequest) -> Charm | None:
-    if State(request.config.getoption("--current-state")) == State.NO_BUNDLE:
-        if not request.config.getoption("--target-charm-file"):
-            return None
-    elif not request.getfixturevalue("target_bundle_charm_selectors").is_local:
-        return None
-    result: Charm | None = request.getfixturevalue("target_resolved_charm")
-    return result if result is not None and result.source_path is not None else None
-
-
-@pytest.fixture(scope="session")
-def local_target_artifact_sha256(local_target_context: Charm | None) -> str | None:
-    """Read recorded archive provenance; an arbitrary local directory has no archive hash."""
-    if local_target_context is None or local_target_context.source_path is None:
-        return None
-    record = local_target_context.source_path.with_suffix(".sha256")
-    if not record.is_file():
-        return None
-    digest = record.read_text(encoding="ascii").strip()
-    if len(digest) != 64 or any(character not in "0123456789abcdef" for character in digest):
-        raise ValueError(f"Invalid local artifact SHA256 record: {record}")
-    return digest
-
-
 @pytest.fixture(scope="session")
 def target_charm(request: pytest.FixtureRequest) -> str:
     """Charmhub name of the charm under test, passed via ``--target-charm``."""
@@ -858,7 +737,7 @@ def target_channel(request: pytest.FixtureRequest) -> str | None:
     """Channel of the charm under test.
 
     Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    the existing override/Charmhub default selection to choose a channel.
     """
     value = request.config.getoption("--target-channel")
     return None if value == "default" else value
@@ -869,7 +748,7 @@ def target_revision(request: pytest.FixtureRequest) -> int | None:
     """Revision of the charm under test.
 
     Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    store defaults to apply for published charms, or revision 0 for local charms.
     """
     value = request.config.getoption("--target-revision")
     return None if value == "default" else int(value)
@@ -884,6 +763,9 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     historical revision with a passing deploy for the target charm. Either way,
     the selected revision is validated against the base the target is deployed
     on. Returns ``None`` when the refresh cycle cannot be run.
+
+    For local targets, ``default`` selects the published release on the context
+    channel instead of treating the compatibility revision as a store revision.
     """
     target: Charm | None = request.getfixturevalue("target_resolved_charm_for_refresh")
     if target is None:
@@ -898,9 +780,9 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     resolved_channel = target.channel
     bundle_juju_version = BundleJujuVersion.parse(str(juju_cli_version))
 
-    def supports_target_environment(revision: int) -> bool:
+    def compatible_release(revision: int | None) -> Charm | None:
         try:
-            charmhub_client.charm_from_store(
+            return charmhub_client.charm_from_store(
                 charm_name=target_charm,
                 ubuntu_arch=target_arch,
                 platform=target_platform,
@@ -912,17 +794,17 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_version=target_base,
             )
         except CharmReleaseNotFoundException:
-            return False
-        return True
+            return None
 
     value = request.config.getoption("--target-downgrade-revision")
     if value != "default":
         previous_revision = int(value)
-        if not supports_target_environment(previous_revision):
+        if compatible_release(previous_revision) is None:
             return None
         return previous_revision
-    if target.source_path is not None and target.revision <= 1:
-        return None
+    if target.source_path is not None:
+        published = compatible_release(None)
+        return published.revision if published is not None else None
     if resolved_channel.branch:
         return None
     test_observer_client: TestObserverAPIClient = request.getfixturevalue("test_observer_client")
@@ -934,7 +816,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
             track=resolved_channel.explicit_track,
         )
         for candidate_revision in historical_revisions:
-            if supports_target_environment(candidate_revision):
+            if compatible_release(candidate_revision) is not None:
                 return candidate_revision
     except TestObserverClientError as exc:
         raise RuntimeError(f"Test Observer query failed: {exc}") from exc
@@ -1328,30 +1210,21 @@ def _integration_endpoint_str(
 
 
 def record_charm_info_execution_metadata_instantaneous(
-    juju_client: JujuClient,
-    model: JujuModelHandle,
-    execution_metadata: Callable[[str, str], None],
-    local_target: Charm | None = None,
-    artifact_sha256: str | None = None,
+    juju_client: JujuClient, model: JujuModelHandle, execution_metadata: Callable[[str, str], None]
 ) -> None:
     # Get all charm version information
     applications = juju_client.list_applications(model=model)
     for application_info in applications.values():
         # Save the charm
         execution_metadata("charm", application_info.charm)
-        if application_info.origin == "local":
-            execution_metadata(f"charm:{application_info.charm}:origin", "local")
-            execution_metadata(f"charm:{application_info.charm}:local-revision", str(application_info.revision))
-            if local_target is not None and application_info.charm == local_target.name:
-                if artifact_sha256 is not None:
-                    execution_metadata(f"charm:{application_info.charm}:artifact-sha256", artifact_sha256)
-                execution_metadata(f"charm:{application_info.charm}:test-channel", str(local_target.channel))
-                execution_metadata(f"charm:{application_info.charm}:test-revision", str(local_target.revision))
-            continue
-        # Save the revision
-        execution_metadata(f"charm:{application_info.charm}:revision", str(application_info.revision))
+        # Local revisions are assigned by Juju, not published Charmhub revisions.
+        revision_key = "local_revision" if application_info.is_local else "revision"
+        execution_metadata(f"charm:{application_info.charm}:{revision_key}", str(application_info.revision))
+        execution_metadata(
+            f"charm:{application_info.charm}:origin", "local" if application_info.is_local else "charmhub"
+        )
         # Save channel info if available
-        if application_info.channel:
+        if application_info.channel and not application_info.is_local:
             # Save the track if explicitly set
             if application_info.channel.track:
                 execution_metadata(f"charm:{application_info.charm}:track", application_info.channel.track)
@@ -1387,12 +1260,8 @@ def record_charm_info_execution_metadata(
         if client_and_models is None:
             return
         juju_client, model_handles = client_and_models
-        local_target = request.getfixturevalue("local_target_context")
-        digest = request.getfixturevalue("local_target_artifact_sha256")
         for handle in model_handles:
-            record_charm_info_execution_metadata_instantaneous(
-                juju_client, handle, execution_metadata, local_target, digest
-            )
+            record_charm_info_execution_metadata_instantaneous(juju_client, handle, execution_metadata)
 
     # Save all charms and revisions at start of test
     _record_all()

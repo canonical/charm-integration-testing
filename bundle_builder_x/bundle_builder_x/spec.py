@@ -22,12 +22,7 @@ def _offer_name_from_url(url: str) -> str:
 
 
 class AppSpec(BaseModel):
-    """Specification for a single application in a model.
-
-    When ``local_charm`` is set, ``channel`` and ``revision`` describe the release
-    context the artifact is being tested as. They select policy and constraints;
-    they do not identify or fetch a Charmhub release.
-    """
+    """Application inputs; local channel/revision are test compatibility context."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -37,6 +32,12 @@ class AppSpec(BaseModel):
     base: str | None = None
     local_charm: Path | None = None
     local_resources: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_local_resources(self) -> AppSpec:
+        if self.local_resources and self.local_charm is None:
+            raise ValueError("local_resources requires local_charm")
+        return self
 
 
 class IntegrationSpec(BaseModel):

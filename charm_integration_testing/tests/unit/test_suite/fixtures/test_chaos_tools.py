@@ -145,6 +145,10 @@ def chaos_client_for_model(
 
 
 class FinalizerRequest:
+    def getfixturevalue(self, name: str) -> dict[object, object]:
+        assert name == "local_charm_contexts"
+        return {}
+
     def __init__(self) -> None:
         self.finalizers: list[Callable[[], None]] = []
 
@@ -821,7 +825,6 @@ class TestExperimentClients:
             _kubernetes_client_registry(backend),
             RESOURCE_CONSTRAINTS_CLIENT,
             None,
-            None,
         )
 
         # WHEN requesting clients and executing an experiment in each model
@@ -870,6 +873,10 @@ def chaos_pytester(pytester: pytest.Pytester) -> pytest.Pytester:
         from kubernetes_client import KubernetesBackend, KubernetesClient, KubernetesClientRegistry
 
         pytest_plugins = ["test_suite.fixtures.chaos_tools", "test_suite.scheduler.plugin"]
+        @pytest.fixture
+        def local_charm_contexts():
+            return {}
+
         TARGET = JujuModelHandle(controller="target-controller", model="target-model")
         CALLS = Path(__file__).with_name("api_calls.log")
 
@@ -929,10 +936,6 @@ def chaos_pytester(pytester: pytest.Pytester) -> pytest.Pytester:
         @pytest.fixture(scope="session")
         def juju_backend():
             return JujuBackendStub()
-
-        @pytest.fixture(scope="session")
-        def local_target_context():
-            return None
 
         @pytest.fixture(scope="session")
         def resource_constraints_client():

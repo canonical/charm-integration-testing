@@ -172,11 +172,7 @@ class InfoResponse(BaseModel):
             risk: str
             base: CharmhubBase
 
-        class Revision(BaseModel):
-            revision: int
-
         channel: Channel
-        revision: Revision | None = None
 
     class Result(BaseModel):
         model_config = ConfigDict(frozen=True, validate_by_name=True)

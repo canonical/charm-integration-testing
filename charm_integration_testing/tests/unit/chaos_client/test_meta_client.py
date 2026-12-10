@@ -1058,29 +1058,3 @@ def test_status_checks_do_not_cross_operations() -> None:
     tool.check_stress.assert_called_once_with(TEST_MODEL, UNIT, allow_completed=False)
 
     client.cleanup_all()
-
-
-def test_local_context_is_used_only_while_live_origin_is_local() -> None:
-    from pathlib import Path
-
-    from bundle_builder_x import Charm
-
-    local = Charm(
-        name="postgresql-k8s",
-        channel="16/edge",
-        revision=500,
-        ubuntu_arch="amd64",
-        ubuntu_version="24.04",
-        platforms=["kubernetes"],
-        endpoints={},
-        source_path=Path("/local/charm"),
-    )
-    backend = BackendStub({"postgresql": JujuApplicationInfo(charm=local.name, revision=0, origin="local")})
-    constraints = ConstraintsClientStub()
-    client = MetaChaosClient([ClientStub(set())], backend, constraints, local_target=local)
-    client._resolve_constraints(TEST_MODEL, UNIT)
-    backend.applications["postgresql"] = JujuApplicationInfo(
-        charm=local.name, revision=495, channel=JujuCharmChannel.parse("14/stable"), base="22.04", origin="charmhub"
-    )
-    client._resolve_constraints(JujuModelHandle(controller="other", model="migrated"), UNIT)
-    assert constraints.calls == [(local.name, "16/edge", "24.04"), (local.name, "14/stable", "22.04")]

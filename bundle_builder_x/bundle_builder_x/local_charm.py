@@ -1,45 +1,61 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import stat
-from pathlib import Path, PurePosixPath
+"""Read build metadata without extracting or modifying a packed charm."""
+
+from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+import yaml
+from pydantic import BaseModel
 
-def unpack_charm_artifact(charm_file: Path, destination: Path) -> Path:
-    """Unpack a Charmcraft .charm archive to a Juju-deployable charm directory."""
-    charm_file = charm_file.resolve()
-    destination = destination.resolve()
-    if not charm_file.is_file():
-        raise ValueError(f"Charm artifact does not exist or is not a file: {charm_file}")
-    if destination.exists() and any(destination.iterdir()):
-        raise ValueError(f"Charm artifact destination is not empty: {destination}")
+from .charmhub_http import CharmConfigSchema, CharmMetadata
 
-    destination.mkdir(parents=True, exist_ok=True)
+
+class _Base(BaseModel):
+    name: str
+    channel: str
+    architectures: list[str]
+
+
+def read_local_charm(
+    path: Path, charm_name: str, architecture: str, base: str | None
+) -> tuple[CharmMetadata, CharmConfigSchema, str]:
+    """Return metadata, configuration, and a supported Ubuntu runtime base."""
     try:
-        with ZipFile(charm_file) as archive:
-            for entry in archive.infolist():
-                member_path = PurePosixPath(entry.filename)
-                if member_path.is_absolute() or ".." in member_path.parts:
-                    raise ValueError(f"Charm artifact contains an unsafe path: {entry.filename!r}")
-                if stat.S_ISLNK(entry.external_attr >> 16):
-                    raise ValueError(f"Charm artifact contains a symbolic link: {entry.filename!r}")
-
-                output_path = (destination / Path(*member_path.parts)).resolve()
-                if not output_path.is_relative_to(destination):
-                    raise ValueError(f"Charm artifact contains an unsafe path: {entry.filename!r}")
-                if entry.is_dir():
-                    output_path.mkdir(parents=True, exist_ok=True)
-                    continue
-
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_bytes(archive.read(entry))
-                permissions = stat.S_IMODE(entry.external_attr >> 16)
-                if permissions:
-                    output_path.chmod(permissions)
-    except BadZipFile as exc:
-        raise ValueError(f"Invalid charm artifact archive: {charm_file}") from exc
-
-    if not (destination / "metadata.yaml").is_file():
-        raise ValueError(f"Charm artifact does not contain metadata.yaml: {charm_file}")
-    return destination
+        with ZipFile(path) as archive:
+            metadata = yaml.safe_load(archive.read("metadata.yaml"))
+            manifest = yaml.safe_load(archive.read("manifest.yaml"))
+            config = yaml.safe_load(archive.read("config.yaml")) if "config.yaml" in archive.namelist() else {}
+    except (BadZipFile, KeyError) as exc:
+        raise ValueError(f"Invalid local charm artifact {path}: {exc}") from exc
+    if not isinstance(metadata, dict) or metadata.get("name") != charm_name:
+        raise ValueError(f"Local charm metadata name must match {charm_name!r}: {path}")
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("bases"), list):
+        raise ValueError(f"Local charm manifest must contain a bases list: {path}")
+    runtime_bases: list[_Base] = []
+    for entry in manifest["bases"]:
+        if not isinstance(entry, dict):
+            raise ValueError(f"Invalid local charm base: {entry!r}")
+        entries = entry.get("run-on", [entry])
+        if not isinstance(entries, list):
+            raise ValueError("Local charm run-on must be a list")
+        runtime_bases.extend(_Base.model_validate(item) for item in entries)
+    requested = base.removeprefix("ubuntu@") if base else None
+    selected = next(
+        (
+            item.channel
+            for item in runtime_bases
+            if item.name == "ubuntu"
+            and architecture in item.architectures
+            and (requested is None or item.channel == requested)
+        ),
+        None,
+    )
+    if selected is None:
+        raise ValueError(f"Local charm {path} has no runtime base matching {architecture}, {base!r}")
+    return (
+        CharmMetadata.model_validate(metadata),
+        CharmConfigSchema.model_validate(config if config is not None else {}),
+        selected,
+    )

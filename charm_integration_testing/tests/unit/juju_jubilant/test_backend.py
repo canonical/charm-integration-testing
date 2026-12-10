@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any, Callable, cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import jubilant
 import pytest
@@ -38,6 +38,48 @@ from juju_jubilant.wait import _parse_bundle
 from kubernetes.client import V1ObjectMeta, V1Pod  # type: ignore[import-untyped]
 from kubernetes_client import CharmPod, KubernetesClient, KubernetesClientRegistry
 from pydantic.dataclasses import dataclass
+
+
+def test_replication_recognizes_local_and_published_database_charms() -> None:
+    from extensions.database_replication.database_replicator import CharmInfo, DatabaseReplicator
+
+    backend = JubilantBackend(MagicMock())
+    status = MagicMock()
+    status.apps = {
+        "target": AppStatus(
+            charm="local:postgresql-k8s-1",
+            charm_name="postgresql-k8s",
+            charm_origin="local",
+            charm_rev=1,
+            charm_channel="",
+            exposed=False,
+        ),
+        "peer": AppStatus(
+            charm="postgresql-k8s",
+            charm_name="postgresql-k8s",
+            charm_origin="charmhub",
+            charm_rev=495,
+            charm_channel="14/stable",
+            exposed=False,
+        ),
+    }
+    replicator = DatabaseReplicator(
+        CharmInfo("postgresql-k8s", "replication-offer", "replication"),
+        backend,
+        logging.getLogger(__name__),
+        MagicMock(),
+    )
+    with (
+        patch.object(backend, "status", return_value=status),
+        patch.object(
+            backend, "integration_exists", side_effect=lambda a, ep1, b, ep2, model: (a, b) == ("target", "peer")
+        ),
+        patch.object(replicator, "try_replicate_database_cluster") as replicate,
+    ):
+        assert {info.charm for info in backend.list_applications(TEST_MODEL).values()} == {"postgresql-k8s"}
+        replicator.try_replicate_all_database_clusters(TEST_MODEL)
+        replicate.assert_called_once_with(model=TEST_MODEL, application_offer="target", application_consumer="peer")
+
 
 TEST_MODEL: JujuModelHandle = JujuModelHandle(controller="test-controller", model="test-model")
 MY_MODEL: JujuModelHandle = JujuModelHandle(controller="test-controller", model="my-model")
@@ -2605,7 +2647,7 @@ class TestJubilantBackend:
             result = JubilantBackend(client).resolve_consumed_offer_application(self.OFFER)
 
             # THEN the resolved application matches the offering model's status
-            assert result == JujuApplicationInfo(charm="postgresql-k8s", revision=495, origin="charmhub")
+            assert result == JujuApplicationInfo(charm="postgresql-k8s", revision=495)
             # AND the offering model was queried qualified with its owner (not just the bare model
             # name), since the offering model's owner may differ from the current user
             assert client.requested_models == [
@@ -4130,13 +4172,6 @@ class RefreshClockStub:
 
 
 class RefreshModelStub:
-    def status(self) -> jubilant.Status:
-        return jubilant.Status(
-            model=ModelStatus(name="test", type="caas", controller="test", cloud="test", version="3.6.29"),
-            machines={},
-            apps={},
-        )
-
     def __init__(
         self,
         clock: RefreshClockStub,

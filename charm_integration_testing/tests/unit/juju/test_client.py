@@ -269,6 +269,10 @@ class RefreshBackendStub(NullJujuBackend):
         application: str,
         revision: int | None = None,
         channel: str | None = None,
+        *,
+        path: Path | None = None,
+        resources: dict[str, str] | None = None,
+        switch: str | None = None,
     ) -> None:
         self.refresh_calls.append((model.uri, application, revision, channel))
 
@@ -1641,6 +1645,24 @@ class TestDownloadCharm:
 
 
 class TestDeployBundles:
+    @pytest.mark.parametrize("major", [3, 4])
+    def test_local_paths_and_resources_survive_both_phases(self, tmp_path: Path, major: int) -> None:
+        import yaml
+
+        application = {
+            "charm": str(tmp_path / "local.charm"),
+            "resources": {"workload": "example/image:test"},
+            "num_units": 1,
+        }
+        bundle_path = tmp_path / "local-bundle.yaml"
+        bundle_path.write_text(yaml.safe_dump({"applications": {"target": application}}))
+        backend = DeployBundlesBackendStub(juju_version=JujuVersion(major, 6, 0))
+        _client(backend).deploy_bundles([(bundle_path, JujuModelHandle(controller="ctrl", model="model"))], tmp_path)
+        deployments = [call for call in backend.calls if call[0] == "deploy"]
+        assert len(deployments) == 2
+        for _, _, path in deployments:
+            assert yaml.safe_load(Path(path).read_text())["applications"]["target"] == application
+
     @pytest.mark.parametrize("single", [True, False])
     @pytest.mark.parametrize("fail", [True, False])
     def test_prerequisites_run_before_any_bundle_deployment(self, tmp_path: Path, single: bool, fail: bool) -> None:

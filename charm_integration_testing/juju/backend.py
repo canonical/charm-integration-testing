@@ -316,13 +316,11 @@ class JujuBackend(ABC):
         application: str,
         revision: int | None = None,
         channel: str | None = None,
+        *,
+        path: Path | None = None,
+        resources: dict[str, str] | None = None,
+        switch: str | None = None,
     ) -> None:
-        raise NotImplementedError
-
-    def refresh_application_from_path(
-        self, model: JujuModelHandle, application: str, path: Path, resources: dict[str, str] | None = None
-    ) -> None:
-        """Refresh from a local charm artifact when the backend supports local paths."""
         raise NotImplementedError
 
     @abstractmethod
@@ -521,9 +519,11 @@ class JujuBackend(ABC):
     def wait_for_application_revision(
         self,
         application: str,
-        expected_revision: int,
+        expected_revision: int | None,
         timeout: timedelta | None,
         model: JujuModelHandle,
+        *,
+        is_local: bool | None = None,
     ) -> None:
         raise NotImplementedError
 
