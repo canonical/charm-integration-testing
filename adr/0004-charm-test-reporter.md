@@ -6,9 +6,11 @@ Numbered after test-scheduler ADRs 0000-0003, which move to this directory in a 
 
 ## Context and Problem Statement
 
-[ADR 0003](https://github.com/canonical/test-scheduler/pull/183) lets charm maintainers report
-results to the shared Test Observer (TO) under `source:<owner>/<repo>` environments, and adds a TO
-JUnit endpoint (`POST /v1/test-executions/{id}/junit`). Three producers need to report:
+[ADR 0003](https://github.com/canonical/test-scheduler/pull/183) separates each test execution into
+three orthogonal parts (Spec + Plan, Attester, Verdict), isolates external reports under a
+temporary `source:external` Test Observer (TO) environment prefix, and adds a generic TO JUnit
+endpoint (`POST /v1/test-executions/{id}/junit` with multi-value `<testsuite>` property
+accumulation). Three producers need to report:
 
 1. SQA Charm QA runs (`charm-testing.yaml`, executions created by `test-scheduler`).
 1. Maintainers running the Charm QA suite in their own CI.
@@ -20,89 +22,188 @@ hardcoded Swift log URL. None of it is unit-testable or usable outside GitHub Ac
 `test_observer_client` lives inside `charm_integration_testing`, pulling in Juju, Kubernetes, and S3
 dependencies, while TO environment and test-plan naming live in `test-scheduler`.
 
-Each TO execution also needs a durable record of the unresolved specification it was created to
-test so reruns and maintainers reconstruct the exact inputs without coupling `pytest` to TO.
+Each TO execution also needs a durable record of the unresolved identity it was created to test so
+reruns and maintainers can reconstruct the exact inputs without coupling `charm-test-reporter` to
+`RunSpec` or coupling `test-scheduler` to pinned Python imports from this repository.
 
 ## Decision Drivers
 
-- One reporting CLI and library shared across SQA, maintainer Charm QA, and maintainer JUnit runs.
-- One progressive-resolution YAML format (`run-spec.yaml` -> `run-plan.yaml`) for the Charm QA
-  suite (`--spec FILE [--locked]`), with zero TO or `CharmTestIdentity` logic inside `pytest`.
-- Any CI and log host: no assumptions about GitHub Actions or Swift.
-- Deterministic TO target and idempotent retries: a given spec and token map to the same TO
-  artefact, environment, test plan, and `CharmTestIdentity`; retrying the reporter within one CI
-  attempt reuses that attempt's execution, while new CI attempts or TO reruns create new executions.
-- Byte-identical compatibility with existing SQA environment names, test plans, history, reruns,
-  environment reviews, and attachment rules.
-- Lightweight install: `charm_test_reporter` and `test_observer_client` carry no Juju, Kubernetes,
-  or suite dependencies.
+- **Suite-agnostic reporter.** `charm-test-reporter` owns `CharmTestIdentity`, TO projection, and
+  reporting, with zero knowledge of `RunSpec` or `charm_integration_testing`, so arbitrary unit and
+  functional tests are not forced into Charm QA's spec schema.
+- **Single-ref CLI boundary for `test-scheduler`.** `test-scheduler` imports nothing from this
+  repository; both its update monitor and dispatcher invoke `mise` tasks inside the single cloned
+  `canonical/charm-integration-testing` `main` checkout, eliminating pinned-ref vs cloned-`main`
+  drift.
+- **Input/output symmetry in `pytest`.** `pytest` accepts `--spec FILE [--locked]` or
+  `--identity FILE` directly and writes `charm_qa:identity:*` `<testsuite>` properties into JUnit
+  XML, making maintainer Charm QA runs self-describing and eliminating separate conversion tools.
+- **Separation of spec, environment, and plan.** Slot capabilities are passed via
+  `--environment environment.yaml`, keeping `run-spec.yaml` pure intent and `run-plan.yaml` a
+  resolved plan that embeds `origin: <RunSpec>`.
+- **Token-derived provenance.** Role and isolation come from the authenticated TO `Application`
+  (`GET /v1/applications/me`), not a caller-supplied `source` string.
+- **Any CI and log host, deterministic targets, idempotent retries, and byte-identical SQA
+  compatibility** with existing environment names, test plans, history, reruns, environment reviews,
+  and attachment rules.
+- **Lightweight install.** `charm_test_reporter` and `test_observer_client` carry no Juju,
+  Kubernetes, or suite dependencies.
 
 ## Considered Options
 
 1. **Publish the composite actions.** GitHub-only, untestable, and callers repeat identity fields.
-1. **A generic TO reporting CLI.** Reusable beyond charms, but cannot apply charm conventions
-   (artefact channel parsing, `source:` environments, `integration/` test plans, spec collapsing).
-1. **Inferring identity from JUnit output.** JUnit has no standard place for structured input specs,
-   TO limits property values to 200 characters, and resolved runtime details in JUnit must not
-   mutate the requested execution identity.
-1. **Separate `run-spec.yaml`, `run-profile.yaml`, `run-plan.yaml`, and `test-identity.yaml`
-   schemas.** Splits one run's inputs across four formats and forces a second feature string
-   grammar (`arch=`, `juju=`, `ubuntu=`) alongside YAML fields.
-1. **One progressive-resolution spec/plan YAML for the suite plus dot-collapsed
-   `CharmTestIdentity` in `charm-test-reporter`** (chosen). A resolved plan is a fulfilled spec
-   (`--spec FILE --locked`), JUnit stays pure test output, and `charm-test-reporter` owns all
-   `run-spec.yaml <-> CharmTestIdentity <-> Test Observer` translation.
+1. **Have `charm-test-reporter` own `RunSpec`.** Forces maintainers' unit and functional tests into
+   Charm QA's `RunSpec` schema and couples the generic reporter to `charm_integration_testing`.
+1. **Have `test-scheduler` import `charm_test_reporter` as a pinned Python package while cloning
+   this repository at `main` in the dispatcher.** Splits one boundary across two git refs and
+   forces lockstep dependency bumps between repositories.
+1. **Suite-agnostic `CharmTestIdentity` in `charm-test-reporter`, self-describing CIT JUnit with
+   `pytest --identity FILE`, and `mise`-managed CLI invocation from `test-scheduler`** (chosen).
+   Dependencies stay strictly acyclic, `pytest` handles both `--spec` and `--identity`, and
+   `test-scheduler` invokes everything through `mise` in its single cloned CIT `main` checkout.
 
 ## Decision Outcome
 
-### Packages
+### Three Orthogonal Parts of a Test Execution
+
+1. **Spec + Plan.** Unresolved `CharmTestIdentity` records what is being tested; resolved
+   `LockedRunSpec` (`run-plan.yaml`) records what actually ran. Neither `suite_ref` nor
+   `charm_qa:plan:*` metadata is emitted to JUnit in v1.
+1. **Attester (Provenance).** `ci_link`, links, and the authenticated TO `Application` behind the
+   API token (`GET /v1/applications/me`). There is no `source` field in `CharmTestIdentity`,
+   `RunSpec`, JUnit, or CLI flags.
+1. **Verdict.** Test results, `charm_qa:failure:*` / `charm_qa:planning:failure:*` diagnostics, and
+   any non-`charm_qa:*` `<testsuite>` properties, which `charm-test-reporter` rewrites to
+   `charm_qa:external:<name>` before upload.
+
+### Packages and Dependency Direction
+
+```text
+test_observer_client  <-  charm_test_reporter  <-  charm_integration_testing
+```
 
 - `test_observer_client/` moves out of `charm_integration_testing` into its own uv workspace
-  package. It gains the write endpoints (`PUT /v1/test-executions/start-test`,
+  package. It adds the write endpoints (`PUT /v1/test-executions/start-test`,
   `PATCH /v1/test-executions/{id}`, `POST /v1/test-executions/{id}/junit`, events, links, reruns,
   and `GET /v1/applications/me`) and retries only idempotent requests.
 - `charm_test_reporter/` is a new uv workspace package providing the `charm-test-reporter` CLI and
-  Python library (`CharmTestIdentity`, spec collapsing/uncollapsing, TO projection and legacy
-  extraction, and ADR 0002's compatibility `test_build_bundle` helper). It depends on
-  `test_observer_client`, Pydantic, and PyYAML, not on `charm_integration_testing`.
-- `test-scheduler` imports `charm_test_reporter` and `test_observer_client` directly, replacing
-  `charm_qa/environment.py` and `charm_qa/integration.py`.
-- This repository invokes `charm-test-reporter` via a mise task called by GitHub Actions. External
-  maintainers invoke it through a thin composite action in this repository or via `uvx` (passing
+  Python library: suite-agnostic `CharmTestIdentity`, temporary TO projection shim and legacy
+  extraction, JUnit upload with `charm_qa:external:*` rewriting, and ADR 0002's compatibility
+  `test_build_bundle` helper. It depends only on `test_observer_client`, Pydantic, and PyYAML.
+- `charm_integration_testing/` depends on `charm_test_reporter` and `test_observer_client`. It owns
+  `BaseRunSpec`, `RunSpec`, `LockedRunSpec`, `RunSpec.to_identity()` / `RunSpec.from_identity()`,
+  `pytest` `--spec` / `--identity` / `--environment` handling, self-describing JUnit emission, and
+  an invokable module entry point (wrapped by a `mise` task) that converts a multi-document
+  `RunSpec` YAML stream on stdin into `CharmTestIdentity` YAML documents on stdout with zero
+  network calls. There is no fourth workspace package and no separate `to-spec` CLI.
+- **`test-scheduler` imports nothing from this repository.** Both `CharmTestProducerWorkflow`
+  (update monitor) and `CharmTestDispatcherWorkflow` (dispatcher) run on the same Temporal worker
+  (`sqa_worker.py`) and invoke `mise` tasks inside the single cloned
+  `canonical/charm-integration-testing` `main` checkout (`mise run setup -- --group runtime`
+  installs Python, `uv`, and the workspace virtualenv). `test-scheduler` keeps its existing
+  internal TO client only for scheduler-specific APIs (polling pending reruns,
+  `mark_reruns_silently`, and deleting pending reruns).
+- External maintainers invoke `charm-test-reporter` via a thin composite action in this repository
+  or via `uvx` (passing
   `--with "git+https://github.com/canonical/charm-integration-testing@<ref>#subdirectory=test_observer_client"`
   alongside `--from "...#subdirectory=charm_test_reporter"` until published to PyPI, since `uvx`
   does not read root `[tool.uv.sources]`).
 
-### Unified `run-spec.yaml` and `run-plan.yaml` (`--spec FILE [--locked]`)
+### Suite-Agnostic `CharmTestIdentity` and Temporary TO Projection Shim
+
+`charm_test_reporter` defines `CharmTestIdentity` as a suite-agnostic Pydantic model:
+
+| Field | Type / Rule |
+| --- | --- |
+| `charm` | `str` (required) |
+| `channel` | `str` (`<track>/<risk>[/<branch>]`, required) |
+| `revision` | `int` (required while TO requires integer charm revisions) |
+| `arch` | `str` (default `"amd64"`) |
+| `version` | `str \| None` (default `None`; projects as `str(revision)` when omitted) |
+| `test_suite` | `str` (required; `"charm-integration-testing"` is reserved for CIT) |
+| `extra` | `dict[str, list[str]]` (default `{}`; values sorted, deduplicated non-empty strings) |
+
+**Storage in TO `execution_metadata`.** Core fields are written as
+`charm_qa:identity:<field>: [<value>]` (omitting `version` when `None`), and each `extra` entry is
+written as `charm_qa:identity:extra:<key>: [<values>]`, validating keys and values against TO's
+200-character limit. `POST /v1/test-executions/{id}/junit` accumulates repeated `<testsuite>`
+`<property name="K" value="V"/>` tags with the same `name` into a multi-value
+`dict[str, list[str]]` list so `extra` keys with multiple values (such as `target.features`) round-
+trip losslessly through JUnit as well as `PATCH /v1/test-executions/{id}`.
+
+**Temporary TO projection shim (`CharmTestIdentity -> TO`).** Until TO supports first-class
+execution identity and native external siloing, `charm_test_reporter` projects `CharmTestIdentity`
+onto TO's existing fields in a single isolated compatibility layer:
+
+- **Artefact and build.** `family="charm"`, `name=charm`, `revision=revision`,
+  `version=version or str(revision)`, `track`/`stage`/`branch` parsed from `channel`, and
+  `arch=arch`.
+- **Test plan.**
+  - When `test_suite == "charm-integration-testing"`: renders
+    `integration/<provider_charm>:<endpoint>/<interface>/<requirer_charm>:<endpoint>` directly from
+    `extra` (`target.endpoint`, `target.role`, `target.interface`, `neighbor.charm`,
+    `neighbor.endpoint`) with no Charmhub lookup.
+  - Otherwise: `test_plan = test_suite` (must not start with `integration/`).
+- **Environment name.**
+  - When `test_suite == "charm-integration-testing"`: substrate capability maps `k8s-api` ->
+    `kubernetes`, `lxd-api` -> `lxd`, and `o7k-api` -> `openstack` (non-substrate service
+    capabilities such as `s3-api` are ignored). Tokens render in order: `juju:<target.juju>`,
+    `<os>:<series>` from `target.base` (`<os>@<series>`), and the topology token (`<target_sub>`
+    for `single-model`, `cmr/<target_sub>/<neighbor_sub>` for `cross-model`,
+    `ccr/<target_sub>/<neighbor_sub>` for `cross-controller`). This reproduces all existing SQA
+    charm environment names byte-for-byte.
+  - When `test_suite != "charm-integration-testing"`: renders any standard tokens present in
+    `extra`, or falls back to `default` (for `sqa`) or bare `source:external` (for `external`).
+  - For the `external` role, `source:external` is prefixed onto `Environment.name` (space-separated
+    when tokens follow), failing validation if the result exceeds TO's 200-character limit.
+
+**Extraction (`TO -> CharmTestIdentity`).** `charm_test_reporter` reads `charm_qa:identity:*` from
+`execution_metadata` when present (requiring single-value lists for core keys). For pre-cutover SQA
+executions without `charm_qa:identity:*`, it reconstructs `CharmTestIdentity` losslessly from
+`(artefact, artefact_build, environment, test_plan)` (`environment.architecture` supplies `arch`;
+on self-integrations where `provider.charm == requirer.charm`, `target` takes the `provider` side
+deterministically).
+
+### Unified `run-spec.yaml`, `--environment`, `--identity`, and `run-plan.yaml`
 
 ```text
-run-spec.yaml  --(--spec run-spec.yaml --plan-only -o run-plan.yaml)-->  run-plan.yaml
-run-plan.yaml  --(--spec run-plan.yaml --locked)---------------------->  junit.xml
+run-spec.yaml  --(--spec run-spec.yaml --environment env.yaml --plan-only -o run-plan.yaml)-->  run-plan.yaml
+identity.yaml  --(--identity identity.yaml --environment env.yaml --plan-only -o run-plan.yaml)-> run-plan.yaml
+run-plan.yaml  --(--spec run-plan.yaml --locked --junitxml junit.xml)------------------------->  junit.xml
 ```
 
-`run-spec.yaml` and `run-plan.yaml` share one YAML schema: a plan (`LockedRunSpec`) is a spec
-(`RunSpec`) with every resolvable field populated. Passing `--spec run-spec.yaml` without `--locked`
-resolves missing fields at session start; passing `--spec run-plan.yaml --locked` forbids resolution
-and fails validation if any resolvable field is missing (following Cargo and uv `--locked`
-semantics).
+`run-spec.yaml` (`RunSpec`) and `run-plan.yaml` (`LockedRunSpec`) share one YAML schema: a plan is
+a spec with every resolvable field populated plus `origin: <RunSpec>` preserving the unresolved
+input spec. Passing `--spec run-spec.yaml` without `--locked` (or passing `--identity FILE`)
+resolves missing fields at session start; passing `--spec run-plan.yaml --locked` forbids
+resolution and fails validation if any resolvable field is missing or if `plan.fulfills(plan.origin)`
+fails.
+
+Slot capabilities are passed separately via `--environment environment.yaml` rather than embedded
+in `run-spec.yaml` or `run-plan.yaml`:
 
 ```yaml
+# environment.yaml (passed via --environment during --plan-only / collection)
+host:
+  arch: amd64
+target:
+  arch: amd64
+  features:
+    - k8s-api
+    - s3-api
+neighbor:                           # omitted/null when topology == single-model
+  arch: amd64
+  features:
+    - lxd-api
+```
+
+```yaml
+# run-spec.yaml (unresolved) / run-plan.yaml (locked, with origin + resolved fields)
 version: 1                          # optional (default: 1)
 topology: cross-model               # optional (default: single-model) | cross-model | cross-controller
 suite_commit: 1a2b3c4d5e6f...       # resolvable (filled by --plan-only; required by --locked)
-
-offered:                            # optional slot constraints for --plan-only; preserved in plan
-  host:
-    arch: amd64
-  target:
-    arch: amd64
-    features:
-      - k8s-api
-      - s3-api
-  neighbor:                         # omitted/null when topology == single-model
-    arch: amd64
-    features:
-      - lxd-api
+origin:                             # resolvable (unresolved RunSpec embedded in run-plan.yaml; required by --locked)
+  ...
 
 host:                               # resolvable (filled by --plan-only; required by --locked)
   arch: amd64
@@ -146,26 +247,30 @@ tests:                              # optional unordered goal filter (null/omitt
   - test_deploy
 ```
 
-Validation and planning rules:
+Validation, planning, and JUnit rules:
 
-- **Model split (`BaseRunSpec`).** In v1, `RunSpec(BaseRunSpec)` rejects pre-filled plan-only fields
-  (`suite_commit`, `host`, `*.juju_version`, `*.deployment`, `target.downgrade_revision`, and
-  `neighbor.{arch, juju, base}`), while `LockedRunSpec(BaseRunSpec)` requires them. On
+- **Model split (`BaseRunSpec`) and `origin` fulfillment.** In v1, `RunSpec(BaseRunSpec)` rejects
+  pre-filled plan-only fields (`suite_commit`, `origin`, `host`, `*.juju_version`, `*.deployment`,
+  `target.downgrade_revision`, and `neighbor.{arch, juju, base}`), while
+  `LockedRunSpec(BaseRunSpec)` requires them and validates `plan.fulfills(plan.origin)`. On
   `LockedRunSpec`, `"downgrade_revision" in target.model_fields_set` distinguishes an explicit
   `downgrade_revision: null` (no downgrade candidate exists) from an omitted field; in
-  `single-model`, `offered.neighbor`, `neighbor.features`, and `neighbor.deployment` must be `None`.
+  `single-model`, `neighbor.features` and `neighbor.deployment` must be `None`.
+- **`--identity FILE` vs `--spec FILE [--locked]`.** `--identity` and `--spec` are mutually
+  exclusive (`--identity` cannot be combined with `--locked`). Passing `--identity FILE` parses
+  `CharmTestIdentity` and runs `RunSpec.from_identity()` internally; when combined with
+  `--plan-only`, `run-plan.yaml` embeds that reconstructed `RunSpec` as `origin`.
 - **Capability `features` and `s3-api`.** Because `arch`, `juju`, `juju_version`, and `base` are
   typed fields, `features` lists contain only capability and service names (`k8s-api`, `lxd-api`,
-  `o7k-api`, `s3-api`), with at most one substrate per role. `s3-api` is valid in both specs and
-  plans: an unresolved spec may request `[k8s-api]`, `offered.target.features` advertises
-  `[k8s-api, s3-api]`, and `--plan-only` updates `target.features` (and `neighbor.features` when
-  `topology != "single-model"`) in `run-plan.yaml` to the solved bundle's required capability
-  features (e.g. `[k8s-api, s3-api]`), which `.github/actions/setup-environment/setup-local` reads
-  directly.
+  `o7k-api`, `s3-api`), with at most one substrate per role. An unresolved spec may request
+  `[k8s-api]`, `--environment` advertises `[k8s-api, s3-api]`, and `--plan-only` updates
+  `target.features` (and `neighbor.features` when `topology != "single-model"`) in `run-plan.yaml`
+  to the solved bundle's required capability features (e.g. `[k8s-api, s3-api]`), which
+  `.github/actions/setup-environment/setup-local` reads directly.
 - **Juju resolution and `major.minor` check.** `--plan-only` queries Snap Store
   `/v2/snaps/info/juju` once to resolve `(role.juju, role.arch)` for `host` (`host.arch` from
-  `offered.host.arch` or `dpkg --print-architecture`; `host.juju` from `target.juju`), `target`,
-  and `neighbor`, populating `host.{juju_version, juju_revision}` and `{target, neighbor}.juju_version`
+  `--environment` or `dpkg --print-architecture`; `host.juju` from `target.juju`), `target`, and
+  `neighbor`, populating `host.{juju_version, juju_revision}` and `{target, neighbor}.juju_version`
   and enforcing equal `major.minor` across all three (allowing patch differences across
   architectures). `--locked` installs `host.juju_revision` (`snap download juju --revision=<rev>`,
   `snap ack`, `snap install`, hold refreshes) when managing snaps, or verifies `juju version`
@@ -176,95 +281,27 @@ Validation and planning rules:
   resolves `downgrade_revision: null` with a log warning; if `--test-observer-api` is configured
   (`test-scheduler`), TO 5xx or network errors exit 7 (`PLAN_ERROR_EXIT_CODE`) so transient TO
   outages remain queued rather than locking `null`.
-- **Pure JUnit output.** `--plan-only` failure JUnits contain zero test cases and only
-  `charm_qa:planning:failure:*` `<testsuite>` properties (raw strings; exit 6 when rejected, exit 7
-  on planner/infrastructure error, per ADR 0002 in
-  [canonical/test-scheduler#169](https://github.com/canonical/test-scheduler/pull/169)). Suite runs
-  emit test cases and runtime/failure diagnostics (`charm_qa:failure:*`, etc.). `pytest` never
-  reads or writes `CharmTestIdentity`.
-
-### `CharmTestIdentity` and Test Observer Mapping
-
-`charm_test_reporter` represents an execution's unresolved identity as `CharmTestIdentity`
-(`dict[str, str]`), formed by **dot-collapsing** the spec's identity fields (scalars stringified;
-`*.features` sorted and comma-joined, omitted when empty; `topology` defaulted to `single-model`
-when `neighbor` is present). Execution mechanics (`version`, `offered`, `tests`, `suite_commit`,
-`host.*`, `*.application`, `*.juju_version`, `*.deployment`, and `target.downgrade_revision`) are
-excluded.
-
-| Key | Source / Rule |
-| --- | --- |
-| `topology` | `single-model` \| `cross-model` \| `cross-controller` (omitted when absent on unit-test specs) |
-| `target.charm`, `target.channel`, `target.revision` | Required across all producers |
-| `target.version` | Optional; defaults to `target.revision` when omitted |
-| `target.arch` | Required in Charm QA; defaults to `amd64` on non-Charm-QA specs |
-| `target.juju`, `target.base`, `target.features` | Required in Charm QA; optional on non-Charm-QA specs |
-| `target.endpoint`, `target.role`, `target.interface` | Required in Charm QA (`role`: `provider` \| `requirer`) |
-| `neighbor.charm`, `neighbor.endpoint` | Required in Charm QA |
-| `neighbor.features` | Comma-sorted; present in `cross-model` / `cross-controller` when non-empty |
-| `neighbor.channel`, `neighbor.revision` | Included only when explicitly pinned in the input spec |
-| `source` | `<owner>/<repo>` for maintainer runs; omitted for SQA |
-| `test_plan` | Explicit for non-Charm-QA runs (`integration/` prefix reserved for Charm QA); omitted for Charm QA (derived below) |
-
-**Producer-only immutability.** `CharmTestIdentity` is written **once** when creating the execution:
-`PUT /v1/test-executions/start-test` followed by `PATCH /v1/test-executions/{id}` over one
-keep-alive client, writing `charm_qa:identity:<key>: [<value>]` to `execution_metadata` (validating
-`<key>` <= 182 characters and non-empty `<value>` <= 200 characters). In Charm QA workflows, only
-the execution creator (`CharmTestProducerWorkflow` in SQA, or `charm-test-reporter start` /
-`report --spec run-spec.yaml` in maintainer CI) writes `CharmTestIdentity`. Planning
-(`--plan-only`), execution (`--locked`), and result uploads never recompute or modify it, so
-plan-resolved fields (such as `s3-api` added to `run-plan.yaml`'s `target.features` or resolved
-neighbor revisions) never append second values to TO's add-only `execution_metadata`.
-
-**Projection to Test Observer (`CharmTestIdentity -> TO`).**
-
-- **Artefact and build.** `family="charm"`, `name=target.charm`, `revision=int(target.revision)`,
-  `version=target.version` (or `target.revision`), `track`/`stage`/`branch` parsed from
-  `target.channel`, and `arch=target.arch`.
-- **Test plan.** Explicit `test_plan` when set; otherwise
-  `integration/<provider_charm>:<endpoint>/<interface>/<requirer_charm>:<endpoint>` ordered directly
-  from `target.role` (`provider` vs `requirer`) with no Charmhub lookup.
-- **Environment name.** Substrate capability maps `k8s-api` -> `kubernetes`, `lxd-api` -> `lxd`,
-  and `o7k-api` -> `openstack` (non-substrate service capabilities such as `s3-api` are ignored in
-  the environment name). Tokens render in order: `juju:<target.juju>` (when set), `<os>:<series>`
-  from `target.base` `<os>@<series>` (when set), and the topology token (`<target_sub>` for
-  `single-model`, `cmr/<target_sub>/<neighbor_sub>` for `cross-model`,
-  `ccr/<target_sub>/<neighbor_sub>` for `cross-controller`, when substrate is set). This reproduces
-  all existing SQA charm environment names byte-for-byte. When `source` is set, the name is
-  prefixed with `source:<owner>/<repo>` (space-separated when environment tokens follow, or
-  `source:<owner>/<repo>` alone when a unit-test spec sets none), failing validation if the result
-  exceeds TO's 200-character `Environment.name` limit.
-
-**Extraction and reruns (`TO -> CharmTestIdentity -> run-spec.yaml`).**
-
-- `charm_test_reporter` reads `charm_qa:identity:<key>` from `execution_metadata` when present,
-  rejecting any key whose value list has `len != 1`.
-- For pre-cutover SQA executions without `charm_qa:identity:*`, it reconstructs `CharmTestIdentity`
-  losslessly from `(artefact, artefact_build, environment, test_plan)` (`environment.architecture`
-  supplies `target.arch`; on self-integrations where `provider.charm == requirer.charm`, `target`
-  takes the `provider` side deterministically).
-- Uncollapsing `CharmTestIdentity` on `.` (`*.revision` -> `int`, `*.features` -> `list[str]`)
-  yields `run-spec.yaml` directly. `test-scheduler` attaches `offered` for a candidate slot and
-  invokes `pytest --spec run-spec.yaml --plan-only --plan-output run-plan.yaml`.
-- Before slot matching, `test-scheduler` deletes pending rerun requests where `CharmTestIdentity`
-  has `source` set (or `environment.name` starts with `source:`) or `test_plan` does not start with
-  `integration/`, ensuring external and unit-test executions are never scheduled or marked
-  unschedulable by SQA.
+- **Self-describing CIT JUnit.** In `pytest_configure`, CIT computes
+  `(spec.origin or spec).to_identity()` and writes `charm_qa:identity:*` `<testsuite>` properties
+  into `junit.xml`, ensuring resolved plan fields (such as `s3-api` or resolved neighbor revisions)
+  never leak into identity. `--plan-only` failure JUnits contain zero test cases,
+  `charm_qa:identity:*`, and `charm_qa:planning:failure:*` `<testsuite>` properties (exit 6 when
+  rejected, exit 7 on planner/infrastructure error, per ADR 0002 in
+  [canonical/test-scheduler#169](https://github.com/canonical/test-scheduler/pull/169)).
 
 ### The Token Decides the Role
 
-`charm-test-reporter` calls `GET /v1/applications/me` and checks the application name against a
-list of SQA applications in the tool:
+`charm-test-reporter` calls `GET /v1/applications/me` and checks the application name against the
+hardcoded SQA application name (`solutions-qa`):
 
-| Role | `source` in `CharmTestIdentity` | Allowed Execution Target |
+| Role | TO `Environment.name` Prefix | Allowed Execution Target |
 | --- | --- | --- |
-| SQA | Omitted (unprefixed SQA environment) | Pre-created `--execution-id ID`, or a newly started execution |
-| Maintainer | `<owner>/<repo>` (`source:<owner>/<repo>` environment) | Newly started execution (plus follow-up commands using its `--execution-id` or `--state-file`) |
+| `sqa` | None (unprefixed SQA environment) | Pre-created `--execution-id ID`, or a newly started execution |
+| `external` | `source:external` | Newly started execution (plus follow-up commands using its `--execution-id`) |
 
-Maintainers get `source` from CI detection (`GITHUB_REPOSITORY`) or `--source OWNER/REPO`.
-`--expect-role {sqa,maintainer}` fails with exit code 2 if the token resolves to the wrong role, so
-`charm-testing.yaml` cannot accidentally create maintainer executions. `rerun` is restricted to SQA
-tokens because `test-scheduler` deletes `source:` reruns.
+`--expect-role {sqa,external}` fails with exit code 2 if the token resolves to the wrong role, so
+`charm-testing.yaml` and `test-scheduler` cannot accidentally create external executions. `rerun`
+is restricted to `sqa` tokens because `test-scheduler` deletes `source:` reruns.
 
 **This is not a security control.** Any token with `change_test` can write to any execution by
 calling TO directly. True isolation requires TO to scope application tokens (for example to an
@@ -275,28 +312,30 @@ Because `/v1/applications/me` returns the API key, the tool never logs that resp
 
 ```text
 usage: charm-test-reporter [-h] [--version] [--api-url URL] [--token TOKEN]
-                           [--dry-run] [--output {text,json}] COMMAND ...
+                           [--dry-run] [--output {text,json,yaml}] COMMAND ...
 
 Report charm test results to Test Observer.
 
 commands:
   start      claim an SQA execution (--execution-id) or create/reuse one from
-             --spec / -i, mark IN_PROGRESS, optionally write --state-file
-  report     upload JUnit file(s), attach links, and mark COMPLETED; runs start
-             first when neither --execution-id nor an existing --state-file is given
-  event      append a status event to an execution (--execution-id or --state-file)
-  upload     upload JUnit file(s) to an execution (--execution-id or --state-file)
-  link       add deduplicated links to an execution (--execution-id or --state-file)
-  finish     mark an execution COMPLETED (--execution-id or --state-file)
-  rerun      request a rerun of an execution (--execution-id or --state-file; SQA only)
+             an explicit identity, mark IN_PROGRESS, and print execution id
+  report     upload JUnit file(s), attach links, and mark COMPLETED; starts an
+             execution first when --execution-id is not given (reading identity
+             from explicit flags/--identity or from JUnit charm_qa:identity:*)
+  event      append a status event to an execution (--execution-id)
+  upload     upload JUnit file(s) to an execution (--execution-id)
+  link       add deduplicated links to an execution (--execution-id)
+  finish     mark an execution COMPLETED (--execution-id)
+  rerun      request a rerun of an execution (--execution-id; sqa only)
+  identity   fetch an execution's CharmTestIdentity from TO (--execution-id)
   whoami     print the token's application name and role
   validate   print resolved CharmTestIdentity and TO payloads without writing
 
 global options:
-  --api-url URL          Test Observer API URL [env: TEST_OBSERVER_API]
-  --token TOKEN          Test Observer API token [env: TEST_OBSERVER_TOKEN]
-  --dry-run              print requests instead of sending writes
-  --output {text,json}   output format [default: text]
+  --api-url URL               Test Observer API URL [env: TEST_OBSERVER_API]
+  --token TOKEN               Test Observer API token [env: TEST_OBSERVER_TOKEN]
+  --dry-run                   print requests instead of sending writes
+  --output {text,json,yaml}   output format [default: text]
 
 exit status:
   0  succeeded
@@ -305,46 +344,67 @@ exit status:
   3  Test Observer request failed
 ```
 
-Target selection and producer workflows:
+Identity input and producer workflows:
 
-- **Execution targeting precedence.** Follow-up commands (`event`, `upload`, `link`, `finish`,
-  `rerun`, and `report` on an already-started run) accept both `--execution-id ID` and
-  `--state-file FILE`, with `--execution-id` taking precedence when both are supplied. `start` and
-  `report` also accept `--ci-link URL`, repeatable `--link LABEL=URL`, `--source OWNER/REPO`
-  (maintainers), and `--expect-role {sqa,maintainer}`; `report` adds `--fail-on-test-failure`.
-- **SQA Charm QA (`charm-testing.yaml`).** `test-scheduler` creates the execution and writes
-  `charm_qa:identity:*` beforehand, then passes `execution_id` and `run-plan.yaml` to the workflow.
-  Every workflow step passes `--execution-id "$EXECUTION_ID" --expect-role sqa` directly; neither
-  `run-spec.yaml` nor a state file is needed on the runner.
+- **Identity inputs (no `--spec`, `--state-file`, or `--source`).** Commands that accept an
+  identity (`start`, `report`, `validate`) take either `--identity FILE` (`-` for stdin) or core
+  flags (`--charm`, `--channel`, `--revision`, `--arch`, `--version`, `--test-suite`) plus
+  repeatable `-i/--extra KEY=VALUE`. For `report`, when neither `--execution-id` nor explicit
+  identity options are given, the reporter reads `charm_qa:identity:*` directly from `junit.xml`.
+  If both an explicit identity (or `--execution-id`) and `charm_qa:identity:*` in `junit.xml` are
+  present, the reporter verifies they match and exits 2 on mismatch. `start` and `report` also
+  accept `--ci-link URL`, repeatable `--link LABEL=URL`, and `--expect-role {sqa,external}`;
+  `report` adds `--fail-on-test-failure`.
+- **Update monitor (`CharmTestProducerWorkflow` in `test-scheduler`).** Generates `RunSpec`s, runs
+  the `mise` task wrapping `charm_integration_testing`'s module entry point once in batch (multi-doc
+  YAML stdin -> `CharmTestIdentity` YAML documents on stdout; zero network calls), invokes
+  `mise run charm-test-reporter -- start --identity - --expect-role sqa --output json` per identity
+  (preserving per-test Temporal retry granularity since `ci_link=None` is non-idempotent), and
+  calls `mark_reruns_silently`.
+- **Dispatcher (`CharmTestDispatcherWorkflow` in `test-scheduler`).** Polls pending reruns with its
+  internal TO client, extracts `CharmTestIdentity` via
+  `mise run charm-test-reporter -- identity --execution-id ID --output yaml`, deletes pending
+  reruns where `environment.name` starts with `source:` or
+  `test_suite != "charm-integration-testing"` (or non-`integration/` test plan on legacy
+  executions), creates a fresh execution via
+  `mise run charm-test-reporter -- start --identity identity.yaml --expect-role sqa --output json`
+  when `rerun.test_execution.ci_link is not None`, runs planning via `mise` with
+  `pytest --identity identity.yaml --environment environment.yaml --plan-only -o run-plan.yaml --junitxml plan.xml`,
+  and reports planning JUnit, status events, and ADR 0002's compatibility `test_build_bundle` via
+  `mise run charm-test-reporter`.
+- **SQA Charm QA (`charm-testing.yaml`).** Receives `execution_id` and `run-plan.yaml` from the
+  dispatcher, runs `pytest --spec run-plan.yaml --locked --junitxml junit.xml`, and passes
+  `--execution-id "$EXECUTION_ID" --expect-role sqa` to `mise run charm-test-reporter` in every
+  reporting step.
 - **Maintainer Charm QA.** One-shot after running the suite:
-  `charm-test-reporter report --spec run-spec.yaml junit.xml --link "Logs=$LOG_URL"` (or two-step
-  `start --spec run-spec.yaml --state-file to.json` before `--plan-only`, then
-  `report --state-file to.json junit.xml`).
+  `pytest --spec run-spec.yaml --junitxml junit.xml` followed by
+  `charm-test-reporter report junit.xml --link "Logs=$LOG_URL"` (reads `charm_qa:identity:*`
+  straight from `junit.xml`).
 - **Maintainer unit and functional tests (arbitrary JUnit).** Standard JUnit XML from `pytest`,
-  `tox`, or other runners needs no `charm_qa:*` JUnit properties. Callers pass either a minimal
-  spec YAML (`test_plan: unit` plus `target: {charm, channel, revision, ...}`) via `--spec` or
-  repeatable `-i/--identity KEY=VALUE` flags:
-  `charm-test-reporter report -i target.charm=postgresql-k8s -i target.channel=16/edge -i target.revision=495 -i test_plan=unit junit.xml`.
+  `tox`, or other runners needs no `charm_qa:*` properties:
+  `charm-test-reporter report junit.xml --charm postgresql-k8s --channel 16/edge --revision 495 --arch amd64 --test-suite unit -i runner=github`.
 
 ### Behaviour
 
 - **Execution reuse per CI attempt.** TO's `start-test` reuses an execution by `ci_link`. For
   reporter-created executions, the default `ci_link` is the CI job attempt URL (for example GitHub's
-  `.../runs/<id>/attempts/<n>`) plus `#to-<hash12>` over `(source, CharmTestIdentity)` (enforcing
+  `.../runs/<id>/attempts/<n>`) plus `#to-<hash12>` over `(role, CharmTestIdentity)` (enforcing
   TO's 200-character limit). Matrix legs in one workflow run therefore get distinct executions,
   retrying the reporter within the same attempt reuses its execution, and a new CI attempt creates
   a new execution. After `start-test`, the reporter verifies the returned execution's artefact,
   environment, test plan, and `charm_qa:identity:*` match the request and exits 2 on any mismatch.
-- **Results.** `upload` posts JUnit XML verbatim to `POST /v1/test-executions/{id}/junit` (merge
-  mode, which accepts zero-testcase planning JUnits and upserts test cases). Test case names are
-  never rewritten, preserving ADR 0002's `test_build_bundle` contract.
+- **Results and external properties.** `upload` rewrites any `<testsuite>` `<property>` whose name
+  does not start with `charm_qa:` to `charm_qa:external:<name>` and posts the JUnit XML to
+  `POST /v1/test-executions/{id}/junit` (merge mode, which accepts zero-testcase planning JUnits
+  and upserts test cases). Test case names are never rewritten, preserving ADR 0002's
+  `test_build_bundle` contract.
 - **Links.** Because TO does not deduplicate links
   ([canonical/test_observer#1013](https://github.com/canonical/test_observer/issues/1013)), `link`
   fetches existing `(label, url)` pairs first and posts only missing ones. Callers pass log URLs
   explicitly; the reporter never constructs Swift or GitHub artifact URLs.
 - **Events, finish, and CI detection.** Events append on each call; `finish` (`COMPLETED`, letting
   TO derive `PASSED` or `FAILED`) and `rerun` are idempotent. GitHub Actions auto-populates
-  `--source` and `--ci-link`; other CI systems pass them explicitly.
+  `--ci-link`; other CI systems pass it explicitly.
 
 ### `charm-testing.yaml` After the Change
 
@@ -362,14 +422,16 @@ The workflow no longer parses JUnit XML, and `.github/actions/test-observer/*` a
 
 ## Deferred from v1 (Out of Scope)
 
+1. **`suite_ref` and `charm_qa:plan:*` metadata.** Recording resolved plan metadata or suite git
+   refs in JUnit / TO execution metadata is deferred.
 1. **Partial / half-locked specs.** Allowing unlocked `--spec` to preserve caller-supplied plan
-   fields while resolving only omitted ones; v1 accepts either a fresh `RunSpec` or a complete
-   `--locked` `LockedRunSpec`.
+   fields while resolving only omitted ones; v1 accepts either a fresh `RunSpec` (or `--identity`)
+   or a complete `--locked` `LockedRunSpec`.
 1. **Test-goal filters in `CharmTestIdentity`.** Preserving `tests` across TO reruns is deferred;
    v1 `CharmTestIdentity` omits `tests`.
 1. **First-class execution identity and execution-level attachment rules in TO.** v1 bridges via
-   `charm_qa:identity:*` in `execution_metadata` and ADR 0002's scheduler-emitted compatibility
-   `test_build_bundle` result.
+   `charm_qa:identity:*` in `execution_metadata`, the temporary `source:external` TO projection
+   shim, and ADR 0002's scheduler-emitted compatibility `test_build_bundle` result.
 1. **Unpublished / local charms** ([SQT-1398](https://warthogs.atlassian.net/browse/SQT-1398)).
    TO currently requires an integer Charmhub `revision` on charm builds; reporting against
    unpublished commits awaits optional `revision` support in TO.
@@ -386,21 +448,25 @@ Follow-ups coordinated with this ADR:
 
 - **ADRs 0000-0002**
   ([canonical/test-scheduler#169](https://github.com/canonical/test-scheduler/pull/169)): adopt
-  `CharmTestIdentity` via `charm_test_reporter` + `test_observer_client`, unified
-  `run-spec.yaml` -> `run-plan.yaml` (`--spec FILE [--locked]`), `offered:` inside `run-spec.yaml`
-  for `--plan-only`, pre-matching deletion of `source` / non-`integration/` reruns, and `major.minor`
-  Juju checks across `host`, `target`, and `neighbor`.
+  `mise`-managed CLI invocation in the cloned CIT `main` checkout (zero Python imports from this
+  repo), `CharmTestIdentity`, `pytest --identity FILE --environment environment.yaml --plan-only`,
+  `LockedRunSpec.origin`, pre-matching deletion of `source:` / non-`charm-integration-testing`
+  reruns, and `major.minor` Juju checks across `host`, `target`, and `neighbor`.
 - **ADR 0003**
   ([canonical/test-scheduler#183](https://github.com/canonical/test-scheduler/pull/183)) and
   [canonical/test-scheduler#185](https://github.com/canonical/test-scheduler/pull/185): align with
-  `charm_qa:identity:*`, `source:<owner>/<repo>` environment rendering, and pre-matching rerun
+  the three execution parts, `source:external` TO shim, `charm_qa:external:*` rewriting,
+  multi-value `<testsuite>` property accumulation, `charm_qa:identity:*`, and pre-matching rerun
   deletion.
 - [#1328](https://github.com/canonical/charm-integration-testing/pull/1328): replace `--run-spec`
-  with `--spec FILE` + `--locked` backed by `BaseRunSpec` / `RunSpec` / `LockedRunSpec`.
+  with `--spec FILE [--locked]`, `--identity FILE`, and `--environment FILE`, backed by
+  `BaseRunSpec` / `RunSpec` / `LockedRunSpec` (`origin` + `plan.fulfills(plan.origin)`),
+  self-describing JUnit emission, and the `mise`-wrapped `RunSpec -> CharmTestIdentity` module
+  entry point.
 - [#1459](https://github.com/canonical/charm-integration-testing/pull/1459): rebase `--plan-only`
-  onto unified `RunSpec` -> `LockedRunSpec` (Snap Store Juju resolution, `BundleBuilder` capability
-  `features` including `s3-api`, `downgrade_revision` via `TestObserverClient`, and raw-string
-  `charm_qa:planning:failure:*` JUnit properties).
+  onto unified `RunSpec` -> `LockedRunSpec` + `--environment environment.yaml` (Snap Store Juju
+  resolution, `BundleBuilder` capability `features` including `s3-api`, `downgrade_revision` via
+  `TestObserverClient`, and raw-string `charm_qa:planning:failure:*` JUnit properties).
 - [#1414](https://github.com/canonical/charm-integration-testing/issues/1414): install the pinned
   `host.juju_revision` snap during setup (mise cannot pin snap revisions, per
   [#1438](https://github.com/canonical/charm-integration-testing/pull/1438)).
@@ -410,13 +476,15 @@ Follow-ups coordinated with this ADR:
 
 ## Consequences
 
-- One YAML schema serves both human-authored specs and machine-locked plans (`--spec FILE [--locked]`).
-- `pytest` remains completely decoupled from Test Observer execution identity; JUnit stays pure
-  test and failure output.
-- `CharmTestIdentity` is dot-collapsed directly from the spec, written once by the producer, and
-  round-trips losslessly for reruns while keeping all existing SQA TO environment and test-plan
-  names unchanged.
-- Both `test-scheduler` and external maintainers share `charm_test_reporter` and
-  `test_observer_client` without pulling in Juju or suite dependencies.
+- `charm_test_reporter` stays suite-agnostic and lightweight, serving SQA, maintainer Charm QA, and
+  arbitrary unit/functional JUnit tests without knowing about `RunSpec`.
+- `test-scheduler` imports nothing from this repository and executes every conversion, planning,
+  and reporting step via `mise` inside its single cloned CIT `main` checkout, eliminating two-ref
+  drift.
+- `pytest` accepts both `--spec` and `--identity` and emits `charm_qa:identity:*` into JUnit XML,
+  so maintainer Charm QA runs report with `charm-test-reporter report junit.xml` and no repeated
+  identity flags, while `test-scheduler` passes `CharmTestIdentity` straight into `--plan-only`.
+- All temporary TO compatibility logic (legacy SQA environment/test-plan rendering and the
+  `source:external` prefix) is isolated in one projection layer inside `charm_test_reporter`.
 - Until TO scopes application tokens and makes charm `revision` optional, SQA write isolation
   depends on token distribution and v1 reporting requires a published Charmhub revision.
