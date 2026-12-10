@@ -37,13 +37,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, linters, and tests
     --provider {application}:{endpoint}
 ```
 
-### Optional Environment Variables
-
-The following environment variables can be set for specific test scenarios:
-
-- `UV_FILE`: Path to a pre-downloaded `uv` binary (will be used when injecting validators, otherwise will be downloaded)
-- `UBUNTU_PRO_TOKEN`: Ubuntu Pro token (required for testing canonical-livepatch-server charms)
-- `KUBECONFIG_<cloud_name>`: Path to kubeconfig for a Kubernetes cloud registered in Juju. One variable per K8s cloud, where hyphens in the cloud name are replaced with underscores (e.g. `KUBECONFIG_microk8s=/home/user/.kube/microk8s.yaml`, `KUBECONFIG_local_k8s=/home/user/.kube/local-k8s.yaml`). Replaces the former single `KUBECONFIG` variable.
+For optional environment variables, see
+[run and debug tests locally](docs/how-to/run-and-debug-tests-locally.rst#optional-environment-variables).
 
 ## Documentation
 
@@ -59,4 +54,6 @@ Juju options like `--juju-cloud`, `--juju-controller`, and
 [`docs/how-to/run-and-debug-tests-locally.rst`](docs/how-to/run-and-debug-tests-locally.rst).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for more information about the
-documentation setup.
+documentation setup, and
+[where documentation goes](CONTRIBUTING.md#where-documentation-goes) for
+which files are written for humans and which for AI agents.

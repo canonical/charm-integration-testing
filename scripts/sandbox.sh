@@ -306,9 +306,9 @@ Environment (.env keys):
   SANDBOX_MCP_CONFIG_FILE  Path to an MCP server config JSON file on the host
 
 Inside an interactive session use skill slash commands:
-  /develop-validator     Develop a new charm integration validator
-  /test-validator        Test an existing validator
-  /review-pr             Review and address pull request feedback
+  /validator-develop     Develop a new charm integration validator
+  /validator-test        Test an existing validator
+  /github-review-pr      Review and address pull request feedback
   /setup-k8s             Set up Canonical k8s substrate
   /setup-lxd             Set up LXD substrate
 

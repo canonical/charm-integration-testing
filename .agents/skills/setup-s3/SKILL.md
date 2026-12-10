@@ -38,7 +38,7 @@ systemd service. No charm, Docker daemon, or shared Swift access is needed.
    underscores in the variable name. Ambient `S3_*` credential variables are not
    used by the suite.
 
-4. Follow [run-charm-tests](../run-charm-tests/SKILL.md) to run the suite.
+4. Follow [test-run](../test-run/SKILL.md) to run the suite.
    Its post-deploy extension finds
    s3-integrator on either substrate and creates a separate bucket per integrator.
    Use the VM address in the config's `S3_ENDPOINT`, not localhost or cluster-only DNS. Confirm

@@ -1,12 +1,14 @@
 Execution Metadata
 ==================
 
-Execution metadata are arbitrary attributes automatically collected during test execution and written to JUnit XML reports as test case properties. These properties provide rich context about test runs, including charm versions, warnings, and failure details.
+Execution metadata are arbitrary attributes automatically collected during test execution and written to JUnit XML reports as test suite properties. These properties provide rich context about test runs, including charm versions, warnings, and failure details.
 
 Overview
 --------
 
-The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and serialized as JSON arrays in JUnit properties, with one property per category containing all unique values.
+The ``execution_metadata`` fixture is available in all tests and provides an ``add(category, value)`` function. Metadata is collected throughout test execution and written to JUnit properties, with one property per unique value recorded by each test. A category appears as a repeated property name, within a test and across tests.
+
+The fixture prefixes every category with ``charm_qa:`` when writing the JUnit property, for example ``charm_qa:charm``. Categories on this page are shown without the prefix.
 
 Normalization
 -------------
@@ -164,6 +166,14 @@ Failure Information
      - Status information for a specific charm when a test times out waiting for Juju. Format: ``application:<status>:<message>``, ``unit:<status>:<message>``, or ``unit_agent:<status>:<message>``. The message portion is normalized.
      - Partial
      - ``application:blocked:Init failed``
+   * - ``failure:migration:status``
+     - The source controller's latest migration status (``juju show-model``) when waiting for a model migration times out. ``not reported by source controller`` when no status is available or the lookup fails.
+     - Yes
+     - ``aborted, removing model from target controller: model data transfer failed, failed to migrate binaries: ...``
+   * - ``failure:migration:cause``
+     - Each ``: ``-separated component of the source migration status, or ``migration status lookup failed: <error>`` if the lookup fails. Not recorded when no status or lookup error is available.
+     - Yes
+     - ``model <UUID> has been removed``
    * - ``failure:cli:cmd``
      - The command that failed when a test fails due to a CLI error. Contains the command string.
      - Yes
@@ -312,16 +322,35 @@ Execution metadata is written to JUnit XML files as properties:
 
 .. code-block:: xml
 
-    <testcase name="test_example">
+    <testsuite name="pytest">
         <properties>
-            <property name="charm" value="[&quot;postgresql&quot;, &quot;vault&quot;]"/>
-            <property name="charm:postgresql:revision" value="[&quot;123&quot;]"/>
-            <property name="integration" value="[&quot;postgresql:db/postgresql/app:database&quot;]"/>
-            <property name="warning:message" value="[&quot;DeprecationWarning: ...&quot;]"/>
+            <property name="charm_qa:charm" value="postgresql"/>
+            <property name="charm_qa:charm" value="vault"/>
+            <property name="charm_qa:charm:postgresql:revision" value="123"/>
+            <property name="charm_qa:integration" value="postgresql:db/postgresql/app:database"/>
+            <property name="charm_qa:warning:message" value="DeprecationWarning: ..."/>
         </properties>
-    </testcase>
+    </testsuite>
 
-The values are JSON-encoded arrays to support multiple values per category.
+Values are written as is, not JSON-encoded. Test Observer's JUnit endpoint stores each property as one value of the category named by the property.
+
+.. _execution-metadata-test-observer:
+
+In Test Observer
+~~~~~~~~~~~~~~~~
+
+CI posts suite and test case properties to the Test Observer test execution
+under their JUnit names, which already carry the ``charm_qa:`` prefix, for
+example ``charm_qa:charm:postgresql:revision``. Values are merged across properties,
+so the metadata describes the whole execution rather than one test result. An
+attachment rule that matches execution metadata matches every result in a
+matching execution unless it also filters by test case or result status.
+
+The tested charm revision is the artefact version. Its
+``charm:<name>:revision`` values also include the older revision that
+downgrade tests deploy, for example ``["287", "301"]`` for revision 301. A run
+that fails before the model has applications records no
+``charm:<name>:revision`` values.
 
 Implementation Details
 ----------------------

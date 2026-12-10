@@ -684,7 +684,10 @@ class TestValidatorInjectorExtension:
             extension.persistence_state = {key: PersistenceState(id=1, ref=2, token=TEST_TOKEN)}
 
             # WHEN the model is migrated
-            extension.post_migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            extension.post_migrate_model(
+                JujuModelHandle(model="mymodel", controller="source-ctrl"),
+                JujuModelHandle(model="mymodel", controller="target-ctrl"),
+            )
 
             # THEN the key now points at the target controller
             assert extension.persistence_state == {
@@ -701,7 +704,10 @@ class TestValidatorInjectorExtension:
             }
 
             # WHEN the model is migrated
-            extension.post_migrate_model("mymodel", "source-ctrl", "target-ctrl")
+            extension.post_migrate_model(
+                JujuModelHandle(model="mymodel", controller="source-ctrl"),
+                JujuModelHandle(model="mymodel", controller="target-ctrl"),
+            )
 
             # THEN only the migrated model's key moved
             assert extension.persistence_state == {

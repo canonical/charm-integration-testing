@@ -77,6 +77,13 @@ Model
      - no
      - ``3/stable``
      - Juju snap channel for version resolution.
+   * - ``features``
+     - no
+     - --
+     - Offered features for this model, including exactly one of ``k8s-api``,
+       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
+       concrete ``juju=<version>``. When provided, these replace ``platform``,
+       ``arch``, and ``juju`` for the build.
    * - ``controller``
      - no
      - --

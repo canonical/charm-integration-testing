@@ -523,6 +523,7 @@ class BundleBuilder:
                     ubuntu_arch=model.arch,
                     juju_version=model.juju_version,
                     platform=model.platform,
+                    features=model.features,
                     ubuntu_version=ubuntu_version,
                 )
             except CharmReleaseNotFoundException:
@@ -906,6 +907,7 @@ class BundleBuilder:
             ubuntu_version=app.base,
             juju_version=model.juju_version,
             platform=model.platform,
+            features=model.features,
             charm_branch=app.channel.branch if app.channel else None,
         )
 

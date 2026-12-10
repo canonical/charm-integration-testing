@@ -95,6 +95,7 @@ class CharmhubClient:
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         token = self.timeline.on(f"charm/{charm_name}")
         try:
@@ -115,6 +116,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track=charm_track, risk=charm_risk, branch=charm_branch or ""),
                     charm_revision=charm_revision,
                     ubuntu_version=ubuntu_version,
@@ -125,6 +127,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_track=charm_track,
                     charm_branch=charm_branch,
                     charm_revision=charm_revision,
@@ -136,6 +139,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track="", risk=charm_risk, branch=charm_branch or ""),
                     charm_revision=charm_revision,
                     ubuntu_version=ubuntu_version,
@@ -146,6 +150,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_revision=charm_revision,
                     ubuntu_version=ubuntu_version,
                 )
@@ -155,6 +160,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track=charm_track, risk=charm_risk, branch=charm_branch or ""),
                     ubuntu_version=ubuntu_version,
                 )
@@ -164,6 +170,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_track=charm_track,
                     charm_branch=charm_branch,
                     ubuntu_version=ubuntu_version,
@@ -174,6 +181,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track="", risk=charm_risk, branch=charm_branch or ""),
                     ubuntu_version=ubuntu_version,
                 )
@@ -183,6 +191,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     ubuntu_version=ubuntu_version,
                 )
         finally:
@@ -377,7 +386,13 @@ class CharmhubClient:
             platforms=self._get_charm_platforms(charm_name, channel, metadata, ubuntu_version),
         )
 
-    def _ensure_compatibility(self, charm: Charm, juju_version: JujuVersion | None, platform: str | None) -> Charm:
+    def _ensure_compatibility(
+        self,
+        charm: Charm,
+        juju_version: JujuVersion | None,
+        platform: str | None,
+        features: frozenset[str] | None = None,
+    ) -> Charm:
         request = ReleaseRequest(
             charm_name=charm.name,
             architecture=charm.ubuntu_arch,
@@ -396,13 +411,10 @@ class CharmhubClient:
                     supported_platforms=tuple(supported_platforms),
                 )
 
-        if juju_version is None and platform is None:
+        if juju_version is None and platform is None and features is None:
             return charm
-        features = (
-            _PLATFORM_FEATURES[platform]
-            if platform is not None and platform in _PLATFORM_FEATURES
-            else frozenset(["juju"])
-        )
+        if features is None:
+            features = _PLATFORM_FEATURES.get(platform or "", frozenset(["juju"]))
         if not charm.assumes.satisfied_by(juju_version, features):
             raise AssumesMismatchError(
                 request=request,
@@ -420,6 +432,7 @@ class CharmhubClient:
         charm_channel: CharmChannel,
         charm_revision: int,
         ubuntu_version: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         # Get refresh info for revision
         refresh_info = self._get_revision_refresh_info(charm_name, charm_revision)
@@ -476,6 +489,7 @@ class CharmhubClient:
             ),
             juju_version=juju_version,
             platform=platform,
+            features=features,
         )
 
     def _charm_from_store_by_revision(
@@ -486,6 +500,7 @@ class CharmhubClient:
         platform: str | None,
         charm_revision: int,
         ubuntu_version: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         # Get refresh info for revision
         refresh_info = self._get_revision_refresh_info(charm_name, charm_revision)
@@ -555,6 +570,7 @@ class CharmhubClient:
             ),
             juju_version=juju_version,
             platform=platform,
+            features=features,
         )
 
     def _charm_from_store_by_channel(
@@ -565,6 +581,7 @@ class CharmhubClient:
         platform: str | None,
         charm_channel: CharmChannel,
         ubuntu_version: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         # Get default ubuntu version if not provided
         if not ubuntu_version:
@@ -621,6 +638,7 @@ class CharmhubClient:
             ),
             juju_version=juju_version,
             platform=platform,
+            features=features,
         )
 
     def _charm_from_store_by_track_and_revision(
@@ -633,6 +651,7 @@ class CharmhubClient:
         charm_revision: int,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         attempt_errors: list[CharmReleaseNotFoundException] = []
         for risk in ["stable", "candidate", "beta", "edge"]:
@@ -642,6 +661,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track=charm_track, risk=risk, branch=charm_branch or ""),
                     charm_revision=charm_revision,
                     ubuntu_version=ubuntu_version,
@@ -671,6 +691,7 @@ class CharmhubClient:
         charm_track: str,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         attempt_errors: list[CharmReleaseNotFoundException] = []
         for risk in ["stable", "candidate", "beta", "edge"]:
@@ -680,6 +701,7 @@ class CharmhubClient:
                     ubuntu_arch=ubuntu_arch,
                     juju_version=juju_version,
                     platform=platform,
+                    features=features,
                     charm_channel=CharmChannel(track=charm_track, risk=risk, branch=charm_branch or ""),
                     ubuntu_version=ubuntu_version,
                 )
@@ -705,6 +727,7 @@ class CharmhubClient:
         juju_version: JujuVersion | None,
         platform: str | None,
         ubuntu_version: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         # Get default ubuntu version if not provided
         if not ubuntu_version:
@@ -751,6 +774,7 @@ class CharmhubClient:
             ),
             juju_version=juju_version,
             platform=platform,
+            features=features,
         )
 
     def _get_ubuntu_version_from_bases(

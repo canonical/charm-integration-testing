@@ -28,14 +28,19 @@ runs:
         # Explicitly wrap these things in list
         cat "${junit_xml}" | yq -p=xml -o=json '
           .testsuites.testsuite |= [] + . |
+          .testsuites.testsuite[].properties.property |= [] + . |
           .testsuites.testsuite[].testcase |= [] + . |
           .testsuites.testsuite[].testcase[].properties.property |= [] + .
         ' | jq --compact-output '
           {
             "execution_metadata": (
               [
-                .testsuites.testsuite[].testcase[].properties.property[] |
-                {("charm_qa:" + ."+@name"): (."+@value" | fromjson)}
+                .testsuites.testsuite[] |
+                (
+                  .properties.property[],
+                  .testcase[].properties.property[]
+                ) |
+                {(."+@name"): [."+@value"]}
               ] | reduce .[] as $item (
                 {};
                 reduce ($item | to_entries[]) as $entry (

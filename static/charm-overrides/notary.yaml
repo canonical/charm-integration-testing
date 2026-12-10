@@ -1,0 +1,9 @@
+---
+# Source: https://github.com/canonical/notary-k8s-operator
+# `plugin-config-secret-id` (also required) needs a live Juju secret only available post-deploy,
+# so it's set at runtime by NotaryExtension instead of here.
+overrides:
+  - configs:
+      email: [test@example.com]  # required once acme-certificates is related; machine/src/charm.py::_acme_config_status
+      server: [https://acme-staging-v02.api.letsencrypt.org/directory]  # same; ACME directory URL
+      plugin: [httpreq]  # same; matches the httpreq secret NotaryExtension creates

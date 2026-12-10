@@ -705,6 +705,83 @@ class ModelExistsStub:
 
 
 class TestJubilantBackend:
+    def test_migrate_model_uses_qualified_model_uri(self) -> None:
+        stub = JubilantCliStub()
+        backend = JubilantBackend(JubilantClientStub(client=stub))
+        source = JujuModelHandle(controller="source", model="model", owner="alice")
+
+        backend.migrate_model(source, "destination")
+
+        assert stub.executions == [("migrate", "source:alice/model", "destination")]
+
+    class TestWaitForModelToBeRemoved:
+        def test_ignores_same_named_models_owned_by_other_users(self) -> None:
+            stub = JubilantCliStub(
+                results={
+                    ("models", "-c", "test-controller", "--all", "--format=json"): (
+                        '{"models": [{"name": "other/test-model", "short-name": "test-model"}]}'
+                    )
+                }
+            )
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+            model = JujuModelHandle(controller="test-controller", model="test-model", owner="admin")
+            backend.wait_for_model_to_be_removed(model, timedelta(seconds=1))
+
+        def test_waits_until_model_is_absent(self) -> None:
+            class ModelsStub:
+                def __init__(self) -> None:
+                    self.calls = 0
+
+                def cli(self, *args: str, **kwargs: Any) -> str:
+                    assert args == ("models", "-c", "test-controller", "--all", "--format=json")
+                    self.calls += 1
+                    if self.calls == 1:
+                        return '{"models": [{"name": "admin/test-model", "short-name": "test-model"}]}'
+                    return '{"models": []}'
+
+            stub = ModelsStub()
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+            backend.default_delay = timedelta(0)
+            backend.wait_for_model_to_be_removed(TEST_MODEL, timedelta(seconds=1))
+            assert stub.calls == 2
+
+        def test_times_out_if_source_model_remains(self) -> None:
+            stub = JubilantCliStub(
+                results={
+                    (
+                        "models",
+                        "-c",
+                        "test-controller",
+                        "--all",
+                        "--format=json",
+                    ): '{"models": [{"name": "admin/test-model", "short-name": "test-model"}]}'
+                }
+            )
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+            with pytest.raises(JujuWaitTimeoutError):
+                backend.wait_for_model_to_be_removed(TEST_MODEL, timedelta(milliseconds=10))
+            assert stub.executions
+
+        def test_cli_errors_are_not_treated_as_removal(self) -> None:
+            class FailingModelsStub:
+                def cli(self, *args: str, **kwargs: Any) -> str:
+                    raise jubilant.CLIError(1, ["juju", "models"], "", "controller unavailable")
+
+            backend = JubilantBackend(JubilantClientStub(client=FailingModelsStub()))
+            with pytest.raises(jubilant.CLIError):
+                backend.wait_for_model_to_be_removed(TEST_MODEL, timedelta(seconds=1))
+
+    def test_model_owner_uses_qualified_model_name(self) -> None:
+        class Info:
+            name = "alice/test-model"
+
+        class ModelStub:
+            def show_model(self) -> Info:
+                return Info()
+
+        backend = JubilantBackend(JubilantClientStub(client=ModelStub()))
+        assert backend.model_owner(TEST_MODEL) == "alice"
+
     class TestRemoveUnit:
         def test_removes_a_specific_unit_on_machine_models(self, monkeypatch: pytest.MonkeyPatch) -> None:
             # GIVEN a machine model and a client that records CLI calls
@@ -1498,6 +1575,48 @@ class TestJubilantBackend:
             # WHEN / THEN
             with pytest.raises(JujuWaitTimeoutError):
                 backend.wait_for_removal_of_units(TEST_MODEL, ["my-app"], timeout=timedelta(milliseconds=100))
+
+    class TestModelMigrationStatus:
+        @dataclass
+        class ShowModelStub:
+            migration: str = ""
+            error_stderr: str | None = None
+
+            def show_model(self) -> jubilant.ModelInfo:
+                if self.error_stderr is not None:
+                    raise jubilant.CLIError(1, ["juju", "show-model"], "", self.error_stderr)
+                return jubilant.ModelInfo(
+                    name=MY_MODEL.model,
+                    short_name=MY_MODEL.model,
+                    model_uuid="model-uuid",
+                    model_type="caas",
+                    controller_uuid="controller-uuid",
+                    controller_name=MY_MODEL.controller,
+                    is_controller=False,
+                    cloud="test-cloud",
+                    life="alive",
+                    status=jubilant.modeltypes.ModelStatusInfo(migration=self.migration),
+                )
+
+        @pytest.mark.parametrize(("migration", "expected"), [("aborted: boom", "aborted: boom"), ("", None)])
+        def test_returns_latest_migration_status(self, migration: str, expected: str | None) -> None:
+            stub = self.ShowModelStub(migration=migration)
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+
+            assert backend.model_migration_status(MY_MODEL) == expected
+
+        def test_returns_none_when_model_migrated_away(self) -> None:
+            stub = self.ShowModelStub(error_stderr="ERROR model my-model has been migrated to controller other-ctrl\n")
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+
+            assert backend.model_migration_status(MY_MODEL) is None
+
+        def test_reraises_unrecognized_cli_error(self) -> None:
+            stub = self.ShowModelStub(error_stderr="ERROR connection to controller lost\n")
+            backend = JubilantBackend(JubilantClientStub(client=stub))
+
+            with pytest.raises(jubilant.CLIError):
+                backend.model_migration_status(MY_MODEL)
 
     class TestWaitForModelToExist:
         def test_returns_when_status_succeeds(self) -> None:
