@@ -99,6 +99,7 @@ pytest_plugins = [
     "test_suite.fixtures.charm_source",
     "test_suite.fixtures.controller_spec",
     "test_suite.fixtures.integration_spec",
+    "test_suite.fixtures.plan_only",
     "test_suite.fixtures.chaos_tools",
     "test_suite.fixtures.resource_tracking",
     "test_suite.fixtures.run_spec",
@@ -107,9 +108,9 @@ pytest_plugins = [
 
 
 @pytest.fixture
-def test_observer_api() -> str:
-    """Test Observer API base URL from environment."""
-    value = os.environ.get("TEST_OBSERVER_API")
+def test_observer_api(request: pytest.FixtureRequest) -> str:
+    """Test Observer API base URL from ``--test-observer-api`` or the environment."""
+    value = request.config.getoption("--test-observer-api") or os.environ.get("TEST_OBSERVER_API")
     if not value:
         pytest.skip("Test Observer API URL is not configured (TEST_OBSERVER_API).")
     return value.strip()
@@ -480,6 +481,12 @@ def seed_persistence_state_for_resumed_run(
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--test-observer-api",
+        type=str,
+        default=None,
+        help="Test Observer API base URL (default: the TEST_OBSERVER_API environment variable).",
+    )
     parser.addoption(
         "--log-dir",
         type=str,

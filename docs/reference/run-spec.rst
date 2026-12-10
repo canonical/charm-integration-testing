@@ -46,6 +46,16 @@ Options
    one substrate) of the ``target`` and, unless the topology is
    ``single-model``, the ``neighbor``.
 
+``--plan-only --plan-output FILE``
+   Resolve ``--spec`` or ``--identity`` into a ``LockedRunSpec`` written to
+   ``FILE``, then exit without running tests. Exclusive with ``--locked``.
+   ``--plan-only`` and ``--plan-output`` require each other.
+
+``--test-observer-api URL``
+   Test Observer API base URL, defaulting to ``TEST_OBSERVER_API``. Planning
+   uses it, with ``TEST_OBSERVER_TOKEN``, to resolve ``downgrade_revision``.
+   Passing it without the token is a usage error.
+
 Without ``--spec`` and ``--identity``, the individual charm options
 (``--target-charm``, ``--target-application``, ``--neighbor-endpoint`` and so
 on) and ``--same-controller`` are converted to a spec. They cannot be combined
@@ -74,3 +84,46 @@ stdin:
 .. code-block:: bash
 
    mise run spec-to-identity < run-spec.yaml
+
+Planning a run
+--------------
+
+``--plan-only`` resolves the spec against the ``--environment`` (without one,
+the local host serves every slot) and writes the plan with these fields filled
+in:
+
+* ``origin``: the unresolved spec. The plan must fulfill it, so the pinned
+  ``features`` stay a subset of the plan's.
+* ``host``: ``arch``, ``juju`` (channel), ``juju_version`` and
+  ``juju_revision`` of the Juju snap on the host. The host, target and neighbor
+  must resolve ``juju`` to the same ``major.minor`` version.
+* ``target`` and ``neighbor``: the resolved ``channel``, ``revision``,
+  ``base``, ``juju_version``, ``role``, ``interface``, the capability
+  ``features`` the bundle needs (including ``s3-api`` when required) and the
+  ``deployment`` bundle. The neighbor of a ``single-model`` plan has no
+  ``features`` or ``deployment``.
+* ``target.downgrade_revision``: the newest earlier revision with a passing
+  deploy in Test Observer that is compatible with the environment, or an
+  explicit ``null`` when Test Observer is not configured, the channel has a
+  branch, or no such revision exists.
+
+Exit codes:
+
+``0``
+   The plan was written. No tests ran, and the ``--junitxml`` file, if any,
+   holds the identity properties only.
+
+``4``
+   Invalid input, which retrying cannot fix: bad options, an invalid spec,
+   identity or environment, or ``tests`` that are not in the suite.
+
+``6``
+   The spec cannot be satisfied in this environment. No plan is written. With
+   ``--junitxml``, each reason is a ``charm_qa:planning:failure:<category>``
+   ``<testsuite>`` property, one per reason. Categories include
+   ``unmet_feature``, ``incompatible_constraints``, ``incompatible_juju`` and
+   ``build_bundle``.
+
+``7``
+   A dependency (Snap Store, Charmhub, Test Observer or git) failed. No plan
+   or failure properties are written; retry the run.

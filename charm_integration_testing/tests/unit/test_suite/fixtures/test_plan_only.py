@@ -1,0 +1,603 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from xml.etree import ElementTree
+
+import pytest
+import requests
+import yaml
+from test_observer_client import TestObserverClientError
+from test_suite.fixtures import plan_only
+from test_suite.fixtures.plan_only import PlanDependencies, SnapRelease, SnapStoreJujuReleases
+from test_suite.fixtures.run_spec import LockedRunSpec
+
+from bundle_builder_x import CharmChannel, CharmReleaseNotFoundException, EndpointType
+
+pytest_plugins = ["pytester"]
+
+_TEMPLATES = Path(__file__).parent / "plan_only_templates"
+
+_SPEC = """
+topology: {topology}
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  channel: 14/stable
+  revision: 468
+  arch: amd64
+  juju: 3/stable
+  base: ubuntu@22.04
+  features: [k8s-api]
+  endpoint: database
+  role: provider
+  interface: postgresql_client
+{neighbor}
+tests:
+  - test_deploy
+"""
+
+_NEIGHBOR = """
+neighbor:
+  charm: {charm}
+  endpoint: {endpoint}
+{features}
+"""
+
+_ENVIRONMENT = """
+host: {{arch: amd64}}
+target: {{arch: amd64, features: [k8s-api, s3-api]}}
+{neighbor}
+"""
+
+_NEIGHBOR_ENVIRONMENT = "neighbor: {arch: amd64, features: [k8s-api]}"
+
+
+def _charm(name: str, channel: str, revision: int, endpoint: str, endpoint_type: EndpointType, interface: str) -> Any:
+    return SimpleNamespace(
+        name=name,
+        channel=CharmChannel.model_validate(channel),
+        revision=revision,
+        ubuntu_version="22.04",
+        endpoints={endpoint: SimpleNamespace(type=endpoint_type, interface=interface)},
+    )
+
+
+def _bundle(model: str, applications: dict[str, Any], required_features: frozenset[str]) -> Any:
+    return SimpleNamespace(
+        model=model,
+        applications={name: SimpleNamespace(charm=charm) for name, charm in applications.items()},
+        required_features=required_features,
+        to_dict=lambda: {"applications": {name: {"charm": charm.name} for name, charm in applications.items()}},
+    )
+
+
+class _Solver:
+    def __init__(self, target_features: frozenset[str] = frozenset({"k8s-api"}), error: Exception | None = None):
+        self.target_features = target_features
+        self.error = error
+
+    def build(self, spec: Any) -> Any:
+        if self.error is not None:
+            raise self.error
+        postgresql = _charm("postgresql-k8s", "14/stable", 468, "database", EndpointType.PROVIDES, "postgresql_client")
+        applications = {name: app for model in spec.models for name, app in model.applications.items()}
+        target_name = next(
+            name
+            for name, app in applications.items()
+            if app.charm == "postgresql-k8s" and not name.endswith("-neighbor")
+        )
+        neighbor_names = sorted(set(applications) - {target_name})
+        if not neighbor_names:
+            return SimpleNamespace(bundles=[_bundle("target", {target_name: postgresql}, self.target_features)])
+        neighbor = _charm(
+            "data-integrator", "latest/stable", 12, "postgresql", EndpointType.REQUIRES, "postgresql_client"
+        )
+        if len(spec.models) == 1:
+            applications = {target_name: postgresql, neighbor_names[0]: neighbor}
+            return SimpleNamespace(bundles=[_bundle("target", applications, self.target_features)])
+        return SimpleNamespace(
+            bundles=[
+                _bundle("target", {target_name: postgresql}, self.target_features),
+                _bundle("neighbor", {neighbor_names[0]: neighbor}, frozenset({"k8s-api"})),
+            ]
+        )
+
+
+class _Releases:
+    def __init__(self, versions: dict[tuple[str, str], SnapRelease] | None = None, error: Exception | None = None):
+        self.versions = versions
+        self.error = error
+
+    def resolve(self, channel: str, arch: str) -> SnapRelease:
+        if self.error is not None:
+            raise self.error
+        if self.versions is None:
+            return SnapRelease("3.6.4", 100)
+        try:
+            return self.versions[(channel, arch)]
+        except KeyError:
+            raise plan_only.PlanRejectedError("incompatible_juju", f"juju {channel} has no {arch} release") from None
+
+
+class _CharmStore:
+    def __init__(self, incompatible: frozenset[int] = frozenset()) -> None:
+        self.incompatible = incompatible
+
+    def charm_from_store(
+        self,
+        charm_name: str,
+        features: frozenset[str],
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Any:
+        if charm_revision in self.incompatible:
+            raise CharmReleaseNotFoundException("incompatible")
+        return SimpleNamespace(name=charm_name)
+
+
+class _Observer:
+    def __init__(self, revisions: tuple[int, ...] = (), error: Exception | None = None) -> None:
+        self.revisions = revisions
+        self.error = error
+
+    def iter_historical_revisions_with_passing_deploy(
+        self, charm_name: str, stage: str, current_revision: int, track: str
+    ) -> Iterator[int]:
+        if self.error is not None:
+            raise self.error
+        yield from self.revisions
+
+
+def _dependencies(
+    solver: _Solver | None = None,
+    releases: Any = None,
+    store: _CharmStore | None = None,
+    observer: _Observer | None = None,
+) -> PlanDependencies:
+    @contextmanager
+    def open_observer(_api_url: str, _token: str) -> Iterator[_Observer]:
+        yield observer or _Observer()
+
+    return PlanDependencies(
+        juju_releases=releases or _Releases(),
+        bundle_solver=solver or _Solver(),
+        charm_store=store or _CharmStore(),
+        open_test_observer=open_observer,
+        suite_commit=lambda: "1234567890abcdef",
+    )
+
+
+@pytest.fixture
+def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
+    monkeypatch.delenv("TEST_OBSERVER_API", raising=False)
+    monkeypatch.delenv("TEST_OBSERVER_TOKEN", raising=False)
+    pytester.makeconftest((_TEMPLATES / "conftest.py.template").read_text())
+    pytester.makepyfile(test_collection=(_TEMPLATES / "test_collection.py.template").read_text())
+    return pytester
+
+
+def _write_spec(
+    pytester: pytest.Pytester,
+    topology: str = "single-model",
+    neighbor: str | None = "data-integrator",
+    neighbor_features: bool = False,
+) -> None:
+    neighbor_yaml = ""
+    if neighbor is not None:
+        features = "  features: [k8s-api]" if neighbor_features else ""
+        neighbor_yaml = _NEIGHBOR.format(charm=neighbor, endpoint="postgresql", features=features)
+    pytester.makefile(".yaml", spec=_SPEC.format(topology=topology, neighbor=neighbor_yaml))
+    environment = _ENVIRONMENT.format(neighbor=_NEIGHBOR_ENVIRONMENT if topology != "single-model" else "")
+    pytester.makefile(".yaml", environment=environment)
+
+
+def _plan(
+    project: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    dependencies: PlanDependencies | None = None,
+    *args: str,
+    junit: bool = True,
+) -> tuple[pytest.RunResult, Path, ElementTree.Element | None]:
+    monkeypatch.setattr(plan_only, "_create_dependencies", lambda _config: dependencies or _dependencies())
+    output = project.path / "run-plan.yaml"
+    junit_args = ("--junitxml", str(project.path / "junit.xml")) if junit else ()
+    result = project.runpytest_inprocess(
+        "--spec",
+        "spec.yaml",
+        "--environment",
+        "environment.yaml",
+        "--plan-only",
+        "--plan-output",
+        str(output),
+        *junit_args,
+        *args,
+    )
+    junit_path = project.path / "junit.xml"
+    return result, output, ElementTree.parse(junit_path).getroot() if junit and junit_path.exists() else None
+
+
+def _properties(root: ElementTree.Element | None, prefix: str) -> dict[str, list[str]]:
+    assert root is not None
+    found: dict[str, list[str]] = {}
+    for element in root.iter("property"):
+        name = element.attrib["name"]
+        if name.startswith(prefix):
+            found.setdefault(name, []).append(element.attrib["value"])
+    return found
+
+
+def _load(output: Path) -> LockedRunSpec:
+    return LockedRunSpec.model_validate(yaml.safe_load(output.read_text()))
+
+
+@pytest.mark.parametrize("neighbor", ["data-integrator", "postgresql-k8s", None])
+def test_single_model_plan_round_trips(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, neighbor: str | None
+) -> None:
+    _write_spec(project, neighbor=neighbor)
+
+    result, output, root = _plan(project, monkeypatch)
+
+    assert result.ret == 0
+    plan = _load(output)
+    assert plan.target.downgrade_revision is None
+    assert plan.target.juju_version == "3.6.4"
+    assert plan.host.juju_revision == 100
+    assert plan.suite_commit == "1234567890abcdef"
+    assert plan.neighbor is None or plan.neighbor.deployment is None
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_self_relation_neighbor_is_renamed(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project, neighbor="postgresql-k8s")
+
+    class Solver(_Solver):
+        def build(self, spec: Any) -> Any:
+            assert set(spec.models[0].applications) == {"postgresql", "postgresql-k8s-neighbor"}
+            return super().build(spec)
+
+    _, _, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
+
+
+def test_cross_model_plan_locks_neighbor_deployment(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project, topology="cross-model", neighbor_features=True)
+
+    result, output, _ = _plan(project, monkeypatch)
+
+    assert result.ret == 0
+    plan = _load(output)
+    assert plan.neighbor is not None and plan.neighbor.deployment is not None
+    assert plan.neighbor.features == ["k8s-api"]
+    assert plan.neighbor.role == "requirer"
+
+
+def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec_yaml = _SPEC.format(
+        topology="cross-model",
+        neighbor=_NEIGHBOR.format(charm="data-integrator", endpoint="postgresql", features="  features: [lxd-api]"),
+    )
+    project.makefile(".yaml", spec=spec_yaml)
+    hosted_slot = "{arch: amd64, features: [k8s-api, lxd-api, s3-api]}"
+    (project.path / "environment.yaml").write_text(
+        f"host: {{arch: amd64}}\ntarget: {hosted_slot}\nneighbor: {hosted_slot}\n"
+    )
+    seen_models: dict[str, frozenset[str]] = {}
+
+    class Solver(_Solver):
+        def build(self, spec: Any) -> Any:
+            for model in spec.models:
+                seen_models[model.name] = model.features
+            return super().build(spec)
+
+    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
+
+    assert result.ret == 0
+    assert seen_models["target"] == frozenset({"k8s-api", "s3-api", "arch=amd64", "juju=3.6.4"})
+    assert seen_models["neighbor"] == frozenset({"lxd-api", "s3-api", "arch=amd64", "juju=3.6.4"})
+    plan = _load(output)
+    assert plan.target.features == ["k8s-api"]
+    assert plan.neighbor is not None and plan.neighbor.features == ["lxd-api"]
+
+
+def test_identity_input_with_environment(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    monkeypatch.setattr(plan_only, "_create_dependencies", lambda _config: _dependencies())
+    from test_suite.fixtures.run_spec import RunSpec
+
+    identity = RunSpec.from_file(project.path / "spec.yaml").to_identity()
+    (project.path / "identity.yaml").write_text(yaml.safe_dump(identity.model_dump(mode="json", exclude_none=True)))
+    output = project.path / "plan.yaml"
+
+    result = project.runpytest_inprocess(
+        "--identity", "identity.yaml", "--environment", "environment.yaml", "--plan-only", "--plan-output", str(output)
+    )
+
+    assert result.ret == 0
+    assert _load(output).target.charm == "postgresql-k8s"
+
+
+def test_solved_capability_is_locked_but_not_in_identity(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
+
+    result, output, root = _plan(project, monkeypatch, dependencies)
+
+    assert result.ret == 0
+    plan = _load(output)
+    assert plan.target.features == ["k8s-api", "s3-api"]
+    assert plan.origin.target.features == ["k8s-api"]
+    assert _properties(root, "charm_qa:identity:")["charm_qa:identity:extra:target.features"] == ["k8s-api"]
+
+
+def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    environment = project.path / "environment.yaml"
+    environment.write_text("host: {arch: amd64}\ntarget: {arch: amd64, features: [k8s-api]}\n")
+    dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
+
+    result, output, root = _plan(project, monkeypatch, dependencies)
+
+    assert result.ret == 6
+    assert not output.exists()
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:unmet_feature": ["target requires s3-api, which is not offered"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_rejection_without_junit_keeps_exit_code(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    (project.path / "environment.yaml").write_text("host: {arch: arm64}\ntarget: {arch: arm64, features: [k8s-api]}\n")
+
+    result, output, _ = _plan(project, monkeypatch, junit=False)
+
+    assert result.ret == 6
+    assert not output.exists()
+
+
+def test_architecture_mismatch_records_every_reason(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project, topology="cross-model")
+    (project.path / "environment.yaml").write_text(
+        "host: {arch: arm64}\ntarget: {arch: arm64, features: [k8s-api]}\nneighbor: {arch: amd64, features: [k8s-api]}\n"
+    )
+
+    result, _, root = _plan(project, monkeypatch)
+
+    assert result.ret == 6
+    reasons = _properties(root, "charm_qa:planning:failure:")["charm_qa:planning:failure:incompatible_constraints"]
+    assert len(reasons) == 2
+
+
+def test_unsatisfiable_endpoint_role_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    spec = project.path / "spec.yaml"
+    spec.write_text(spec.read_text().replace("role: provider", "role: requirer"))
+
+    result, _, root = _plan(project, monkeypatch)
+
+    assert result.ret == 6
+    assert "charm_qa:planning:failure:incompatible_constraints" in _properties(root, "charm_qa:planning:failure:")
+
+
+def test_downgrade_revision_is_resolved(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
+    dependencies = _dependencies(observer=_Observer((467, 450)), store=_CharmStore(incompatible=frozenset({467})))
+
+    result, output, _ = _plan(project, monkeypatch, dependencies, "--test-observer-api", "https://to.example")
+
+    assert result.ret == 0
+    assert _load(output).target.downgrade_revision == 450
+
+
+def test_downgrade_revision_is_null_without_compatible_revision(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
+    dependencies = _dependencies(observer=_Observer((467,)), store=_CharmStore(incompatible=frozenset({467})))
+
+    result, output, _ = _plan(project, monkeypatch, dependencies, "--test-observer-api", "https://to.example")
+
+    assert result.ret == 0
+    assert "downgrade_revision: null" in output.read_text()
+    assert _load(output).target.downgrade_revision is None
+
+
+def test_branch_channel_has_no_downgrade_revision(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
+    monkeypatch.setenv("TEST_OBSERVER_API", "https://to.example")
+    solver = _Solver()
+    build = solver.build
+
+    def build_branch(spec: Any) -> Any:
+        solution = build(spec)
+        solution.bundles[0].applications["postgresql"].charm.channel = CharmChannel.model_validate("14/stable/fix")
+        return solution
+
+    solver.build = build_branch
+    spec = project.path / "spec.yaml"
+    spec.write_text(spec.read_text().replace("channel: 14/stable", "channel: 14/stable/fix"))
+
+    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=solver, observer=_Observer((450,))))
+
+    assert result.ret == 0
+    assert _load(output).target.downgrade_revision is None
+
+
+def test_test_observer_failure_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
+    dependencies = _dependencies(observer=_Observer(error=TestObserverClientError("down")))
+
+    result, output, root = _plan(project, monkeypatch, dependencies, "--test-observer-api", "https://to.example")
+
+    assert result.ret == 7
+    assert not output.exists()
+    assert not _properties(root, "charm_qa:planning:failure:")
+
+
+def test_juju_series_mismatch_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project, topology="cross-model")
+    (project.path / "environment.yaml").write_text(
+        "host: {arch: amd64}\ntarget: {arch: amd64, features: [k8s-api]}\nneighbor: {arch: amd64, features: [k8s-api]}\n"
+    )
+
+    class Releases(_Releases):
+        calls = 0
+
+        def resolve(self, channel: str, arch: str) -> SnapRelease:
+            Releases.calls += 1
+            return SnapRelease("3.6.4" if Releases.calls < 3 else "3.5.1", 1)
+
+    result, _, root = _plan(project, monkeypatch, _dependencies(releases=Releases()))
+
+    assert result.ret == 6
+    assert "charm_qa:planning:failure:incompatible_juju" in _properties(root, "charm_qa:planning:failure:")
+
+
+def test_missing_juju_channel_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+
+    result, _, root = _plan(project, monkeypatch, _dependencies(releases=_Releases(versions={})))
+
+    assert result.ret == 6
+    assert "charm_qa:planning:failure:incompatible_juju" in _properties(root, "charm_qa:planning:failure:")
+
+
+def test_juju_resolution_failure_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    error = plan_only.PlanInfrastructureError("Snap Store down")
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(releases=_Releases(error=error)))
+
+    assert result.ret == 7
+    assert not output.exists()
+    assert not _properties(root, "charm_qa:planning:failure:")
+
+
+def test_charmhub_network_failure_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    solver = _Solver(error=requests.ConnectionError("down"))
+
+    result, _, _ = _plan(project, monkeypatch, _dependencies(solver=solver))
+
+    assert result.ret == 7
+
+
+def test_unsatisfiable_release_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    solver = _Solver(error=CharmReleaseNotFoundException("no release"))
+
+    result, _, root = _plan(project, monkeypatch, _dependencies(solver=solver))
+
+    assert result.ret == 6
+    assert "charm_qa:planning:failure:build_bundle" in _properties(root, "charm_qa:planning:failure:")
+
+
+def test_unknown_test_name_is_a_usage_error(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    spec = project.path / "spec.yaml"
+    spec.write_text(spec.read_text().replace("test_deploy", "test_missing"))
+
+    result, output, _ = _plan(project, monkeypatch)
+
+    assert result.ret == 4
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--spec", "spec.yaml", "--plan-only"),
+        ("--spec", "spec.yaml", "--plan-output", "plan.yaml"),
+        ("--plan-only", "--plan-output", "plan.yaml"),
+        ("--spec", "spec.yaml", "--plan-only", "--plan-output", "plan.yaml", "--locked"),
+        ("--spec", "spec.yaml", "--plan-only", "--plan-output", "plan.yaml", "--test-observer-api", "https://to"),
+    ],
+)
+def test_invalid_options_are_usage_errors(project: pytest.Pytester, args: tuple[str, ...]) -> None:
+    _write_spec(project)
+
+    assert project.runpytest_inprocess(*args).ret == 4
+
+
+class _Response:
+    def __init__(self, status: int = 200, payload: dict[str, Any] | None = None) -> None:
+        self.status = status
+        self.payload = payload or {}
+
+    def raise_for_status(self) -> None:
+        if self.status >= 400:
+            raise requests.HTTPError(f"{self.status}")
+
+    def json(self) -> dict[str, Any]:
+        return self.payload
+
+
+class _Session:
+    def __init__(self, response: _Response | Exception) -> None:
+        self.response = response
+        self.requests: list[tuple[str, dict[str, str]]] = []
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+        self.requests.append((url, headers))
+        if isinstance(self.response, Exception):
+            raise self.response
+        return self.response
+
+
+def _channel_map(*entries: tuple[str, str, str, int]) -> dict[str, Any]:
+    return {
+        "channel-map": [
+            {"channel": {"name": name, "architecture": arch}, "version": version, "revision": revision}
+            for name, arch, version, revision in entries
+        ]
+    }
+
+
+def test_snap_store_resolves_channel_and_architecture() -> None:
+    session = _Session(
+        _Response(payload=_channel_map(("3/stable", "amd64", "3.6.4", 10), ("3/stable", "arm64", "3.6.4", 11)))
+    )
+    releases = SnapStoreJujuReleases(session=session)  # type: ignore[arg-type]
+
+    assert releases.resolve("3/stable", "arm64") == SnapRelease("3.6.4", 11)
+    assert releases.resolve("3/stable", "amd64") == SnapRelease("3.6.4", 10)
+    assert session.requests == [("https://api.snapcraft.io/v2/snaps/info/juju", {"Snap-Device-Series": "16"})]
+
+
+def test_snap_store_missing_channel_is_rejected() -> None:
+    releases = SnapStoreJujuReleases(session=_Session(_Response(payload=_channel_map())))  # type: ignore[arg-type]
+
+    with pytest.raises(plan_only.PlanRejectedError) as excinfo:
+        releases.resolve("3/stable", "amd64")
+
+    assert excinfo.value.category == "incompatible_juju"
+
+
+@pytest.mark.parametrize("response", [_Response(status=429), _Response(status=503), requests.ConnectionError("down")])
+def test_snap_store_failures_are_infrastructure_errors(response: _Response | Exception) -> None:
+    releases = SnapStoreJujuReleases(session=_Session(response))  # type: ignore[arg-type]
+
+    with pytest.raises(plan_only.PlanInfrastructureError):
+        releases.resolve("3/stable", "amd64")

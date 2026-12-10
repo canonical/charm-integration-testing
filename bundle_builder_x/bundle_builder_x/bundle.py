@@ -3,6 +3,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterator
+from copy import deepcopy
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -95,7 +96,8 @@ class Bundle(BaseModel):
     juju_version: JujuVersion
     required_features: frozenset[str] = Field(default_factory=frozenset)
 
-    def export(self) -> str:
+    def to_dict(self) -> dict[str, object]:
+        """Return the bundle as one mapping, with offers inline under applications."""
         # Validate platform is supported
         if self.platform not in ["kubernetes", "machine"]:
             raise ValueError(f"Unsupported platform: {self.platform}")
@@ -117,7 +119,7 @@ class Bundle(BaseModel):
             if cmr.local_role == EndpointType.REQUIRES and cmr.url is not None:
                 saas_entries[cmr.offer_name] = {"url": cmr.url}
 
-        # Build applications dict (no offers in the base bundle)
+        # Build application definitions.
         applications_dict: dict[str, dict[str, object]] = {}
         for application, info in self.applications.items():
             app_dict: dict[str, object] = {
@@ -173,25 +175,44 @@ class Bundle(BaseModel):
         if saas_entries:
             bundle_dict["saas"] = dict(sorted(saas_entries.items()))
 
-        base_yaml = yaml.dump(bundle_dict, default_flow_style=False, sort_keys=True)
-
-        # Offers cannot appear in the base bundle section; emit them as a bundle overlay
-        # (second YAML document) so that Juju accepts them.
-        if offers_by_app:
-            overlay_apps: dict[str, object] = {
-                application: {
-                    "offers": {
-                        offer_name: {"endpoints": sorted(endpoints)}
-                        for offer_name, endpoints in sorted(app_offers.items())
-                    }
-                }
-                for application, app_offers in sorted(offers_by_app.items())
+        for application, app_offers in offers_by_app.items():
+            applications_dict[application]["offers"] = {
+                offer_name: {"endpoints": sorted(endpoints)} for offer_name, endpoints in sorted(app_offers.items())
             }
-            overlay_dict: dict[str, object] = {"applications": overlay_apps}
-            overlay_yaml = yaml.dump(overlay_dict, default_flow_style=False, sort_keys=True)
-            return f"---\n{base_yaml}---\n{overlay_yaml}"
 
-        return base_yaml
+        return bundle_dict
+
+    @staticmethod
+    def export_mapping(bundle: dict[str, object]) -> str:
+        """Export an inline-offers bundle mapping as Juju's base and overlay YAML documents."""
+        bundle_dict = deepcopy(bundle)
+        applications = bundle_dict.get("applications")
+        if not isinstance(applications, dict):
+            raise ValueError("Bundle mapping must contain an applications mapping.")
+
+        offers_by_app: dict[str, dict[str, object]] = {}
+        for application, app_data in applications.items():
+            if not isinstance(app_data, dict):
+                raise ValueError(f"Application '{application}' must be a mapping.")
+            offers = app_data.pop("offers", None)
+            if offers is not None:
+                if not isinstance(offers, dict):
+                    raise ValueError(f"Offers for application '{application}' must be a mapping.")
+                offers_by_app[str(application)] = offers
+
+        base_yaml = yaml.dump(bundle_dict, default_flow_style=False, sort_keys=True)
+        if not offers_by_app:
+            return base_yaml
+
+        overlay_apps: dict[str, object] = {
+            application: {"offers": app_offers} for application, app_offers in sorted(offers_by_app.items())
+        }
+        overlay_dict: dict[str, object] = {"applications": overlay_apps}
+        overlay_yaml = yaml.dump(overlay_dict, default_flow_style=False, sort_keys=True)
+        return f"---\n{base_yaml}---\n{overlay_yaml}"
+
+    def export(self) -> str:
+        return self.export_mapping(self.to_dict())
 
 
 def _mermaid_subgraph_lines(bundle: Bundle, model_name: str, model_id: str) -> list[str]:

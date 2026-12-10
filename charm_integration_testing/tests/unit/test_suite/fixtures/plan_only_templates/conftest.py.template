@@ -1,0 +1,15 @@
+from test_suite.fixtures.run_spec import _DEPRECATED_OPTIONS
+
+pytest_plugins = [
+    "test_suite.fixtures.controller_spec",
+    "test_suite.fixtures.run_spec",
+    "test_suite.fixtures.plan_only",
+]
+
+
+def pytest_addoption(parser):
+    # The rest of the suite registers these in test_suite/conftest.py and controller_spec.
+    parser.addoption("--test-observer-api", type=str, default=None)
+    for dest, option in _DEPRECATED_OPTIONS.items():
+        if dest != "same_controller":
+            parser.addoption(option, dest=dest, default=None)
