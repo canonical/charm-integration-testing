@@ -79,7 +79,15 @@ is emitted as ``charm_qa:spec:<role>.<capability>=true`` only when requested
 explicitly set to a non-default name. ``RunSpec.to_extras`` and
 ``RunSpec.from_extras`` convert between a spec and these properties as a
 ``dict[str, list[str]]``; conflicting duplicate values and ``false`` flags are
-rejected.
+rejected. Unknown ``charm_qa:spec:*`` keys are also rejected.
+
+.. note::
+
+   Earlier revisions of this proposal wrote ``charm_qa:spec:<role>.features``
+   properties. Whether any Test Observer execution recorded them has not been
+   checked, so ``from_extras`` rejects them and no migration is provided. If
+   such executions exist, they need a separate one-off conversion to the
+   capability-flag keys.
 
 A locked plan carries the requested flags merged with the flags the bundle
 builder requires: ``true`` when needed and ``null`` for don't-care, never
