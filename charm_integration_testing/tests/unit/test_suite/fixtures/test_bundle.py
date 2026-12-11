@@ -8,7 +8,6 @@ from textwrap import dedent
 from xml.etree import ElementTree
 
 import pytest
-from juju import JujuVersion
 from test_suite.fixtures.bundle import _legacy_offered_features
 
 pytest_plugins = ["pytester"]
@@ -20,9 +19,7 @@ _TEMPLATES = Path(__file__).parent / "bundle_templates"
     [("kubernetes", "k8s-api"), ("machine", "lxd-api")],
 )
 def test_legacy_offered_features(platform: str, substrate: str) -> None:
-    assert _legacy_offered_features(platform, "arm64", JujuVersion(3, 6, 29)) == frozenset(
-        {substrate, "arch=arm64", "juju=3.6.29", "juju", "s3-api"}
-    )
+    assert _legacy_offered_features(platform) == frozenset({substrate, "s3-api"})
 
 
 _FIXTURES = (_TEMPLATES / "fixtures.py").read_text() + "\n"

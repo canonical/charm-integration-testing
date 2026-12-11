@@ -135,10 +135,10 @@ class DomainBuilder:
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
             domain.models[model_ref] = DomainModel(
-                arch=model_spec.effective_arch,
+                arch=model_spec.arch,
                 platform=model_spec.effective_platform,
-                juju_version=self._resolve_juju_version(model_spec.effective_juju),
-                features=model_spec.features | {"juju"} if model_spec.features is not None else None,
+                juju_version=self._resolve_juju_version(model_spec.juju),
+                features=model_spec.offered_features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

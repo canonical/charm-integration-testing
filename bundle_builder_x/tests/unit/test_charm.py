@@ -61,6 +61,78 @@ class TestCharmChannel:
 
 
 class TestCharmAssumesEntry:
+    def test_many_independent_alternatives_choose_one_each(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                CharmAssumesEntry(
+                    any_of=frozenset(
+                        {CharmAssumesEntry(feature=f"service-{i}-a"), CharmAssumesEntry(feature=f"service-{i}-b")}
+                    )
+                )
+                for i in range(14)
+            )
+        )
+        offered = frozenset(f"service-{i}-{suffix}" for i in range(14) for suffix in ("a", "b"))
+        assert entry.required_features(JujuVersion.parse("3.6.4"), offered) == frozenset(
+            f"service-{i}-a" for i in range(14)
+        )
+
+    def test_overlapping_alternatives_do_not_add_unneeded_features(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="s3-api"),
+                    CharmAssumesEntry(
+                        any_of=frozenset(
+                            {CharmAssumesEntry(feature="s3-api"), CharmAssumesEntry(feature="metrics-api")}
+                        )
+                    ),
+                }
+            )
+        )
+        assert entry.required_features(JujuVersion.parse("3.6.4"), frozenset({"s3-api", "metrics-api"})) == frozenset(
+            {"s3-api"}
+        )
+
+    def test_required_features_preserves_feature_names(self) -> None:
+        features = frozenset({"juju", "unsupported-example", "custom-api"})
+        entry = CharmAssumesEntry(all_of=frozenset(CharmAssumesEntry(feature=feature) for feature in features))
+
+        assert entry.required_features(JujuVersion.parse("3.6.4"), features) == features
+
+    def test_required_features_selects_a_satisfied_alternative(self) -> None:
+        entry = CharmAssumesEntry(
+            all_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="k8s-api"),
+                    CharmAssumesEntry(feature="arch=amd64"),
+                    CharmAssumesEntry(
+                        any_of=frozenset(
+                            {
+                                CharmAssumesEntry(feature="s3-api"),
+                                CharmAssumesEntry(feature="other-api"),
+                            }
+                        )
+                    ),
+                }
+            )
+        )
+        features = frozenset({"k8s-api", "arch=amd64", "s3-api"})
+
+        assert entry.required_features(JujuVersion.parse("3.6.4"), features) == features
+
+    def test_required_features_does_not_report_unneeded_alternative(self) -> None:
+        entry = CharmAssumesEntry(
+            any_of=frozenset(
+                {
+                    CharmAssumesEntry(feature="s3-api"),
+                    CharmAssumesEntry(op=">=", required_version=JujuVersion.parse("3.0.0")),
+                }
+            )
+        )
+
+        assert entry.required_features(JujuVersion.parse("3.6.4"), frozenset({"s3-api"})) == frozenset()
+
     def test_satisfaction_matches_reported_failures(self) -> None:
         entry = CharmAssumesEntry(
             all_of=frozenset(

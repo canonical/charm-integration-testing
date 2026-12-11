@@ -6,7 +6,7 @@ import logging
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
-from .charm import EndpointType
+from .charm import CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 
 
@@ -222,6 +222,13 @@ def _extract_single_model(
             )
         )
 
+    features = mc.features
+    if features is None:
+        # Temporary platform fallback, removed when model inputs become feature-only in #1444.
+        features = frozenset({"k8s-api"} if mc.platform == "kubernetes" else set())
+    required_features = CharmAssumesEntry(
+        all_of=frozenset(application.charm.assumes for application in applications.values())
+    ).required_features(mc.juju_version, features | {"juju"}, frozenset({"juju"})) - {"juju"}
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
@@ -232,6 +239,7 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
+        required_features=required_features,
     )
 
     return bundle, charm_id_to_app_name

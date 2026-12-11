@@ -5,13 +5,20 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from .juju_version import JujuVersion
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictBool,
+    model_serializer,
+    model_validator,
+)
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
@@ -91,13 +98,17 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
+    k8s_api: StrictBool | None = Field(default=None, alias="k8s-api")
+    lxd_api: StrictBool | None = Field(default=None, alias="lxd-api")
+    o7k_api: StrictBool | None = Field(default=None, alias="o7k-api")
+    s3_api: StrictBool | None = Field(default=None, alias="s3-api")
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -105,36 +116,68 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
+        flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
+        if self.model_fields_set & flag_fields:
+            if self.model_fields_set & {"features", "platform"}:
+                raise ValueError("capability flags cannot be combined with features or platform")
+            if sum(bool(value) for value in (self.k8s_api, self.lxd_api, self.o7k_api)) != 1:
+                raise ValueError("a model must select exactly one substrate")
+        if "platform" in self.model_fields_set:
+            if "features" in self.model_fields_set:
+                raise ValueError("features cannot be combined with platform")
+            warnings.warn(
+                "ModelSpec platform is deprecated; use the k8s-api, lxd-api, or o7k-api flag instead",
+                DeprecationWarning,
+                stacklevel=3,
+            )
         if self.features is None:
             return self
+        if any(
+            not feature or feature != feature.strip() or "=" in feature or feature == "juju"
+            for feature in self.features
+        ):
+            raise ValueError(
+                "features must contain only non-empty capability names without surrounding whitespace, excluding juju"
+            )
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
-        for key in ("arch", "juju"):
-            values = [feature.removeprefix(f"{key}=") for feature in self.features if feature.startswith(f"{key}=")]
-            if len(values) != 1 or not values[0]:
-                raise ValueError(f"features must contain exactly one non-empty {key}= value")
-            if key == "juju":
-                JujuVersion.parse(values[0])
         return self
 
     @property
+    def offered_features(self) -> frozenset[str] | None:
+        if self.model_fields_set & {"k8s_api", "lxd_api", "o7k_api", "s3_api"}:
+            return frozenset(
+                name
+                for name, enabled in (
+                    ("k8s-api", self.k8s_api),
+                    ("lxd-api", self.lxd_api),
+                    ("o7k-api", self.o7k_api),
+                    ("s3-api", self.s3_api),
+                )
+                if enabled
+            )
+        return self.features
+
+    @model_serializer(mode="wrap")
+    def _serialize_model(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = cast(dict[str, Any], handler(self))
+        flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
+        if self.model_fields_set & flag_fields:
+            data.pop("platform", None)
+            data.pop("features", None)
+        else:
+            data.pop("platform" if "features" in self.model_fields_set else "features", None)
+            for name in flag_fields:
+                data.pop(name, None)
+                data.pop(name.replace("_", "-"), None)
+        return data
+
+    @property
     def effective_platform(self) -> str:
-        if self.features is None:
+        if self.offered_features is None:
             return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
-
-    @property
-    def effective_arch(self) -> str:
-        if self.features is None:
-            return self.arch
-        return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
-
-    @property
-    def effective_juju(self) -> str:
-        if self.features is None:
-            return self.juju
-        return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
+        return _SUBSTRATE_PLATFORMS[next(iter(self.offered_features.intersection(_SUBSTRATE_PLATFORMS)))]
 
     @property
     def key(self) -> str:

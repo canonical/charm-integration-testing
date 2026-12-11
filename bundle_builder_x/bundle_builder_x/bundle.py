@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from .charm import Charm, CharmConfigValue, EndpointType
 from .juju_version import JujuVersion
@@ -84,6 +84,8 @@ class CrossModelIntegration(BaseModel):
 
 
 class Bundle(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     model: str | None = None
     controller: str | None = None
     admin: str = "admin"
@@ -93,6 +95,27 @@ class Bundle(BaseModel):
     platform: str
     arch: str
     juju_version: JujuVersion
+    required_features: frozenset[str] = Field(default_factory=frozenset)
+
+    @computed_field(alias="k8s-api")  # type: ignore[prop-decorator]
+    @property
+    def k8s_api(self) -> bool:
+        return "k8s-api" in self.required_features
+
+    @computed_field(alias="lxd-api")  # type: ignore[prop-decorator]
+    @property
+    def lxd_api(self) -> bool:
+        return "lxd-api" in self.required_features
+
+    @computed_field(alias="o7k-api")  # type: ignore[prop-decorator]
+    @property
+    def o7k_api(self) -> bool:
+        return "o7k-api" in self.required_features
+
+    @computed_field(alias="s3-api")  # type: ignore[prop-decorator]
+    @property
+    def s3_api(self) -> bool:
+        return "s3-api" in self.required_features
 
     def export(self) -> str:
         # Validate platform is supported

@@ -4,6 +4,10 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
+The Python ``Bundle`` reports ``k8s_api``, ``lxd_api``, ``o7k_api``, and
+``s3_api`` when selected charms or their dependencies declare those requirements.
+A false flag means no requirement was declared, not that the service is forbidden.
+The builder cannot infer undeclared requirements.
 
 Structure
 ---------
@@ -12,9 +16,10 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
-       arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       k8s-api: true
+       s3-api: true
+       arch: amd64
+       juju: 3.6.29
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -68,7 +73,7 @@ Model
    * - ``platform``
      - no
      - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
+     - Deprecated. Use a substrate flag.
    * - ``arch``
      - no
      - ``amd64``
@@ -76,14 +81,18 @@ Model
    * - ``juju``
      - no
      - ``3/stable``
-     - Juju snap channel for version resolution.
+     - Juju version or snap channel.
    * - ``features``
      - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
+     - Legacy offered Juju assumption names. Do not combine with ``platform`` or
+       the capability flags. Retained for callers offering other Juju assumptions.
+   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
+     - no
+     - --
+     - Boolean capabilities offered to this model. If any flag is specified,
+       exactly one substrate flag must be true. They cannot be combined with
+       ``platform`` or ``features``.
    * - ``controller``
      - no
      - --
@@ -100,6 +109,10 @@ Model
      - no
      - ``[]``
      - List of explicit integrations.
+
+When exporting a Python ``ModelSpec``, use ``by_alias=True`` for YAML-style
+hyphenated capability names. The legacy ``Bundle.required_features`` remains
+available for callers that report other Juju assumption names.
 
 Application
 ~~~~~~~~~~~
@@ -229,7 +242,9 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api, s3-api]
+       arch: amd64
+       juju: 3.6.29
        applications:
          pg:
            charm: postgresql-k8s
