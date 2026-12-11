@@ -37,20 +37,16 @@ Options
    ``target.downgrade_revision`` must be present, and may be an explicit
    ``null``.
 
-``--identity FILE``
-   Rebuild the run spec from a ``CharmTestIdentity`` YAML file. Exclusive with
-   ``--spec``.
-
 ``--environment FILE``
-   The architecture of the ``host`` and the ``arch`` and ``features`` (exactly
+   The architecture of the ``host`` and the ``arch`` and ``features`` (at least
    one substrate) of the ``target`` and, unless the topology is
    ``single-model``, the ``neighbor``.
 
-Without ``--spec`` and ``--identity``, the individual charm options
-(``--target-charm``, ``--target-application``, ``--neighbor-endpoint`` and so
-on) and ``--same-controller`` are converted to a spec. They cannot be combined
-with ``--spec`` or ``--identity``. A ``cross-model`` or ``cross-controller``
-spec requires ``--neighbor-cloud``.
+Without ``--spec``, the individual charm options (``--target-charm``,
+``--target-application``, ``--neighbor-endpoint`` and so on) and
+``--same-controller`` are converted to a spec. They cannot be combined with
+``--spec``. A ``cross-model`` or ``cross-controller`` spec requires
+``--neighbor-cloud``.
 
 The ``charm-testing.yaml`` workflow takes the spec contents as the
 ``run_spec`` input, in place of the charm inputs and ``same_controller``, and
@@ -59,18 +55,14 @@ stores it in the run logs as ``run-spec.yaml``.
 The replaced options and inputs are deprecated and will be removed (`#1386
 <https://github.com/canonical/charm-integration-testing/issues/1386>`_).
 
-Charm test identity
--------------------
+JUnit spec properties
+---------------------
 
-A spec that sets the Charm QA fields (marked in the example) describes what it
-tests as a ``CharmTestIdentity``. When ``--junitxml`` is given, the run writes
-it as ``charm_qa:identity:*`` ``<testsuite>`` properties, taken from the
-unresolved spec (``origin`` for a plan). A partial local spec still runs but
-writes no identity. ``--identity`` and ``--locked`` require a complete one.
-
-To convert specs to identities without network access, pass YAML documents on
-stdin:
-
-.. code-block:: bash
-
-   mise run spec-to-identity < run-spec.yaml
+When ``--spec`` and ``--junitxml`` are given, the suite writes
+``charm_qa:test_suite=charm-integration-testing`` and ``charm_qa:spec:<field>``
+``<testsuite>`` properties taken from the unresolved spec (``origin`` when
+``--locked`` is set, so resolved plan fields never leak into the recorded
+spec). Multi-value fields (``target.features``, ``neighbor.features`` and
+``tests``) emit one ``<property>`` per sorted value, and ``*.application`` is
+emitted only when explicitly set to a non-default name. ``RunSpec`` can
+reconstruct the spec from those properties via ``RunSpec.from_junit_properties``.

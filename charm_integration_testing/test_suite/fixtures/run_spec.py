@@ -1,13 +1,15 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-"""Load a run spec (``--spec``) or identity (``--identity``): what a run covers.
+"""Load a run spec (``--spec``): what a run covers.
 
 A spec only describes what to test. Where to test (clouds, setup) and what already
 exists (``--current-state``, bundles, controllers, models) stay as separate options;
 the capabilities of the slots come from ``--environment``.
 """
 
+import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn
 
@@ -24,24 +26,94 @@ from pydantic import (
     model_validator,
 )
 
-from test_suite.fixtures.identity import (
-    CIT_TEST_SUITE,
-    SUBSTRATE_FEATURES,
-    ExplicitChannel,
-    Token,
-    validate_arch,
-    validate_channel,
-    validate_features,
+CIT_TEST_SUITE = "charm-integration-testing"
+TEST_SUITE_PROPERTY = "charm_qa:test_suite"
+SPEC_PROPERTY_PREFIX = "charm_qa:spec:"
+TO_MAX_LENGTH = 200
+SUPPORTED_ARCHITECTURES = frozenset({"amd64", "arm64", "ppc64el", "riscv64", "s390x"})
+SUBSTRATE_FEATURES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
+REGISTERED_CAPABILITY_FEATURES = frozenset({"s3-api"})
+
+_RISKS = ("stable", "candidate", "beta", "edge")
+_CHANNEL_RE = re.compile(
+    rf"^(?:(?P<track>[A-Za-z0-9][A-Za-z0-9._-]*)/)?(?P<risk>{'|'.join(_RISKS)})(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?$"
 )
-from test_suite.fixtures.identity import (
-    CharmTestIdentity as CharmTestIdentity,
+_STRICT_POSITIVE_INT_RE = re.compile(r"^[1-9][0-9]*$")
+_SCALAR_SPEC_KEYS = frozenset(
+    {
+        "topology",
+        "target.charm",
+        "target.application",
+        "target.channel",
+        "target.revision",
+        "target.arch",
+        "target.juju",
+        "target.base",
+        "target.endpoint",
+        "target.role",
+        "target.interface",
+        "neighbor.charm",
+        "neighbor.application",
+        "neighbor.channel",
+        "neighbor.revision",
+        "neighbor.endpoint",
+    }
 )
+_LIST_SPEC_KEYS = frozenset({"target.features", "neighbor.features", "tests"})
 
 ModelTopology = Literal["single-model", "cross-model", "cross-controller"]
 Role = Literal["provider", "requirer"]
 
 _STRICT = ConfigDict(extra="forbid", frozen=True, strict=True)
 _PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+
+
+def validate_token(value: str, *, max_length: int = TO_MAX_LENGTH) -> str:
+    """Reject empty, whitespace-containing, control-character, or overlong strings."""
+    if not value or len(value) > max_length:
+        raise ValueError(f"must be 1..{max_length} characters")
+    if any(ch.isspace() or not ch.isprintable() for ch in value):
+        raise ValueError("must not contain whitespace or control characters")
+    return value
+
+
+def validate_arch(value: str) -> str:
+    if value not in SUPPORTED_ARCHITECTURES:
+        raise ValueError(f"architecture must be one of {sorted(SUPPORTED_ARCHITECTURES)}, got {value!r}")
+    return value
+
+
+def validate_channel(value: str, *, explicit: bool = True) -> str:
+    match = _CHANNEL_RE.match(value)
+    if match is None or (explicit and match.group("track") is None):
+        form = "<track>/<risk>[/<branch>]" if explicit else "[<track>/]<risk>[/<branch>]"
+        raise ValueError(f"channel must match {form}, got {value!r}")
+    return value
+
+
+def validate_features(
+    features: list[str],
+    *,
+    require_substrate: bool,
+    allow_multiple_substrates: bool = False,
+) -> list[str]:
+    """Check feature names, duplicates, and substrate cardinality."""
+    if len(set(features)) != len(features):
+        raise ValueError("features must not contain duplicates")
+    known = SUBSTRATE_FEATURES | REGISTERED_CAPABILITY_FEATURES
+    unknown = sorted(set(features) - known)
+    if unknown:
+        raise ValueError(f"unregistered features: {', '.join(unknown)}")
+    substrates = [feature for feature in features if feature in SUBSTRATE_FEATURES]
+    if require_substrate and not substrates:
+        raise ValueError(f"features must include a substrate from {sorted(SUBSTRATE_FEATURES)}")
+    if not allow_multiple_substrates and len(substrates) > 1:
+        raise ValueError(f"features may name at most one substrate, got {substrates}")
+    return features
+
+
+Token = Annotated[StrictStr, AfterValidator(validate_token)]
+ExplicitChannel = Annotated[Token, AfterValidator(validate_channel)]
 
 
 def _loose_channel(value: str) -> str:
@@ -80,7 +152,7 @@ class BaseRunSpec(BaseModel):
 
     version: Literal[1] = 1
     topology: ModelTopology = "single-model"
-    tests: list[str] | None = Field(default=None, min_length=1)
+    tests: list[Token] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _check_tests(self) -> "BaseRunSpec":
@@ -164,79 +236,105 @@ class RunSpec(BaseRunSpec):
         # YAML scalars such as revisions are already typed, so validate as Python data.
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
-    def to_identity(self) -> CharmTestIdentity:
-        """The Charm QA v1 identity; raises ``ValueError`` listing the fields this spec lacks."""
-        target, neighbor = self.target, self.neighbor
-        required: dict[str, Any] = {
-            **{f"target.{name}": getattr(target, name) for name in _TARGET_IDENTITY_FIELDS},
-            "neighbor.charm": neighbor and neighbor.charm,
-            "neighbor.endpoint": neighbor and neighbor.endpoint,
-        }
-        if self.topology != "single-model":
-            required["neighbor.features"] = neighbor and neighbor.features
-        if missing := [name for name, value in required.items() if not value]:
-            raise ValueError(f"run spec lacks Charm QA identity fields: {', '.join(missing)}")
-        assert neighbor is not None and target.features is not None
-        extra = {
-            "topology": [self.topology],
-            "target.juju": [str(target.juju)],
-            "target.base": [str(target.base)],
-            "target.endpoint": [str(target.endpoint)],
-            "target.role": [str(target.role)],
-            "target.interface": [str(target.interface)],
-            "target.features": list(target.features),
-            "neighbor.charm": [neighbor.charm],
-            "neighbor.endpoint": [str(neighbor.endpoint)],
-        }
-        if neighbor.features:
-            extra["neighbor.features"] = list(neighbor.features)
-        if neighbor.channel is not None:
-            extra["neighbor.channel"] = [neighbor.channel]
-        if neighbor.revision is not None:
-            extra["neighbor.revision"] = [str(neighbor.revision)]
-        return CharmTestIdentity(
-            charm=target.charm,
-            channel=str(target.channel),
-            revision=int(str(target.revision)),
-            arch=str(target.arch),
-            extra=extra,
-        )
+    def to_junit_properties(self) -> list[tuple[str, str]]:
+        """Encode this spec as ``charm_qa:test_suite`` and ``charm_qa:spec:*`` JUnit properties."""
+        props: list[tuple[str, str]] = [
+            (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+            (f"{SPEC_PROPERTY_PREFIX}topology", self.topology),
+            (f"{SPEC_PROPERTY_PREFIX}target.charm", self.target.charm),
+        ]
+        target = self.target
+        if target.application is not None and target.application != target.charm:
+            props.append((f"{SPEC_PROPERTY_PREFIX}target.application", target.application))
+        for name in ("channel", "revision", "arch", "juju", "base", "endpoint", "role", "interface"):
+            value = getattr(target, name)
+            if value is not None:
+                props.append((f"{SPEC_PROPERTY_PREFIX}target.{name}", str(value)))
+        for feature in sorted(target.features or ()):
+            props.append((f"{SPEC_PROPERTY_PREFIX}target.features", feature))
+
+        neighbor = self.neighbor
+        if neighbor is not None:
+            props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.charm", neighbor.charm))
+            default_neighbor_app = (
+                f"{neighbor.charm}-neighbor"
+                if self.topology == "single-model" and neighbor.charm == target.charm == self.target_application
+                else neighbor.charm
+            )
+            if neighbor.application is not None and neighbor.application != default_neighbor_app:
+                props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.application", neighbor.application))
+            for name in ("channel", "revision", "endpoint"):
+                value = getattr(neighbor, name)
+                if value is not None:
+                    props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.{name}", str(value)))
+            for feature in sorted(neighbor.features or ()):
+                props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.features", feature))
+
+        for goal in sorted(self.tests or ()):
+            props.append((f"{SPEC_PROPERTY_PREFIX}tests", goal))
+        return props
 
     @classmethod
-    def from_identity(cls, identity: CharmTestIdentity) -> "RunSpec":
-        if identity.test_suite != CIT_TEST_SUITE:
-            raise ValueError(f"only {CIT_TEST_SUITE} identities describe a run spec, got {identity.test_suite!r}")
-        extra = identity.extra
+    def from_junit_properties(cls, properties: Iterable[tuple[str, str]]) -> "RunSpec":
+        """Reconstruct a ``RunSpec`` from ``charm_qa:test_suite`` and ``charm_qa:spec:*`` properties."""
+        grouped: dict[str, list[str]] = {}
+        for name, value in properties:
+            if name == TEST_SUITE_PROPERTY or name.startswith(SPEC_PROPERTY_PREFIX):
+                bucket = grouped.setdefault(name, [])
+                if value not in bucket:
+                    bucket.append(value)
 
-        def one(key: str) -> str:
-            return extra[key][0]
+        suites = grouped.pop(TEST_SUITE_PROPERTY, None)
+        if suites != [CIT_TEST_SUITE]:
+            raise ValueError(f"{TEST_SUITE_PROPERTY} must equal {CIT_TEST_SUITE!r}, got {suites!r}")
 
-        neighbor_fields: dict[str, Any] = {"charm": one("neighbor.charm"), "endpoint": one("neighbor.endpoint")}
-        if "neighbor.features" in extra:
-            neighbor_fields["features"] = extra["neighbor.features"]
-        if "neighbor.channel" in extra:
-            neighbor_fields["channel"] = one("neighbor.channel")
-        if "neighbor.revision" in extra:
-            neighbor_fields["revision"] = int(one("neighbor.revision"))
-        return cls(
-            topology=one("topology"),
-            target=TargetAppSpec(
-                charm=identity.charm,
-                channel=identity.channel,
-                revision=identity.revision,
-                arch=identity.arch,
-                juju=one("target.juju"),
-                base=one("target.base"),
-                features=extra["target.features"],
-                endpoint=one("target.endpoint"),
-                role=one("target.role"),
-                interface=one("target.interface"),
-            ),
-            neighbor=NeighborAppSpec(**neighbor_fields),
-        )
+        spec_props = {key.removeprefix(SPEC_PROPERTY_PREFIX): values for key, values in grouped.items()}
+        unknown = sorted(set(spec_props) - (_SCALAR_SPEC_KEYS | _LIST_SPEC_KEYS))
+        if unknown:
+            raise ValueError(f"unknown {SPEC_PROPERTY_PREFIX}* properties: {', '.join(unknown)}")
 
+        def scalar(key: str, *, required: bool = False) -> str | None:
+            values = spec_props.get(key)
+            if not values:
+                if required:
+                    raise ValueError(f"missing required property {SPEC_PROPERTY_PREFIX}{key}")
+                return None
+            if len(values) != 1:
+                raise ValueError(f"property {SPEC_PROPERTY_PREFIX}{key} must have a single value, got {values!r}")
+            return values[0]
 
-_TARGET_IDENTITY_FIELDS = ("channel", "revision", "arch", "juju", "base", "features", "endpoint", "role", "interface")
+        def revision(key: str) -> int | None:
+            raw = scalar(key)
+            if raw is None:
+                return None
+            if not _STRICT_POSITIVE_INT_RE.match(raw):
+                raise ValueError(f"property {SPEC_PROPERTY_PREFIX}{key} must be a positive integer, got {raw!r}")
+            return int(raw)
+
+        topology = scalar("topology", required=True)
+        target_data: dict[str, Any] = {"charm": scalar("target.charm", required=True)}
+        for name in ("application", "channel", "arch", "juju", "base", "endpoint", "role", "interface"):
+            if (val := scalar(f"target.{name}")) is not None:
+                target_data[name] = val
+        if (target_rev := revision("target.revision")) is not None:
+            target_data["revision"] = target_rev
+        if "target.features" in spec_props:
+            target_data["features"] = spec_props["target.features"]
+
+        data: dict[str, Any] = {"topology": topology, "target": target_data}
+        if any(key.startswith("neighbor.") for key in spec_props):
+            neighbor_data: dict[str, Any] = {"charm": scalar("neighbor.charm", required=True)}
+            for name in ("application", "channel", "endpoint"):
+                if (val := scalar(f"neighbor.{name}")) is not None:
+                    neighbor_data[name] = val
+            if (neighbor_rev := revision("neighbor.revision")) is not None:
+                neighbor_data["revision"] = neighbor_rev
+            if "neighbor.features" in spec_props:
+                neighbor_data["features"] = spec_props["neighbor.features"]
+            data["neighbor"] = neighbor_data
+        if "tests" in spec_props:
+            data["tests"] = spec_props["tests"]
+        return cls.model_validate(data)
 
 
 class HostSpec(BaseModel):
@@ -407,8 +505,8 @@ class EnvironmentSpec(BaseModel):
 
 
 RUN_SPEC_KEY = pytest.StashKey[AnyRunSpec]()
+ORIGIN_SPEC_KEY = pytest.StashKey[RunSpec]()
 ENVIRONMENT_SPEC_KEY = pytest.StashKey[EnvironmentSpec]()
-IDENTITY_KEY = pytest.StashKey[CharmTestIdentity]()
 
 # TODO(#1386): Remove with the deprecated options, along with _spec_from_options.
 _DEPRECATED_OPTIONS = {
@@ -480,30 +578,23 @@ def _spec_from_options(config: pytest.Config) -> RunSpec:
     return RunSpec.model_construct(topology=topology, target=target, neighbor=neighbor, tests=None)
 
 
-def _exit_invalid(what: str, path: Path | None, exc: Exception) -> NoReturn:
+def _exit_invalid(what: str, path: Path, exc: Exception) -> NoReturn:
     pytest.exit(f"Invalid {what} {path}: {exc}", returncode=4)
 
 
-def _load_spec(config: pytest.Config, spec_path: Path | None, identity_path: Path | None, locked: bool) -> AnyRunSpec:
+def _load_spec(config: pytest.Config, spec_path: Path, locked: bool) -> AnyRunSpec:
     spec: AnyRunSpec
     try:
-        if spec_path is not None:
-            data = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
-            spec = LockedRunSpec.model_validate(data) if locked else RunSpec.model_validate(data)
-        else:
-            assert identity_path is not None
-            spec = RunSpec.from_identity(CharmTestIdentity.from_yaml_file(identity_path))
+        data = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
+        spec = LockedRunSpec.model_validate(data) if locked else RunSpec.model_validate(data)
     except (OSError, UnicodeError, yaml.YAMLError, ValueError) as exc:
-        if spec_path is not None:
-            _exit_invalid("run spec", spec_path, exc)
-        _exit_invalid("identity", identity_path, exc)
+        _exit_invalid("run spec", spec_path, exc)
 
-    source = "--spec" if spec_path is not None else "--identity"
     conflicting = sorted(
         option for dest, option in _DEPRECATED_OPTIONS.items() if _deprecated_option(config, dest) is not None
     )
     if conflicting:
-        pytest.exit(f"{source} cannot be combined with {', '.join(conflicting)}.", returncode=4)
+        pytest.exit(f"--spec cannot be combined with {', '.join(conflicting)}.", returncode=4)
 
     is_cmr = config.getoption("--neighbor-cloud", default=None) is not None
     plan_only = bool(config.getoption("--plan-only", default=False))
@@ -532,18 +623,6 @@ def _load_environment(path: Path, topology: ModelTopology) -> EnvironmentSpec:
     return environment
 
 
-def _identity_of(spec: AnyRunSpec, *, required: bool) -> CharmTestIdentity | None:
-    """Identity of the unresolved spec, so resolved plan fields never leak into it."""
-    origin = spec.origin if isinstance(spec, LockedRunSpec) else spec
-    try:
-        return origin.to_identity()
-    except ValueError:
-        # A partial local spec still runs, it just does not describe itself.
-        if required:
-            raise
-        return None
-
-
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--spec",
@@ -561,12 +640,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Treat --spec as a resolved run plan: nothing is resolved at session start.",
     )
     parser.addoption(
-        "--identity",
-        type=Path,
-        default=None,
-        help="Path to a CharmTestIdentity YAML file to rebuild the run spec from. Excludes --spec.",
-    )
-    parser.addoption(
         "--environment",
         type=Path,
         default=None,
@@ -578,22 +651,14 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     """Resolve the run spec before other plugins validate options that depend on it."""
     spec_path: Path | None = config.getoption("--spec", default=None)
-    identity_path: Path | None = config.getoption("--identity", default=None)
     locked: bool = config.getoption("--locked", default=False)
-    if spec_path is not None and identity_path is not None:
-        raise pytest.UsageError("--spec and --identity are mutually exclusive.")
     if locked and spec_path is None:
-        raise pytest.UsageError("--locked requires --spec and cannot be combined with --identity.")
+        raise pytest.UsageError("--locked requires --spec.")
 
     spec: AnyRunSpec
-    if spec_path is not None or identity_path is not None:
-        spec = _load_spec(config, spec_path, identity_path, locked)
-        try:
-            identity = _identity_of(spec, required=locked or identity_path is not None)
-        except ValueError as exc:
-            _exit_invalid("run spec", spec_path or identity_path, exc)
-        if identity is not None:
-            config.stash[IDENTITY_KEY] = identity
+    if spec_path is not None:
+        spec = _load_spec(config, spec_path, locked)
+        config.stash[ORIGIN_SPEC_KEY] = spec.origin if isinstance(spec, LockedRunSpec) else spec
     else:
         used = sorted(
             option for dest, option in _DEPRECATED_OPTIONS.items() if _deprecated_option(config, dest) is not None
@@ -612,12 +677,12 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Describe the run in the JUnit file; the junitxml plugin only exists after pytest_configure."""
-    identity = session.config.stash.get(IDENTITY_KEY, None)
+    """Describe the unresolved run spec in JUnit; the junitxml plugin only exists after pytest_configure."""
+    origin = session.config.stash.get(ORIGIN_SPEC_KEY, None)
     xml_reporter = session.config.stash.get(junitxml.xml_key, None)
-    if identity is None or xml_reporter is None:
+    if origin is None or xml_reporter is None:
         return
-    for name, value in identity.to_junit_properties():
+    for name, value in origin.to_junit_properties():
         xml_reporter.add_global_property(name, value)
 
 
