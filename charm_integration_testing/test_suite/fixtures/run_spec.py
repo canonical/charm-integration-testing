@@ -506,6 +506,8 @@ class LockedRunSpec(BaseRunSpec):
             ):
                 raise ValueError(f"{name}.endpoint, {name}.role and {name}.interface must be set together")
         if self.topology == "single-model":
+            if self.neighbor is None and self.target.endpoint is not None:
+                raise ValueError("target endpoint requires a neighbor")
             if self.neighbor is not None and (self.neighbor.capabilities or self.neighbor.deployment is not None):
                 raise ValueError("neighbor capabilities and neighbor.deployment must be null in single-model topology")
             if self.neighbor is not None and self.target.application == self.neighbor.application:

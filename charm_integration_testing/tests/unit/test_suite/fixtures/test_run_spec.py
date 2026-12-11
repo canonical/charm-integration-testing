@@ -564,6 +564,19 @@ def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
     assert plan.fulfills(plan.origin)
 
 
+def test_locked_single_model_without_neighbor_rejects_target_endpoint() -> None:
+    data = _plan()
+    origin = cast(dict[str, object], data["origin"])
+    origin.pop("neighbor")
+    origin_target = cast(dict[str, object], origin["target"])
+    for field in ("endpoint", "role", "interface"):
+        origin_target.pop(field)
+    data["neighbor"] = None
+
+    with pytest.raises(ValidationError, match="target endpoint requires a neighbor"):
+        LockedRunSpec.model_validate(data)
+
+
 def test_locked_plan_records_client_channel_at_juju_path() -> None:
     data = _plan()
     data.pop("juju")

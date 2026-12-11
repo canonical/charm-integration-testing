@@ -574,6 +574,22 @@ def test_juju_resolution_failure_is_an_infrastructure_error(
     assert root is not None and not list(root.iter("testcase"))
 
 
+def test_invalid_juju_version_from_snap_store_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    releases = _Releases(versions={("3/stable", "amd64"): SnapRelease("not-a-version", 1)})
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(releases=releases))
+
+    assert result.ret == 7
+    assert not output.exists()
+    properties = _properties(root, "charm_qa:planning:failure:")
+    assert list(properties) == ["charm_qa:planning:failure:message"]
+    assert "Snap Store returned an invalid Juju version" in properties["charm_qa:planning:failure:message"][0]
+    assert root is not None and not list(root.iter("testcase"))
+
+
 @pytest.mark.parametrize(
     ("error", "message"),
     [

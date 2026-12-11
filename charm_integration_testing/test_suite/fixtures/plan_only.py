@@ -269,7 +269,11 @@ def _resolve_juju(
         neighbor = releases.resolve(role_channel, neighbor_arch)
 
     versions = {"host": host, "target": target, **({"neighbor": neighbor} if neighbor else {})}
-    series = {(parsed.major, parsed.minor) for parsed in (JujuVersion.parse(r.version) for r in versions.values())}
+    try:
+        parsed_versions = [JujuVersion.parse(release.version) for release in versions.values()]
+    except ValueError as exc:
+        raise PlanInfrastructureError(f"Snap Store returned an invalid Juju version: {exc}") from exc
+    series = {(parsed.major, parsed.minor) for parsed in parsed_versions}
     if len(series) > 1:
         detail = ", ".join(f"{role} {release.version}" for role, release in versions.items())
         raise PlanRejectedError(
