@@ -779,7 +779,6 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
             charmhub_client.charm_from_store(
                 charm_name=target_charm,
                 ubuntu_arch=target_arch,
-                platform=target_platform,
                 juju_version=bundle_juju_version,
                 features=_legacy_offered_features(target_platform),
                 charm_track=resolved_channel.track,

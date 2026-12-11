@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import warnings
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,7 +19,7 @@ from pydantic import (
     model_validator,
 )
 
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+from .features import substrate_platform
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -102,7 +101,6 @@ class ModelSpec(BaseModel):
 
     name: str | None = None
     arch: str = "amd64"
-    platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
     k8s_api: StrictBool | None = Field(default=None, alias="k8s-api")
@@ -117,35 +115,13 @@ class ModelSpec(BaseModel):
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
         flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
-        if self.model_fields_set & flag_fields:
-            if self.model_fields_set & {"features", "platform"}:
-                raise ValueError("capability flags cannot be combined with features or platform")
-            if sum(bool(value) for value in (self.k8s_api, self.lxd_api, self.o7k_api)) != 1:
-                raise ValueError("a model must select exactly one substrate")
-        if "platform" in self.model_fields_set:
-            if "features" in self.model_fields_set:
-                raise ValueError("features cannot be combined with platform")
-            warnings.warn(
-                "ModelSpec platform is deprecated; use the k8s-api, lxd-api, or o7k-api flag instead",
-                DeprecationWarning,
-                stacklevel=3,
-            )
-        if self.features is None:
-            return self
-        if any(
-            not feature or feature != feature.strip() or "=" in feature or feature == "juju"
-            for feature in self.features
-        ):
-            raise ValueError(
-                "features must contain only non-empty capability names without surrounding whitespace, excluding juju"
-            )
-        substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
-        if len(substrates) != 1:
-            raise ValueError("features must contain exactly one substrate")
+        if self.model_fields_set & flag_fields and "features" in self.model_fields_set:
+            raise ValueError("capability flags cannot be combined with features")
+        substrate_platform(self.offered_features)
         return self
 
     @property
-    def offered_features(self) -> frozenset[str] | None:
+    def offered_features(self) -> frozenset[str]:
         if self.model_fields_set & {"k8s_api", "lxd_api", "o7k_api", "s3_api"}:
             return frozenset(
                 name
@@ -157,6 +133,8 @@ class ModelSpec(BaseModel):
                 )
                 if enabled
             )
+        if self.features is None:
+            raise ValueError("model must specify capability flags or features")
         return self.features
 
     @model_serializer(mode="wrap")
@@ -164,10 +142,8 @@ class ModelSpec(BaseModel):
         data = cast(dict[str, Any], handler(self))
         flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
         if self.model_fields_set & flag_fields:
-            data.pop("platform", None)
             data.pop("features", None)
         else:
-            data.pop("platform" if "features" in self.model_fields_set else "features", None)
             for name in flag_fields:
                 data.pop(name, None)
                 data.pop(name.replace("_", "-"), None)
@@ -175,9 +151,7 @@ class ModelSpec(BaseModel):
 
     @property
     def effective_platform(self) -> str:
-        if self.offered_features is None:
-            return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.offered_features.intersection(_SUBSTRATE_PLATFORMS)))]
+        return substrate_platform(self.offered_features)
 
     @property
     def key(self) -> str:

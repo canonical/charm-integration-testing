@@ -70,10 +70,6 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - Deprecated. Use a substrate flag.
    * - ``arch``
      - no
      - ``amd64``
@@ -85,14 +81,14 @@ Model
    * - ``features``
      - no
      - --
-     - Legacy offered Juju assumption names. Do not combine with ``platform`` or
-       the capability flags. Retained for callers offering other Juju assumptions.
+     - Legacy offered Juju assumption names. Do not combine with the capability
+       flags. Retained for callers offering other Juju assumptions.
    * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
      - no
      - --
      - Boolean capabilities offered to this model. If any flag is specified,
        exactly one substrate flag must be true. They cannot be combined with
-       ``platform`` or ``features``. One substrate must be selected through flags or legacy features.
+       ``features``. One substrate must be selected through flags or legacy features.
    * - ``controller``
      - no
      - --
@@ -113,6 +109,9 @@ Model
 When exporting a Python ``ModelSpec``, use ``by_alias=True`` for YAML-style
 hyphenated capability names. The legacy ``Bundle.required_features`` remains
 available for callers that report other Juju assumption names.
+The former ``platform`` input is no longer accepted: replace ``kubernetes`` with
+``k8s-api: true`` and choose ``lxd-api`` or ``o7k-api`` explicitly for a machine
+model. The suite's legacy platform options continue to be adapted separately.
 
 Application
 ~~~~~~~~~~~

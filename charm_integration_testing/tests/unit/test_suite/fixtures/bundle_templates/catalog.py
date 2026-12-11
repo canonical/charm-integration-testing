@@ -24,6 +24,7 @@ from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
 from bundle_builder_x.charm import EndpointScope
+from bundle_builder_x.features import substrate_platform
 
 __all__ = ["CharmChannel", "UnexpectedStoreResponseError"]
 
@@ -99,14 +100,14 @@ class Catalog(CharmhubClient):
         charm_name: str,
         ubuntu_arch: str,
         juju_version: BundleJujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
+        platform = substrate_platform(features) if features is not None else None
         self.last_platform = platform
         self.last_juju_version = juju_version
         self.last_features = features
@@ -151,11 +152,31 @@ class Catalog(CharmhubClient):
                 return charm
         raise CharmReleaseNotFoundException("No matching synthetic release")
 
+    def charm_metadata_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        return self.charm_from_store(
+            charm_name=charm_name,
+            ubuntu_arch=ubuntu_arch,
+            charm_track=charm_track,
+            charm_risk=charm_risk,
+            charm_revision=charm_revision,
+            ubuntu_version=ubuntu_version,
+            charm_branch=charm_branch,
+        )
+
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
         return sorted({c.channel for c in self.charms if c.name == charm_name})
 
     def find_charms(
-        self, provides: str | None = None, requires: str | None = None, platform: str | None = None
+        self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
     ) -> set[str]:
         return set()
 

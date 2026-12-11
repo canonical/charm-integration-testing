@@ -27,6 +27,20 @@ _FIXTURES = (_TEMPLATES / "fixtures.py").read_text() + "\n"
 _CATALOG = (_TEMPLATES / "catalog.py").read_text() + "\n"
 
 
+def test_catalog_resolves_deployed_charm_without_charmhub(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(
+        _CATALOG
+        + dedent("""
+        @pytest.fixture(scope="session")
+        def is_cmr_test() -> bool:
+            return False
+        """)
+    )
+    pytester.makepyfile((_TEMPLATES / "verify_deployed.py").read_text())
+    result = pytester.runpytest("-q")
+    result.assert_outcomes(passed=1)
+
+
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
 def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool) -> None:
     # GIVEN the default target base is incompatible with its principal

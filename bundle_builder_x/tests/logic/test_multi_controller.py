@@ -36,8 +36,20 @@ class TestSpecFileMultiControllerValid:
         Params(
             label="same_name_different_controllers",
             models=[
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
-                ModelSpec(name="prod", controller="k8s", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="prod",
+                    controller="k8s",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ],
             expected_keys=["lxd/prod", "k8s/prod"],
             absent_keys=["prod"],
@@ -45,7 +57,13 @@ class TestSpecFileMultiControllerValid:
         Params(
             label="unambiguous_name_has_plain_alias",
             models=[
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ],
             expected_keys=["lxd/prod", "prod"],
             absent_keys=[],
@@ -53,7 +71,9 @@ class TestSpecFileMultiControllerValid:
         Params(
             label="no_controller_plain_name_only",
             models=[
-                ModelSpec(name="prod", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}), juju="3.6.0", name="prod", applications={"app": AppSpec(charm="c")}
+                ),
             ],
             expected_keys=["prod"],
             absent_keys=["lxd/prod"],
@@ -61,8 +81,20 @@ class TestSpecFileMultiControllerValid:
         Params(
             label="mixed_controllers_unique_names",
             models=[
-                ModelSpec(name="app-model", controller="lxd", applications={"a": AppSpec(charm="c")}),
-                ModelSpec(name="db-model", controller="lxd", applications={"b": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="app-model",
+                    controller="lxd",
+                    applications={"a": AppSpec(charm="c")},
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="db-model",
+                    controller="lxd",
+                    applications={"b": AppSpec(charm="c")},
+                ),
             ],
             expected_keys=["lxd/app-model", "lxd/db-model", "app-model", "db-model"],
             absent_keys=[],
@@ -99,16 +131,32 @@ class TestSpecFileMultiControllerRejected:
         Params(
             label="same_name_same_controller",
             models=[
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ],
             error_match="Duplicate model name 'prod' on controller 'lxd'",
         ),
         Params(
             label="same_name_no_controller",
             models=[
-                ModelSpec(name="prod", applications={"app": AppSpec(charm="c")}),
-                ModelSpec(name="prod", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}), juju="3.6.0", name="prod", applications={"app": AppSpec(charm="c")}
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}), juju="3.6.0", name="prod", applications={"app": AppSpec(charm="c")}
+                ),
             ],
             error_match="Duplicate model name",
         ),
@@ -116,6 +164,8 @@ class TestSpecFileMultiControllerRejected:
             label="ambiguous_cmr_plain_name_no_url",
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="prod",
                     controller="lxd",
                     applications={"lxd-app": AppSpec(charm="c")},
@@ -130,6 +180,8 @@ class TestSpecFileMultiControllerRejected:
                     ],
                 ),
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="prod",
                     controller="k8s",
                     applications={"k8s-app": AppSpec(charm="c")},
@@ -165,6 +217,8 @@ class TestSpecFileCMRWithFullKey:
             label="cmr_uses_full_key_when_names_collide",
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="prod",
                     controller="lxd",
                     applications={"lxd-app": AppSpec(charm="c")},
@@ -182,6 +236,8 @@ class TestSpecFileCMRWithFullKey:
                     ],
                 ),
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="prod",
                     controller="k8s",
                     applications={"k8s-app": AppSpec(charm="c")},
@@ -192,6 +248,8 @@ class TestSpecFileCMRWithFullKey:
             label="cmr_uses_plain_alias_when_unambiguous",
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="app-model",
                     controller="lxd",
                     applications={"my-app": AppSpec(charm="c")},
@@ -209,6 +267,8 @@ class TestSpecFileCMRWithFullKey:
                     ],
                 ),
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    juju="3.6.0",
                     name="db-model",
                     controller="lxd",
                     applications={"pg": AppSpec(charm="c")},
@@ -288,14 +348,14 @@ class TestMultiControllerSolver:
                 ModelSpec(
                     name="prod",
                     controller="lxd",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju=JUJU_VERSION,
                     applications={"pg": AppSpec(charm="postgresql")},
                 ),
                 ModelSpec(
                     name="prod",
                     controller="k8s",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju=JUJU_VERSION,
                     applications={"app": AppSpec(charm="webapp")},
                     integrations=[

@@ -5,6 +5,7 @@ import z3  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
 from .charm import Charm, CharmChannel, CharmConfigValue, CharmResourceValue, EndpointScope, EndpointType
+from .features import substrate_platform
 from .juju_version import JujuVersion
 
 
@@ -98,7 +99,6 @@ class DomainModel(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     arch: str
-    platform: str
     juju_version: JujuVersion
     features: frozenset[str] = Field(default_factory=frozenset)
     admin: str = "admin"
@@ -111,6 +111,10 @@ class DomainModel(BaseModel):
         if not self.features:
             raise ValueError("model offered features must be supplied")
         return self.features
+
+    @property
+    def platform(self) -> str:
+        return substrate_platform(self.features)
 
 
 class DomainCharmEndpoint(BaseModel):

@@ -49,13 +49,12 @@ class CharmhubClientStub(CharmhubClient):
         charm_name: str,
         ubuntu_arch: str,
         juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         candidates = self._by_name.get(charm_name, [])
         if not candidates:
@@ -89,7 +88,7 @@ class CharmhubClientStub(CharmhubClient):
         self,
         provides: str | None = None,
         requires: str | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> set[str]:
         result: set[str] = set()
         for charms in self._by_name.values():
@@ -117,13 +116,12 @@ class StrictChannelCatalog(CharmhubClientStub):
         charm_name: str,
         ubuntu_arch: str,
         juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         matches = [
             c
@@ -199,18 +197,5 @@ def build_multi_model(
     models: list[ModelSpec],
 ) -> Solution:
     """Build a multi-model bundle for testing."""
-    spec = SpecFile(
-        models=[
-            model
-            if model.offered_features is not None
-            else ModelSpec.model_validate(
-                model.model_dump(exclude={"platform", "features"})
-                | {
-                    "juju": model.juju if "/" not in model.juju else JUJU_VERSION,
-                    "features": frozenset({"k8s-api" if model.platform == "kubernetes" else "lxd-api"}),
-                }
-            )
-            for model in models
-        ]
-    )
+    spec = SpecFile(models=models)
     return builder.build(spec)

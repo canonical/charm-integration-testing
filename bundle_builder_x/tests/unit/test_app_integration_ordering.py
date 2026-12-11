@@ -81,7 +81,6 @@ class TestAppIntegrationOrderingConstraint:
             {
                 ModelRef(name="m"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={
@@ -134,7 +133,6 @@ class TestAppIntegrationOrderingConstraint:
             {
                 ModelRef(name="m"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={
@@ -184,7 +182,6 @@ class TestAppIntegrationOrderingConstraint:
             {
                 ModelRef(name="m"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={
@@ -257,7 +254,6 @@ class TestAppIntegrationOrderingConstraint:
             {
                 ModelRef(name="m"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={
@@ -320,7 +316,6 @@ class TestAppIntegrationOrderingConstraint:
             {
                 ModelRef(name="m"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={

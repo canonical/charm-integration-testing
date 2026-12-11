@@ -166,7 +166,6 @@ def target_resolved_charm(
         return client.charm_from_store(
             charm_name=application.charm,
             ubuntu_arch=arch,
-            platform=platform,
             juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
             features=_legacy_offered_features(platform),
             charm_track=(channel.track or None) if channel is not None else None,
