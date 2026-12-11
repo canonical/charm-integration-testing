@@ -228,16 +228,21 @@ def applications_are_scaled(status: jubilant.Status, *application_args: str) -> 
     )
 
 
-def application_is_on_revision(status: jubilant.Status, application: str, revision: int) -> tuple[bool, JujuWaitState]:
+def application_is_on_revision(
+    status: jubilant.Status, application: str, revision: int | None, *, is_local: bool | None = None
+) -> tuple[bool, JujuWaitState]:
     noncompliant_applications: dict[str, JujuApplicationState | None] = {}
 
     if application not in status.apps:
         noncompliant_applications[application] = None
-    elif status.apps[application].charm_rev != revision:
+    elif (revision is not None and status.apps[application].charm_rev != revision) or (
+        is_local is not None and (status.apps[application].charm_origin == "local") != is_local
+    ):
         noncompliant_applications[application] = get_application_state(status, application)
 
     return len(noncompliant_applications) == 0, JujuWaitState(
-        message=f"waiting for application revision {revision}",
+        message=f"waiting for application revision {revision}"
+        + (f", local origin={is_local}" if is_local is not None else ""),
         noncompliant_applications=noncompliant_applications,
     )
 

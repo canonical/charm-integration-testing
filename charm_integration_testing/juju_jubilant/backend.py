@@ -15,6 +15,7 @@ import time
 import warnings
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Callable
@@ -163,7 +164,7 @@ class JubilantBackend(JujuBackend):
         return len(self.application_units(model, application))
 
     def application_charm(self, model: JujuModelHandle, application: str) -> str | None:
-        return self.status(model).apps[application].charm
+        return self._application_info_from_status(self.status(model).apps[application]).charm
 
     def application_units(self, model: JujuModelHandle, application: str) -> list[str]:
         return list(self.status(model).apps[application].units)
@@ -726,13 +727,17 @@ class JubilantBackend(JujuBackend):
     def wait_for_application_revision(
         self,
         application: str,
-        expected_revision: int,
+        expected_revision: int | None,
         timeout: timedelta | None,
         model: JujuModelHandle,
+        *,
+        is_local: bool | None = None,
     ) -> None:
+        if expected_revision is None and is_local is None:
+            raise ValueError("A revision or origin is required when waiting for a refresh")
         self.wait(
             model,
-            lambda status: application_is_on_revision(status, application, expected_revision),
+            lambda status: application_is_on_revision(status, application, expected_revision, is_local=is_local),
             timeout=timeout,
         )
 
@@ -807,7 +812,33 @@ class JubilantBackend(JujuBackend):
     ) -> None:
         if not pathlib.Path(bundle).is_file():
             raise ValueError(f"Bundle file '{bundle}' not found.")
-        self.client.model(model).deploy(charm=pathlib.Path(bundle).resolve(), trust=trust, force=force)
+        client = self.client.model(model)
+        path = pathlib.Path(bundle).resolve()
+        with ExitStack() as staging:
+            if client._juju_is_snap:
+                # Jubilant stages the YAML itself, but not the paths embedded in it.
+                documents = list(yaml.safe_load_all(path.read_text()))
+                applications = (
+                    application
+                    for document in documents
+                    for application in (document or {}).get("applications", {}).values()
+                )
+                for application in applications:
+                    local_resources = {
+                        name: value
+                        for name, value in application.get("resources", {}).items()
+                        if isinstance(value, str) and value.startswith((".", "/"))
+                    }
+                    charm, resources = staging.enter_context(
+                        client._deploy_tempdir(application.get("charm"), local_resources)
+                    )
+                    if charm is not None:
+                        application["charm"] = charm
+                    if resources:
+                        application["resources"].update(resources)
+                path = pathlib.Path(staging.enter_context(client._path_for_juju(path)))
+                path.write_text(yaml.safe_dump_all(documents))
+            client.deploy(charm=path, trust=trust, force=force)
 
         self.wait(model, lambda status: bundle_applications_integrations_exist(status, bundle), timeout=timeout)
 
@@ -972,8 +1003,9 @@ class JubilantBackend(JujuBackend):
     @staticmethod
     def _application_info_from_status(app_info: jubilant.statustypes.AppStatus) -> JujuApplicationInfo:
         return JujuApplicationInfo(
-            charm=app_info.charm,
+            charm=app_info.charm_name if app_info.charm_origin == "local" else app_info.charm,
             revision=app_info.charm_rev,
+            is_local=app_info.charm_origin == "local",
             channel=CharmChannel.parse(app_info.charm_channel) if app_info.charm_channel else None,
             base=app_info.base.channel if app_info.base else None,
         )
@@ -1204,17 +1236,37 @@ class JubilantBackend(JujuBackend):
         application: str,
         revision: int | None = None,
         channel: str | None = None,
+        *,
+        path: pathlib.Path | None = None,
+        resources: dict[str, str] | None = None,
+        switch: str | None = None,
     ) -> None:
+        if path is not None and any(value is not None for value in (revision, channel, switch)):
+            raise ValueError("Local refresh cannot specify a store revision, channel, or switch")
+        if switch is not None and resources is not None:
+            raise ValueError("Resource overrides are not supported with a store switch")
+        local_options: dict[str, Any] = {}
+        if path is not None:
+            local_options["path"] = path.expanduser().resolve(strict=True)
+        if resources is not None:
+            local_options["resources"] = resources
         timeout = timedelta(minutes=10)
         retry_delay = timedelta(seconds=30)
         deadline = time.monotonic() + timeout.total_seconds()
         while True:
             try:
-                self.client.model(model).refresh(
-                    app=application,
-                    revision=revision,
-                    channel=channel,
-                )
+                if switch is not None:
+                    # Jubilant.refresh does not expose Juju's --switch option.
+                    # Juju forbids --switch with --revision; pin the charm URL instead.
+                    reference = f"ch:{switch.removeprefix('ch:')}-{revision}" if revision is not None else switch
+                    args = ["refresh", application, "--switch", reference]
+                    if channel is not None:
+                        args += ["--channel", channel]
+                    self.client.model(model).cli(*args)
+                else:
+                    self.client.model(model).refresh(
+                        app=application, revision=revision, channel=channel, **local_options
+                    )
                 return
             except jubilant.CLIError as error:
                 # Juju rejects this before mutation while a prior charm download resolves (#598).

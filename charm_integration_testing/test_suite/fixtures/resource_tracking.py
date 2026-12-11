@@ -9,7 +9,8 @@ state-marked test the autouse fixture snapshots the resources present in each
 model; the recorded observations are diffed into discrepancies at the end of the
 suite.  Which resource *kinds* a charm version opts out of is resolved through
 the bundle-builder ``OverridesClient`` using the charm, channel and Ubuntu base
-read from the live model, so no charm names are hard-coded here.
+read from the live model, or saved compatibility inputs for a known local target.
+No charm names are hard-coded here.
 """
 
 from __future__ import annotations
@@ -28,8 +29,9 @@ from resource_tracking import (
     ResourceCollector,
     StateResourceTracker,
 )
+from utils.charm_context import override_context
 
-from bundle_builder_x import CharmChannel, OverridesClient
+from bundle_builder_x import Charm, OverridesClient
 from test_suite.conftest import failure_message, skipped_message
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.scheduler.markers import read_state_marker
@@ -66,16 +68,18 @@ def _resolve_resource_tracking_skips(
     overrides_client: OverridesClient | None,
     juju_client: JujuClient | None,
     model_handles: list[JujuModelHandle],
+    local_charms: dict[tuple[JujuModelHandle, str], Charm] | None = None,
 ) -> dict[tuple[str, str, str], frozenset[str]]:
     skips_by_application: dict[tuple[str, str, str], frozenset[str]] = {}
     if overrides_client is not None and juju_client is not None:
         for handle in model_handles:
             applications = juju_client.list_applications(model=handle)
             for application, info in applications.items():
-                if info.channel is None or info.base is None:
+                context = override_context(info, (local_charms or {}).get((handle, application)))
+                if context is None:
                     continue
-                channel = CharmChannel.model_validate(str(info.channel))
-                resolved = overrides_client.get_charm_resource_tracking_skips(info.charm, channel, info.base)
+                channel, base = context
+                resolved = overrides_client.get_charm_resource_tracking_skips(info.charm, channel, base)
                 if resolved:
                     scope = (handle.controller, handle.model, application)
                     skips_by_application[scope] = skips_by_application.get(scope, frozenset()) | resolved
@@ -112,7 +116,8 @@ def resource_tracking_skips_by_application(
     if client_and_models is None:
         return {}
     juju_client, model_handles = client_and_models
-    return _resolve_resource_tracking_skips(overrides_client, juju_client, model_handles)
+    local_charms = request.getfixturevalue("local_charm_contexts")
+    return _resolve_resource_tracking_skips(overrides_client, juju_client, model_handles, local_charms)
 
 
 @pytest.fixture(autouse=True)

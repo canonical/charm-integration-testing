@@ -537,6 +537,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Charmhub name of the charm under test (used by bundle building).",
     )
     parser.addoption(
+        "--target-charm-file", type=str, default=None, help="Packed local .charm file for bundle generation."
+    )
+    parser.addoption(
+        "--target-resource", action="append", default=[], help="Local target resource NAME=VALUE; may be repeated."
+    )
+    parser.addoption(
         "--neighbor-charm",
         type=str,
         default=None,
@@ -558,7 +564,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--target-downgrade-revision",
         type=str,
         default="default",
-        help="Revision to downgrade to (integer). Use 'default' to query Test Observer for a historical revision with a passing deploy.",
+        help="Comparison revision (integer). Default: historical passing revision for published targets, channel release for local targets.",
     )
     parser.addoption(
         "--target-series",
@@ -734,7 +740,7 @@ def target_channel(request: pytest.FixtureRequest) -> str | None:
     """Channel of the charm under test.
 
     Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    the existing override/Charmhub default selection to choose a channel.
     """
     value = request.config.getoption("--target-channel")
     return None if value == "default" else value
@@ -745,7 +751,7 @@ def target_revision(request: pytest.FixtureRequest) -> int | None:
     """Revision of the charm under test.
 
     Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    store defaults to apply for published charms, or revision 0 for local charms.
     """
     value = request.config.getoption("--target-revision")
     return None if value == "default" else int(value)
@@ -760,6 +766,9 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     historical revision with a passing deploy for the target charm. Either way,
     the selected revision is validated against the base the target is deployed
     on. Returns ``None`` when the refresh cycle cannot be run.
+
+    For local targets, ``default`` selects the published release on the context
+    channel instead of treating the compatibility revision as a store revision.
     """
     target: Charm | None = request.getfixturevalue("target_resolved_charm_for_refresh")
     if target is None:
@@ -774,9 +783,9 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     resolved_channel = target.channel
     bundle_juju_version = BundleJujuVersion.parse(str(juju_cli_version))
 
-    def supports_target_environment(revision: int) -> bool:
+    def compatible_release(revision: int | None) -> Charm | None:
         try:
-            charmhub_client.charm_from_store(
+            return charmhub_client.charm_from_store(
                 charm_name=target_charm,
                 ubuntu_arch=target_arch,
                 platform=target_platform,
@@ -789,15 +798,17 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_version=target_base,
             )
         except CharmReleaseNotFoundException:
-            return False
-        return True
+            return None
 
     value = request.config.getoption("--target-downgrade-revision")
     if value != "default":
         previous_revision = int(value)
-        if not supports_target_environment(previous_revision):
+        if compatible_release(previous_revision) is None:
             return None
         return previous_revision
+    if target.source_path is not None:
+        published = compatible_release(None)
+        return published.revision if published is not None else None
     if resolved_channel.branch:
         return None
     test_observer_client: TestObserverAPIClient = request.getfixturevalue("test_observer_client")
@@ -809,7 +820,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
             track=resolved_channel.explicit_track,
         )
         for candidate_revision in historical_revisions:
-            if supports_target_environment(candidate_revision):
+            if compatible_release(candidate_revision) is not None:
                 return candidate_revision
     except TestObserverClientError as exc:
         raise RuntimeError(f"Test Observer query failed: {exc}") from exc
@@ -1215,10 +1226,14 @@ def record_charm_info_execution_metadata_instantaneous(
     for application_info in applications.values():
         # Save the charm
         execution_metadata("charm", application_info.charm)
-        # Save the revision
-        execution_metadata(f"charm:{application_info.charm}:revision", str(application_info.revision))
+        # Local revisions are assigned by Juju, not published Charmhub revisions.
+        revision_key = "local_revision" if application_info.is_local else "revision"
+        execution_metadata(f"charm:{application_info.charm}:{revision_key}", str(application_info.revision))
+        execution_metadata(
+            f"charm:{application_info.charm}:origin", "local" if application_info.is_local else "charmhub"
+        )
         # Save channel info if available
-        if application_info.channel:
+        if application_info.channel and not application_info.is_local:
             # Save the track if explicitly set
             if application_info.channel.track:
                 execution_metadata(f"charm:{application_info.charm}:track", application_info.channel.track)

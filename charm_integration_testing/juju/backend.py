@@ -316,6 +316,10 @@ class JujuBackend(ABC):
         application: str,
         revision: int | None = None,
         channel: str | None = None,
+        *,
+        path: Path | None = None,
+        resources: dict[str, str] | None = None,
+        switch: str | None = None,
     ) -> None:
         raise NotImplementedError
 
@@ -530,9 +534,11 @@ class JujuBackend(ABC):
     def wait_for_application_revision(
         self,
         application: str,
-        expected_revision: int,
+        expected_revision: int | None,
         timeout: timedelta | None,
         model: JujuModelHandle,
+        *,
+        is_local: bool | None = None,
     ) -> None:
         raise NotImplementedError
 

@@ -157,16 +157,51 @@ values from ``local_resources`` or the applicable overrides. The solver cannot
 replace the local artifact with a published release to satisfy a constraint.
 Use ``./``, ``../``, ``~/`` or an absolute path for file resources. These paths
 are saved as absolute paths when exporting the bundle, so changing the working
-directory later does not select a different file. Image references and
+directory when resuming does not select a different file. Image references and
 published resource revision values are preserved.
 
 Existing revision-equality constraints still apply. For example, MongoDB's
 sharding and config-server integrations require matching peer revisions as well
 as matching tracks and risks. The local default of ``0`` cannot satisfy a match
 with a published peer at a different revision. Supply the intended compatibility
-revision explicitly using ``revision`` when appropriate.
+revision explicitly using ``revision`` or ``--target-revision`` when appropriate.
 This does not change the artifact or the revision assigned by Juju, and a
 successful bundle build does not establish runtime compatibility.
+
+For test-suite bundle generation, use ``--target-charm-file`` with the existing
+``--target-charm``, ``--target-channel``, and ``--target-revision`` options.
+Supply resource values with repeated ``--target-resource NAME=VALUE`` options.
+The generated bundle uses the existing deployment path. Local target metadata
+is reused for post-deployment checks when Juju reports a local origin; the
+observed Juju revision remains separate from the compatibility revision.
+For a local target, the refresh cycle uses ``--target-downgrade-revision`` as
+the published comparison revision. If omitted, it resolves the release on the
+compatibility channel for the target base and architecture. If no compatible
+published release exists, the cycle is skipped.
+
+The return refresh uses the original artifact and its bundle resources, and
+waits for local origin rather than assuming Juju assigns revision ``0``.
+
+When the test suite writes a local target bundle, it also writes
+``<bundle-stem>.local-charm.json`` beside it. Keep both files and the original
+artifact when resuming with ``--target-bundle`` and ``--current-state``.
+The context file preserves the selected compatibility channel, revision, base
+and architecture, so resume does not resolve a new default channel. Resources
+come from the saved bundle. Missing artifacts or context, and mismatched paths,
+bases or architectures, fail instead of falling back to a published charm.
+Keep the artifact unchanged between runs. Resume does not require repeating
+``--target-charm-file``, ``--target-channel`` or ``--target-revision``.
+
+Source-based checks read the source URL and packed ``version`` from the original
+local artifact instead of downloading a published revision. They retain the existing
+requirement for an HTTPS Git repository and a clean, retrievable source revision;
+uncommitted local source changes are not reconstructed from the packed charm.
+The checked-out repository must contain the charm metadata at its root;
+selecting a charm subdirectory in a monorepo is not supported. Missing source
+provenance fails source-based checks even if the artifact can be deployed.
+Execution metadata records Juju-assigned local revisions under
+``charm:<name>:local_revision`` and the origin under ``charm:<name>:origin``.
+The existing ``charm:<name>:revision`` key records only published revisions.
 
 Using the Python API
 --------------------

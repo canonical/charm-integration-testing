@@ -8,6 +8,7 @@ import pytest
 
 from bundle_builder_x import Solution
 
+from .fixtures.bundle import LocalCharmContext
 from .scheduler.states import State
 
 
@@ -18,6 +19,7 @@ def test_build_bundle(
     logger: logging.Logger,
     target_bundle: Path,
     target_controller: str,
+    target_application: str,
     model: str,
     neighbor_bundle: Path | None,
     neighbor_controller: str | None,
@@ -31,6 +33,21 @@ def test_build_bundle(
     target_model_key = f"{target_controller}/{model}"
     target_contents = bundles_by_model[target_model_key].export()
     target_bundle.write_text(target_contents, encoding="utf-8")
+    target = bundles_by_model[target_model_key].applications[target_application].charm
+    context_path = target_bundle.with_suffix(".local-charm.json")
+    if target.source_path is not None:
+        context = LocalCharmContext(
+            path=target.source_path,
+            name=target.name,
+            channel=target.channel,
+            revision=target.revision,
+            architecture=target.ubuntu_arch,
+            base=target.ubuntu_version,
+        )
+        context_path.write_text(context.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        logger.info(f"Local charm compatibility context written to {context_path}.")
+    else:
+        context_path.unlink(missing_ok=True)
     logger.info(f"Bundle written to {target_bundle}.")
     logger.info(f"Bundle content:\n{separator}\n{target_contents.strip()}\n{separator}")
 

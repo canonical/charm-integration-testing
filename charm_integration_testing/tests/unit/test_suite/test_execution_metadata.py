@@ -437,6 +437,27 @@ def _record_metadata(backend: NullJujuBackend) -> list[tuple[str, str]]:
     return recorded
 
 
+def test_refresh_metadata_distinguishes_local_and_published_revisions() -> None:
+    recorded: list[tuple[str, str]] = []
+    for is_local, revision in [(True, 0), (False, 380), (True, 1)]:
+        entries = _record_metadata(
+            _RecordCharmInfoBackend(
+                {"target": JujuApplicationInfo(charm="example", revision=revision, is_local=is_local)},
+                consumed_offers={},
+                integrations=set(),
+            )
+        )
+        key = "local_revision" if is_local else "revision"
+        assert (f"charm:example:{key}", str(revision)) in entries
+        assert ("charm:example:origin", "local" if is_local else "charmhub") in entries
+        if is_local:
+            assert not any(category == "charm:example:revision" for category, _ in entries)
+        recorded.extend(entries)
+    # Start/end metadata accumulates across transitions; local values cannot look like store releases.
+    assert {value for category, value in recorded if category == "charm:example:revision"} == {"380"}
+    assert {value for category, value in recorded if category == "charm:example:local_revision"} == {"0", "1"}
+
+
 def test_record_charm_info_execution_metadata_records_same_model_integration() -> None:
     applications = {
         "postgresql-k8s": JujuApplicationInfo(charm="postgresql-k8s", revision=1),

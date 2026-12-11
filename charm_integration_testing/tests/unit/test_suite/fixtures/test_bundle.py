@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 from juju import JujuVersion
@@ -13,6 +14,191 @@ from test_suite.fixtures.bundle import _legacy_offered_features
 
 pytest_plugins = ["pytester"]
 _TEMPLATES = Path(__file__).parent / "bundle_templates"
+
+
+@pytest.mark.parametrize(
+    ("damage", "omit_channel"),
+    [(None, False), ("context", False), ("artifact", False), ("architecture", False), (None, True)],
+)
+def test_local_bundle_resume_preserves_context(
+    pytester: pytest.Pytester, damage: str | None, omit_channel: bool
+) -> None:
+    conftest = (
+        _FIXTURES
+        + _CATALOG
+        + dedent("""
+        from bundle_builder_x.charmhub_http import RefreshResponse
+        from unittest.mock import Mock
+
+        @pytest.fixture(scope="session", autouse=True)
+        def configure_store(charmhub_client, request):
+            charmhub_client.http_client = Mock()
+            charmhub_client.http_client.refresh.return_value = RefreshResponse(
+                name="nrpe",
+                error=RefreshResponse.Error(code="name-not-found", message="Name not found"),
+            )
+            if request.config.getoption("--current-state") == "deployed":
+                blocked = Mock(side_effect=AssertionError("Resume must not query Charmhub"))
+                charmhub_client.charm_from_store = blocked
+                charmhub_client.http_client.refresh = blocked
+    """)
+    )
+    pytester.makeconftest(conftest)
+    artifact = pytester.path / "nrpe.charm"
+    with ZipFile(artifact, "w") as archive:
+        archive.writestr(
+            "metadata.yaml",
+            "name: nrpe\nrequires:\n  general-info:\n    interface: juju-info\nresources:\n  test-file:\n    type: file\n",
+        )
+        archive.writestr("manifest.yaml", "bases:\n- name: ubuntu\n  channel: '22.04'\n  architectures: [amd64]\n")
+    test_file = pytester.makepyfile(
+        f"""
+        from test_suite.test_build_bundle import test_build_bundle
+        def test_comparison(target_downgrade_revision):
+            assert target_downgrade_revision == {None if omit_channel else 200}
+        """
+    )
+    bundle = pytester.path / "saved.yaml"
+    result = pytester.runpytest(
+        "--target-charm",
+        "nrpe",
+        "--target-charm-file",
+        str(artifact),
+        *([] if omit_channel else ["--target-channel", "1/stable"]),
+        "--target-revision",
+        "42",
+        "--target-resource",
+        "test-file=/tmp/test-data",
+        "--target-application",
+        "target",
+        "--target-endpoint",
+        "general-info",
+        "--neighbor-charm",
+        "ubuntu",
+        "--neighbor-application",
+        "neighbor",
+        "--neighbor-endpoint",
+        "juju-info",
+        "--target-cloud",
+        "localhost",
+        "--target-platform",
+        "machine",
+        "--neighbor-platform",
+        "machine",
+        "--target-bundle",
+        str(bundle),
+        "--mermaid-output",
+        str(pytester.path / "bundle.mmd"),
+        "-q",
+    )
+    result.assert_outcomes(passed=2)
+    context = bundle.with_suffix(".local-charm.json")
+    original = bundle.read_text()
+    if damage == "context":
+        context.unlink()
+    elif damage == "artifact":
+        artifact.unlink()
+    test_file.write_text(
+        dedent("""
+        def test_resume(target_resolved_charm_for_refresh):
+            target = target_resolved_charm_for_refresh
+            assert target.source_path.name == "nrpe.charm"
+            assert target.revision == 42
+            assert str(target.channel) == "1/stable"
+            assert target.resources["test-file"] == ["/tmp/test-data"]
+    """).replace("1/stable", "latest/stable" if omit_channel else "1/stable")
+    )
+    pytester.makeconftest(
+        conftest
+        + dedent("""
+        @pytest.fixture(scope="session")
+        def bundle_solution():
+            pytest.fail("Resume must not rebuild the bundle")
+    """)
+    )
+    result = pytester.runpytest(
+        "--current-state",
+        "deployed",
+        "--target-controller",
+        "existing",
+        "--target-model",
+        "existing",
+        "--target-application",
+        "target",
+        "--target-platform",
+        "machine",
+        "--target-bundle",
+        str(bundle),
+        "--target-arch",
+        "arm64" if damage == "architecture" else "amd64",
+        "--target-channel",
+        "9/edge",
+        "--target-revision",
+        "99",
+        "-q",
+    )
+    result.assert_outcomes(**({"passed": 1} if damage is None else {"errors": 1}))
+    if damage == "context":
+        result.stdout.fnmatch_lines(["*Local bundle resume requires saved compatibility context*"])
+    elif damage == "artifact":
+        result.stdout.fnmatch_lines(["*FileNotFoundError*"])
+    elif damage == "architecture":
+        result.stdout.fnmatch_lines(["*Saved local charm context does not match*"])
+    assert bundle.read_text() == original
+
+
+def test_local_cli_inputs_build_a_local_target(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(_FIXTURES + _CATALOG)
+    artifact = pytester.path / "nrpe.charm"
+    with ZipFile(artifact, "w") as archive:
+        archive.writestr(
+            "metadata.yaml",
+            "name: nrpe\nrequires:\n  general-info:\n    interface: juju-info\nresources:\n  test-file:\n    type: file\n",
+        )
+        archive.writestr("manifest.yaml", "bases:\n- name: ubuntu\n  channel: '22.04'\n  architectures: [amd64]\n")
+    pytester.makepyfile("""
+        import yaml
+        def test_local_target(bundle_solution, target_resolved_charm, target_downgrade_revision, charmhub_client):
+            target = bundle_solution.bundles[0].applications["target"]
+            assert target.charm == target_resolved_charm
+            assert target.charm.source_path.name == "nrpe.charm"
+            assert target.charm.revision == 0
+            assert str(target.charm.channel) == "1/stable"
+            exported = yaml.safe_load(bundle_solution.bundles[0].export())["applications"]["target"]
+            assert exported["charm"] == str(target.charm.source_path)
+            assert exported["resources"] == {"test-file": "/tmp/test-data"}
+            assert "channel" not in exported and "revision" not in exported
+            assert target_downgrade_revision == 200
+            assert charmhub_client.last_revision is None
+    """)
+    result = pytester.runpytest(
+        "--target-charm",
+        "nrpe",
+        "--target-charm-file",
+        str(artifact),
+        "--target-channel",
+        "1/stable",
+        "--target-resource",
+        "test-file=/tmp/test-data",
+        "--target-application",
+        "target",
+        "--target-endpoint",
+        "general-info",
+        "--neighbor-charm",
+        "ubuntu",
+        "--neighbor-application",
+        "neighbor",
+        "--neighbor-endpoint",
+        "juju-info",
+        "--target-cloud",
+        "localhost",
+        "--target-platform",
+        "machine",
+        "--neighbor-platform",
+        "machine",
+        "-q",
+    )
+    result.assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize(
@@ -69,7 +255,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
             def validate_model(self, **kwargs):
                 pass
 
-        def test_restore_bundle_release(target_resolved_charm_for_refresh, target_model_ref, neighbor_model_ref):
+        def test_restore_bundle_release(target_resolved_charm_for_refresh, target_model_ref, neighbor_model_ref, target_bundle):
             juju = JujuStub()
             module.test_upgrade_charm(
                 juju_client=juju,
@@ -78,6 +264,7 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
                 neighbor_model_ref=neighbor_model_ref,
                 target_application="target",
                 target_resolved_charm_for_refresh=target_resolved_charm_for_refresh,
+                target_bundle=target_bundle,
             )
             assert juju.refreshed["revision"] == 200
             assert juju.refreshed["channel"] == "1/stable"
