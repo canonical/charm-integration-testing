@@ -361,7 +361,7 @@ global options:
 exit status:
   0  succeeded
   1  reported, with failed tests (only with --fail-on-test-failure)
-  2  invalid input, schema/projection mismatch, or role mismatch; nothing written
+  2  invalid input, schema/projection mismatch, or role mismatch
   3  Test Observer request failed
 ```
 
@@ -409,7 +409,8 @@ Inputs and producer workflows:
 - **Partial creation.** A create without `ci_link` is non-idempotent, and a later extras write can
   fail after creation. Persist/reconcile the execution ID and verify complete extras before
   dispatch; the atomicity and recovery protocol remain to be designed. Do not retry an uncertain
-  create as if it were idempotent.
+  create as if it were idempotent. A mismatch detected after creation can also leave an execution
+  behind; an error exit does not guarantee that nothing was written.
 - **Migration.** Existing `static/environments.yaml` and consumers use `features`, including
   `arch=...`. Coordinate reader and writer rollout across CIT, scheduler, and sqa-ops; do not
   assume deployed consumers understand flags. Determine whether old `charm_qa:spec:*.features`
