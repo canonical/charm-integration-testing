@@ -19,9 +19,10 @@ currently calls either value CMR.
 Only ``target.charm`` is required. Unknown fields are rejected, including the
 fields a plan fills in (``suite_commit``, ``origin``, ``host``,
 ``target.downgrade_revision`` and ``*.deployment``). ``base`` is
-``ubuntu@<series>``, ``features`` lists capabilities (``k8s-api``,
-``lxd-api``, ``o7k-api`` and ``s3-api``) with at most one substrate, and
-``application`` defaults to the charm name (``<charm>-neighbor`` when the
+``ubuntu@<series>``. Each role requests capabilities with the top-level flags
+``k8s-api``, ``lxd-api``, ``o7k-api`` and ``s3-api`` set to ``true``, with at
+most one substrate. Omit a flag when the role does not care; ``false`` is
+rejected. The neighbor flags are only allowed across models. ``application`` defaults to the charm name (``<charm>-neighbor`` when the
 neighbor is the target charm in a single model).
 
 Options
@@ -38,9 +39,11 @@ Options
    ``null``.
 
 ``--environment FILE``
-   The architecture of the ``host`` and the ``arch`` and ``features`` (at least
-   one substrate) of the ``target`` and, unless the topology is
-   ``single-model``, the ``neighbor``.
+   The architecture of the ``host``, and the ``arch`` and the offered
+   capability flags of the ``target`` and, unless the topology is
+   ``single-model``, the ``neighbor``. Each flag says whether the slot
+   actually offers (default ``false``); several substrates may be ``true``, and
+   at least one is required.
 
 Without ``--spec``, the individual charm options (``--target-charm``,
 ``--target-application``, ``--neighbor-endpoint`` and so on) and
@@ -56,9 +59,9 @@ The suite currently consumes the target and neighbor charm, application and
 endpoint, ``topology`` and ``tests``. ``--locked`` validates a plan against its
 ``origin`` but does not yet deploy its ``deployment`` bundles. The ``juju`` and
 ``juju_version`` fields (the suite uses the installed Juju client), neighbor
-``channel``, ``revision`` and ``features``, and the ``--environment``
-architecture and features are validated but not yet used to resolve the run;
-these are left to the planner and bundle builder work that follows ADR 0004.
+``channel``, ``revision`` and capability flags, and the ``--environment``
+architecture and capability flags are validated but not yet used to resolve the run;
+these are left to the planner and bundle builder work that follows the run spec design.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
 <https://github.com/canonical/charm-integration-testing/issues/1386>`_).
@@ -70,7 +73,14 @@ When ``--spec`` and ``--junitxml`` are given, the suite writes
 ``charm_qa:test_suite=charm-integration-testing`` and ``charm_qa:spec:<field>``
 ``<testsuite>`` properties taken from the unresolved spec (``origin`` when
 ``--locked`` is set, so resolved plan fields never leak into the recorded
-spec). Multi-value fields (``target.features``, ``neighbor.features`` and
-``tests``) emit one ``<property>`` per sorted value, and ``*.application`` is
-emitted only when explicitly set to a non-default name. ``RunSpec`` can
-reconstruct the spec from those properties via ``RunSpec.from_junit_properties``.
+spec). ``tests`` emits one ``<property>`` per sorted value, a capability flag
+is emitted as ``charm_qa:spec:<role>.<capability>=true`` only when requested
+(an omitted key is a don't-care), and ``*.application`` is emitted only when
+explicitly set to a non-default name. ``RunSpec.to_extras`` and
+``RunSpec.from_extras`` convert between a spec and these properties as a
+``dict[str, list[str]]``; conflicting duplicate values and ``false`` flags are
+rejected.
+
+A locked plan carries the requested flags merged with the flags the bundle
+builder requires: ``true`` when needed and ``null`` for don't-care, never
+``false``. A target and a cross-model neighbor need exactly one substrate flag.

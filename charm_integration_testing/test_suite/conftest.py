@@ -822,7 +822,7 @@ def target_series(run_spec: AnyRunSpec) -> str | None:
 @pytest.fixture(scope="session")
 def target_platform(request: pytest.FixtureRequest, run_spec: AnyRunSpec) -> str:
     """Platform of the target: the spec's substrate feature, else ``--target-platform``."""
-    if (spec_platform := substrate_platform(run_spec.target.features)) is not None:
+    if (spec_platform := substrate_platform(run_spec.target)) is not None:
         return spec_platform
     value = request.config.getoption("--target-platform")
     if not value:

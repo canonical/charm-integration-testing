@@ -9,7 +9,7 @@ the capabilities of the slots come from ``--environment``.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn
 
@@ -31,8 +31,8 @@ TEST_SUITE_PROPERTY = "charm_qa:test_suite"
 SPEC_PROPERTY_PREFIX = "charm_qa:spec:"
 TO_MAX_LENGTH = 200
 SUPPORTED_ARCHITECTURES = frozenset({"amd64", "arm64", "ppc64el", "riscv64", "s390x"})
-SUBSTRATE_FEATURES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
-REGISTERED_CAPABILITY_FEATURES = frozenset({"s3-api"})
+SUBSTRATE_CAPABILITIES = ("k8s-api", "lxd-api", "o7k-api")
+CAPABILITIES = (*SUBSTRATE_CAPABILITIES, "s3-api")
 
 _RISKS = ("stable", "candidate", "beta", "edge")
 _CHANNEL_RE = re.compile(
@@ -59,12 +59,13 @@ _SCALAR_SPEC_KEYS = frozenset(
         "neighbor.endpoint",
     }
 )
-_LIST_SPEC_KEYS = frozenset({"target.features", "neighbor.features", "tests"})
+_FLAG_SPEC_KEYS = frozenset(f"{role}.{capability}" for role in ("target", "neighbor") for capability in CAPABILITIES)
+_LIST_SPEC_KEYS = frozenset({"tests"})
 
 ModelTopology = Literal["single-model", "cross-model", "cross-controller"]
 Role = Literal["provider", "requirer"]
 
-_STRICT = ConfigDict(extra="forbid", frozen=True, strict=True)
+_STRICT = ConfigDict(extra="forbid", frozen=True, strict=True, validate_by_name=True, validate_by_alias=True)
 _PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
 
@@ -91,27 +92,6 @@ def validate_channel(value: str, *, explicit: bool = True) -> str:
     return value
 
 
-def validate_features(
-    features: list[str],
-    *,
-    require_substrate: bool,
-    allow_multiple_substrates: bool = False,
-) -> list[str]:
-    """Check feature names, duplicates, and substrate cardinality."""
-    if len(set(features)) != len(features):
-        raise ValueError("features must not contain duplicates")
-    known = SUBSTRATE_FEATURES | REGISTERED_CAPABILITY_FEATURES
-    unknown = sorted(set(features) - known)
-    if unknown:
-        raise ValueError(f"unregistered features: {', '.join(unknown)}")
-    substrates = [feature for feature in features if feature in SUBSTRATE_FEATURES]
-    if require_substrate and not substrates:
-        raise ValueError(f"features must include a substrate from {sorted(SUBSTRATE_FEATURES)}")
-    if not allow_multiple_substrates and len(substrates) > 1:
-        raise ValueError(f"features may name at most one substrate, got {substrates}")
-    return features
-
-
 Token = Annotated[StrictStr, AfterValidator(validate_token)]
 ExplicitChannel = Annotated[Token, AfterValidator(validate_channel)]
 
@@ -120,27 +100,11 @@ def _loose_channel(value: str) -> str:
     return validate_channel(value, explicit=False)
 
 
-def _optional_features(value: list[str]) -> list[str]:
-    validate_features(value, require_substrate=False)
-    return value
-
-
-def _substrate_features(value: list[str]) -> list[str]:
-    validate_features(value, require_substrate=True)
-    return value
-
-
-def _offered_features(value: list[str]) -> list[str]:
-    validate_features(value, require_substrate=True, allow_multiple_substrates=True)
-    return value
-
-
 Arch = Annotated[Token, AfterValidator(validate_arch)]
 Channel = Annotated[Token, AfterValidator(_loose_channel)]
 Base = Annotated[StrictStr, StringConstraints(pattern=r"^ubuntu@[0-9]+\.[0-9]+$")]
-Features = Annotated[list[Token], AfterValidator(_optional_features)]
-SubstrateFeatures = Annotated[list[Token], AfterValidator(_substrate_features)]
-OfferedFeatures = Annotated[list[Token], AfterValidator(_offered_features)]
+# A requested capability is either needed (true) or a don't-care (omitted or null); false is not a request.
+Requested = Literal[True] | None
 Revision = Annotated[int, Field(strict=True, ge=1)]
 Deployment = Annotated[dict[str, Any], Field(min_length=1)]
 
@@ -161,7 +125,36 @@ class BaseRunSpec(BaseModel):
         return self
 
 
-class TargetAppSpec(BaseModel):
+def _enabled(model: BaseModel) -> frozenset[str]:
+    return frozenset(name for name in CAPABILITIES if getattr(model, name.replace("-", "_")) is True)
+
+
+class RequestedCapabilities(BaseModel):
+    """Capabilities a role needs; omitted or null means don't care. At most one substrate."""
+
+    model_config = _STRICT
+
+    k8s_api: Requested = Field(default=None, alias="k8s-api")
+    lxd_api: Requested = Field(default=None, alias="lxd-api")
+    o7k_api: Requested = Field(default=None, alias="o7k-api")
+    s3_api: Requested = Field(default=None, alias="s3-api")
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return _enabled(self)
+
+    @property
+    def substrates(self) -> frozenset[str]:
+        return self.capabilities & frozenset(SUBSTRATE_CAPABILITIES)
+
+    @model_validator(mode="after")
+    def _check_substrates(self) -> "RequestedCapabilities":
+        if len(self.substrates) > 1:
+            raise ValueError(f"at most one substrate may be requested, got {sorted(self.substrates)}")
+        return self
+
+
+class TargetAppSpec(RequestedCapabilities):
     """The charm under test, optionally pinned to a release."""
 
     model_config = _STRICT
@@ -173,22 +166,18 @@ class TargetAppSpec(BaseModel):
     arch: Arch | None = None
     juju: ExplicitChannel | None = None
     base: Base | None = None
-    features: Features | None = None
     endpoint: Token | None = None
     role: Role | None = None
     interface: Token | None = None
 
 
-class NeighborAppSpec(BaseModel):
+class NeighborAppSpec(RequestedCapabilities):
     """The charm the target is integrated with."""
-
-    model_config = _STRICT
 
     charm: Token
     application: Token | None = None
     channel: Channel | None = None
     revision: Revision | None = None
-    features: Features | None = None
     endpoint: Token | None = None
 
 
@@ -225,8 +214,8 @@ class RunSpec(BaseRunSpec):
             raise ValueError("target and neighbor endpoints must be set together")
         if multi_model and neighbor.endpoint is None:
             raise ValueError(f"topology {self.topology!r} requires target and neighbor endpoints")
-        if not multi_model and neighbor.features is not None:
-            raise ValueError("neighbor.features is only allowed when topology is not single-model")
+        if not multi_model and neighbor.capabilities:
+            raise ValueError("neighbor capabilities are only allowed when topology is not single-model")
         if not multi_model and self.target_application == self.neighbor_application:
             raise ValueError("target and neighbor applications must differ in a single model")
         return self
@@ -236,60 +225,69 @@ class RunSpec(BaseRunSpec):
         # YAML scalars such as revisions are already typed, so validate as Python data.
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
-    def to_junit_properties(self) -> list[tuple[str, str]]:
-        """Encode this spec as ``charm_qa:test_suite`` and ``charm_qa:spec:*`` JUnit properties."""
-        props: list[tuple[str, str]] = [
-            (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-            (f"{SPEC_PROPERTY_PREFIX}topology", self.topology),
-            (f"{SPEC_PROPERTY_PREFIX}target.charm", self.target.charm),
-        ]
+    def to_extras(self) -> dict[str, list[str]]:
+        """Encode this spec as generic ``charm_qa:test_suite`` and ``charm_qa:spec:*`` extras.
+
+        Capability flags are emitted as ``true`` only; an omitted key is a don't-care.
+        """
+        extras: dict[str, list[str]] = {
+            TEST_SUITE_PROPERTY: [CIT_TEST_SUITE],
+            f"{SPEC_PROPERTY_PREFIX}topology": [self.topology],
+            f"{SPEC_PROPERTY_PREFIX}target.charm": [self.target.charm],
+        }
+
+        def add(key: str, value: object) -> None:
+            extras[f"{SPEC_PROPERTY_PREFIX}{key}"] = [str(value)]
+
         target = self.target
         if target.application is not None and target.application != target.charm:
-            props.append((f"{SPEC_PROPERTY_PREFIX}target.application", target.application))
+            add("target.application", target.application)
         for name in ("channel", "revision", "arch", "juju", "base", "endpoint", "role", "interface"):
-            value = getattr(target, name)
-            if value is not None:
-                props.append((f"{SPEC_PROPERTY_PREFIX}target.{name}", str(value)))
-        for feature in sorted(target.features or ()):
-            props.append((f"{SPEC_PROPERTY_PREFIX}target.features", feature))
+            if (value := getattr(target, name)) is not None:
+                add(f"target.{name}", value)
+        for capability in CAPABILITIES:
+            if capability in target.capabilities:
+                add(f"target.{capability}", "true")
 
         neighbor = self.neighbor
         if neighbor is not None:
-            props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.charm", neighbor.charm))
+            add("neighbor.charm", neighbor.charm)
             default_neighbor_app = (
                 f"{neighbor.charm}-neighbor"
                 if self.topology == "single-model" and neighbor.charm == target.charm == self.target_application
                 else neighbor.charm
             )
             if neighbor.application is not None and neighbor.application != default_neighbor_app:
-                props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.application", neighbor.application))
+                add("neighbor.application", neighbor.application)
             for name in ("channel", "revision", "endpoint"):
-                value = getattr(neighbor, name)
-                if value is not None:
-                    props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.{name}", str(value)))
-            for feature in sorted(neighbor.features or ()):
-                props.append((f"{SPEC_PROPERTY_PREFIX}neighbor.features", feature))
+                if (value := getattr(neighbor, name)) is not None:
+                    add(f"neighbor.{name}", value)
+            for capability in CAPABILITIES:
+                if capability in neighbor.capabilities:
+                    add(f"neighbor.{capability}", "true")
 
-        for goal in sorted(self.tests or ()):
-            props.append((f"{SPEC_PROPERTY_PREFIX}tests", goal))
-        return props
+        if self.tests:
+            extras[f"{SPEC_PROPERTY_PREFIX}tests"] = sorted(self.tests)
+        return extras
 
     @classmethod
-    def from_junit_properties(cls, properties: Iterable[tuple[str, str]]) -> "RunSpec":
-        """Reconstruct a ``RunSpec`` from ``charm_qa:test_suite`` and ``charm_qa:spec:*`` properties."""
+    def from_extras(cls, extras: Mapping[str, Sequence[str]]) -> "RunSpec":
+        """Reconstruct a ``RunSpec`` from the extras written by :meth:`to_extras`.
+
+        Repeated identical values are tolerated; conflicting values are rejected.
+        """
         grouped: dict[str, list[str]] = {}
-        for name, value in properties:
+        for name, values in extras.items():
             if name == TEST_SUITE_PROPERTY or name.startswith(SPEC_PROPERTY_PREFIX):
                 bucket = grouped.setdefault(name, [])
-                if value not in bucket:
-                    bucket.append(value)
+                bucket.extend(value for value in values if value not in bucket)
 
         suites = grouped.pop(TEST_SUITE_PROPERTY, None)
         if suites != [CIT_TEST_SUITE]:
             raise ValueError(f"{TEST_SUITE_PROPERTY} must equal {CIT_TEST_SUITE!r}, got {suites!r}")
 
         spec_props = {key.removeprefix(SPEC_PROPERTY_PREFIX): values for key, values in grouped.items()}
-        unknown = sorted(set(spec_props) - (_SCALAR_SPEC_KEYS | _LIST_SPEC_KEYS))
+        unknown = sorted(set(spec_props) - (_SCALAR_SPEC_KEYS | _FLAG_SPEC_KEYS | _LIST_SPEC_KEYS))
         if unknown:
             raise ValueError(f"unknown {SPEC_PROPERTY_PREFIX}* properties: {', '.join(unknown)}")
 
@@ -311,30 +309,51 @@ class RunSpec(BaseRunSpec):
                 raise ValueError(f"property {SPEC_PROPERTY_PREFIX}{key} must be a positive integer, got {raw!r}")
             return int(raw)
 
+        def flags(role: str) -> dict[str, bool]:
+            requested: dict[str, bool] = {}
+            for capability in CAPABILITIES:
+                key = f"{role}.{capability}"
+                if key in spec_props:
+                    if scalar(key) != "true":
+                        raise ValueError(
+                            f"property {SPEC_PROPERTY_PREFIX}{key} must be 'true' (omit it for don't-care), "
+                            f"got {spec_props[key]!r}"
+                        )
+                    requested[capability] = True
+            return requested
+
         topology = scalar("topology", required=True)
-        target_data: dict[str, Any] = {"charm": scalar("target.charm", required=True)}
+        target_data: dict[str, Any] = {"charm": scalar("target.charm", required=True), **flags("target")}
         for name in ("application", "channel", "arch", "juju", "base", "endpoint", "role", "interface"):
             if (val := scalar(f"target.{name}")) is not None:
                 target_data[name] = val
         if (target_rev := revision("target.revision")) is not None:
             target_data["revision"] = target_rev
-        if "target.features" in spec_props:
-            target_data["features"] = spec_props["target.features"]
 
         data: dict[str, Any] = {"topology": topology, "target": target_data}
         if any(key.startswith("neighbor.") for key in spec_props):
-            neighbor_data: dict[str, Any] = {"charm": scalar("neighbor.charm", required=True)}
+            neighbor_data: dict[str, Any] = {"charm": scalar("neighbor.charm", required=True), **flags("neighbor")}
             for name in ("application", "channel", "endpoint"):
                 if (val := scalar(f"neighbor.{name}")) is not None:
                     neighbor_data[name] = val
             if (neighbor_rev := revision("neighbor.revision")) is not None:
                 neighbor_data["revision"] = neighbor_rev
-            if "neighbor.features" in spec_props:
-                neighbor_data["features"] = spec_props["neighbor.features"]
             data["neighbor"] = neighbor_data
         if "tests" in spec_props:
             data["tests"] = spec_props["tests"]
         return cls.model_validate(data)
+
+    def to_junit_properties(self) -> list[tuple[str, str]]:
+        """The extras as repeated ``<testsuite>`` ``<property>`` name/value pairs."""
+        return [(name, value) for name, values in self.to_extras().items() for value in values]
+
+    @classmethod
+    def from_junit_properties(cls, properties: Iterable[tuple[str, str]]) -> "RunSpec":
+        """Reconstruct a ``RunSpec`` from repeated ``<testsuite>`` ``<property>`` name/value pairs."""
+        extras: dict[str, list[str]] = {}
+        for name, value in properties:
+            extras.setdefault(name, []).append(value)
+        return cls.from_extras(extras)
 
 
 class HostSpec(BaseModel):
@@ -348,10 +367,12 @@ class HostSpec(BaseModel):
     juju_revision: Revision
 
 
-class LockedTargetAppSpec(BaseModel):
-    """The resolved charm under test."""
+class LockedTargetAppSpec(RequestedCapabilities):
+    """The resolved charm under test.
 
-    model_config = _STRICT
+    Capability flags are the requested ones merged with those the builder requires: true when
+    needed, null for don't-care. Exactly one substrate is needed.
+    """
 
     charm: Token
     application: Token
@@ -363,17 +384,20 @@ class LockedTargetAppSpec(BaseModel):
     juju: ExplicitChannel
     juju_version: Token
     base: Base
-    features: SubstrateFeatures
     endpoint: Token | None = None
     role: Role | None = None
     interface: Token | None = None
     deployment: Deployment
 
+    @model_validator(mode="after")
+    def _check_substrate(self) -> "LockedTargetAppSpec":
+        if len(self.substrates) != 1:
+            raise ValueError("exactly one substrate capability must be true")
+        return self
 
-class LockedNeighborAppSpec(BaseModel):
-    """The resolved neighbor; ``features`` and ``deployment`` are only set across models."""
 
-    model_config = _STRICT
+class LockedNeighborAppSpec(RequestedCapabilities):
+    """The resolved neighbor; capabilities and ``deployment`` are only set across models."""
 
     charm: Token
     application: Token
@@ -383,7 +407,6 @@ class LockedNeighborAppSpec(BaseModel):
     juju: ExplicitChannel
     juju_version: Token
     base: Base
-    features: SubstrateFeatures | None = None
     endpoint: Token
     role: Role
     interface: Token
@@ -419,8 +442,8 @@ class LockedRunSpec(BaseRunSpec):
                 unmet.append(f"target.{field} differs from the pinned {pinned!r}")
         if self.target.application != origin.target_application:
             unmet.append("target.application differs")
-        if not set(origin.target.features or ()) <= set(self.target.features):
-            unmet.append("target.features lacks requested features")
+        if not origin.target.capabilities <= self.target.capabilities:
+            unmet.append("target capabilities lack requested capabilities")
         if self.target.arch != self.host.arch:
             unmet.append("host and target architectures must match")
         pinned_neighbor = origin.neighbor
@@ -442,10 +465,8 @@ class LockedRunSpec(BaseRunSpec):
             unmet.append("neighbor.interface must equal target.interface")
         if self.neighbor.arch != self.target.arch:
             unmet.append("host, target and neighbor architectures must match")
-        if self.topology != "single-model" and not set(pinned_neighbor.features or ()) <= set(
-            self.neighbor.features or ()
-        ):
-            unmet.append("neighbor.features lacks requested features")
+        if self.topology != "single-model" and not pinned_neighbor.capabilities <= self.neighbor.capabilities:
+            unmet.append("neighbor capabilities lack requested capabilities")
         return unmet
 
     def fulfills(self, origin: RunSpec) -> bool:
@@ -459,14 +480,15 @@ class LockedRunSpec(BaseRunSpec):
         ):
             raise ValueError("target.endpoint, target.role and target.interface are required when neighbor is set")
         if self.topology == "single-model":
-            if self.neighbor is not None and (
-                self.neighbor.features is not None or self.neighbor.deployment is not None
-            ):
-                raise ValueError("neighbor.features and neighbor.deployment must be null in single-model topology")
+            if self.neighbor is not None and (self.neighbor.capabilities or self.neighbor.deployment is not None):
+                raise ValueError("neighbor capabilities and neighbor.deployment must be null in single-model topology")
             if self.neighbor is not None and self.target.application == self.neighbor.application:
                 raise ValueError("target and neighbor applications must differ in a single model")
-        elif self.neighbor is None or self.neighbor.features is None or self.neighbor.deployment is None:
-            raise ValueError(f"topology {self.topology!r} requires neighbor, neighbor.features and neighbor.deployment")
+        elif self.neighbor is None or len(self.neighbor.substrates) != 1 or self.neighbor.deployment is None:
+            raise ValueError(
+                f"topology {self.topology!r} requires neighbor, exactly one neighbor substrate capability "
+                "and neighbor.deployment"
+            )
         if unmet := self._unmet(self.origin):
             raise ValueError(f"plan does not fulfill its origin: {'; '.join(unmet)}")
         return self
@@ -482,12 +504,25 @@ class HostEnvironmentSpec(BaseModel):
 
 
 class RoleEnvironmentSpec(BaseModel):
-    """Capabilities of a target or neighbor slot."""
+    """Capabilities a target or neighbor slot offers; several substrates may be true."""
 
     model_config = _STRICT
 
     arch: Arch
-    features: OfferedFeatures
+    k8s_api: bool = Field(default=False, alias="k8s-api")
+    lxd_api: bool = Field(default=False, alias="lxd-api")
+    o7k_api: bool = Field(default=False, alias="o7k-api")
+    s3_api: bool = Field(default=False, alias="s3-api")
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return _enabled(self)
+
+    @model_validator(mode="after")
+    def _check_substrate(self) -> "RoleEnvironmentSpec":
+        if not self.capabilities & frozenset(SUBSTRATE_CAPABILITIES):
+            raise ValueError(f"at least one substrate from {list(SUBSTRATE_CAPABILITIES)} must be offered")
+        return self
 
 
 class EnvironmentSpec(BaseModel):
@@ -648,7 +683,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--environment",
         type=Path,
         default=None,
-        help="Path to an environment YAML file with the architecture and features of the host and slots.",
+        help="Path to an environment YAML file with the architecture and offered capabilities of the host and slots.",
     )
 
 
@@ -703,10 +738,10 @@ def environment_spec(request: pytest.FixtureRequest) -> EnvironmentSpec | None:
     return request.config.stash.get(ENVIRONMENT_SPEC_KEY, None)
 
 
-def substrate_platform(features: list[str] | None) -> str | None:
-    """The suite platform (``kubernetes`` or ``machine``) of a spec's substrate feature, if it names one."""
-    substrates = [feature for feature in features or () if feature in SUBSTRATE_FEATURES]
-    return _PLATFORMS[substrates[0]] if len(substrates) == 1 else None
+def substrate_platform(role: RequestedCapabilities | None) -> str | None:
+    """The suite platform (``kubernetes`` or ``machine``) of a role's requested substrate, if it names one."""
+    substrates = role.substrates if role is not None else frozenset()
+    return _PLATFORMS[next(iter(substrates))] if len(substrates) == 1 else None
 
 
 @pytest.hookimpl(tryfirst=True)
