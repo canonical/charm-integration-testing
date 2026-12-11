@@ -331,6 +331,7 @@ class CharmhubClient:
         request = ReleaseRequest(
             charm_name=charm.name,
             architecture=charm.ubuntu_arch,
+            platform=substrate_platform(features) if features else None,
             juju_version=str(juju_version) if juju_version is not None else None,
             base=charm.ubuntu_version,
             channel=str(charm.channel),
