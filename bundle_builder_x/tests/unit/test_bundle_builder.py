@@ -70,6 +70,34 @@ def test_default_snapstore_client_uses_builder_logger() -> None:
     assert builder.snapstore_client.logger is logger
 
 
+def test_juju_channel_resolution_uses_builder_logger(caplog: pytest.LogCaptureFixture) -> None:
+    class SnapstoreStub(SnapstoreClient):
+        def resolve_snap_version(self, snap: str, channel: str) -> str:
+            return "invalid-version"
+
+    logger = logging.getLogger("builder-test")
+    builder = BundleBuilder(CharmhubClient(), SnapstoreStub(), logger=logger)
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="model",
+                features=frozenset({"k8s-api"}),
+                juju="3/stable",
+                applications={"app": AppSpec(charm="c")},
+            )
+        ]
+    )
+    with (
+        caplog.at_level(logging.DEBUG, logger=logger.name),
+        pytest.raises(ValueError, match="Cannot parse Juju version"),
+    ):
+        builder.build(spec)
+    assert any(
+        record.name == logger.name and "Resolved Juju version invalid-version" in record.message
+        for record in caplog.records
+    )
+
+
 class _FakeOverridesClient(OverridesClient):
     """Minimal stub for OverridesClient used in unit tests.
 
