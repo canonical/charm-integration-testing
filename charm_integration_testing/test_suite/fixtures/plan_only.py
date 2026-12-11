@@ -243,8 +243,7 @@ def _select_substrate(requested: Collection[str], offered: Collection[str], role
         return offered_substrates[0]
     raise PlanRejectedError(
         "incompatible_constraints",
-        f"{role} must select a substrate when environment.{role} offers multiple: "
-        f"{', '.join(offered_substrates)}",
+        f"{role} must select a substrate when environment.{role} offers multiple: {', '.join(offered_substrates)}",
     )
 
 

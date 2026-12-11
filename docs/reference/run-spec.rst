@@ -97,7 +97,7 @@ emitted as ``charm_qa:spec:<role>.<capability>=true`` only when requested, and
 ``*.application`` is emitted only when explicitly set to a non-default name.
 ``RunSpec.to_extras`` and ``RunSpec.from_extras`` convert between a spec and
 these properties as a ``dict[str, list[str]]``; the JUnit helpers use the same
-codec. Conflicting duplicates, false flags and unknown spec keys are rejected.
+conversion. Conflicting duplicates, false flags and unknown spec keys are rejected.
 
 Planning a run
 --------------

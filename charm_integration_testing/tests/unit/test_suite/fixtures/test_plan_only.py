@@ -207,9 +207,7 @@ def _plan(
         yaml.safe_dump(environment, sort_keys=False)
         if environment is not None
         else _ENVIRONMENT_TEMPLATE.format(
-            neighbor="neighbor:\n  arch: amd64\n  k8s-api: true\n"
-            if spec["topology"] != "single-model"
-            else ""
+            neighbor="neighbor:\n  arch: amd64\n  k8s-api: true\n" if spec["topology"] != "single-model" else ""
         )
     )
     if include_environment:
