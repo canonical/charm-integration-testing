@@ -530,7 +530,7 @@ def option_or_none(config: pytest.Config, name: str) -> Any:
 
 
 def _deprecated_option(config: pytest.Config, dest: str) -> str | None:
-    value = getattr(config.option, dest)
+    value = getattr(config.option, dest, None)
     # The workflow always forwards these options, as "default" or empty when unset.
     return None if value in (None, False, "", "default") else value
 
