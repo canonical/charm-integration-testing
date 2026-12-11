@@ -747,6 +747,10 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     the selected revision is validated against the base the target is deployed
     on. Returns ``None`` when the refresh cycle cannot be run.
     """
+    run_spec: AnyRunSpec = request.getfixturevalue("run_spec")
+    if isinstance(run_spec, LockedRunSpec):
+        # The plan already resolved the candidate.
+        return run_spec.target.downgrade_revision
     target: Charm | None = request.getfixturevalue("target_resolved_charm_for_refresh")
     if target is None:
         return None
@@ -778,10 +782,6 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
             return False
         return True
 
-    run_spec: AnyRunSpec = request.getfixturevalue("run_spec")
-    if isinstance(run_spec, LockedRunSpec):
-        # The plan already resolved the candidate.
-        return run_spec.target.downgrade_revision
     # TODO(#1386): Remove the option with the other deprecated charm options.
     value = request.config.getoption("--target-downgrade-revision")
     if value != "default":
