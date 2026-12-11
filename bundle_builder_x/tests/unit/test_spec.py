@@ -283,6 +283,23 @@ class TestModelSpec:
         assert spec.controller is None
         assert spec.admin == "admin"
         assert spec.integrations == []
+        assert spec.integration_mode == "automatic"
+
+    def test_none_integration_mode_rejects_declared_integrations(self) -> None:
+        with pytest.raises(ValueError, match="integrations must be empty"):
+            ModelSpec(
+                features=frozenset({"k8s-api"}),
+                applications={"app": AppSpec(charm="c")},
+                integrations=[
+                    IntegrationSpec(
+                        application="app",
+                        endpoint="db",
+                        remote_application="database",
+                        remote_endpoint="database",
+                    )
+                ],
+                integration_mode="none",
+            )
 
     def test_key_without_controller(self) -> None:
         # GIVEN a model with a name but no controller

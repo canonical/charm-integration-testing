@@ -10,42 +10,46 @@ on:
         required: true
 jobs:
   assert-pass:
+    name: assert-pass (${{ matrix.params.name }})
     strategy:
       max-parallel: 1
       matrix:
         params:
-          - target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
-            target_charm: postgresql-k8s
-            target_endpoint: certificates
-            target_revision: 960
-            target_track: 14
-            target_risk: stable
-            target_base: '22.04'
-            neighbor_charm: self-signed-certificates
-            neighbor_endpoint: certificates
+          - name: postgresql-k8s certificates
+            target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
+            run_spec: |
+              target:
+                charm: postgresql-k8s
+                application: postgresql-k8s
+                endpoint: certificates
+                channel: 14/stable
+                revision: 960
+                base: ubuntu@22.04
+              neighbor:
+                charm: self-signed-certificates
+                application: self-signed-certificates
+                endpoint: certificates
           # Exercise PostgreSQL through its consumer-side database validator.
-          - target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
-            target_charm: postgresql-k8s
-            target_endpoint: database
-            target_revision: 960
-            target_track: 14
-            target_risk: stable
-            target_base: '22.04'
-            neighbor_charm: data-integrator
-            neighbor_endpoint: postgresql
+          - name: postgresql-k8s database
+            target_environment: ps6-sqa-stg_charm_qa_kubernetes-1
+            run_spec: |
+              target:
+                charm: postgresql-k8s
+                application: postgresql-k8s
+                endpoint: database
+                channel: 14/stable
+                revision: 960
+                base: ubuntu@22.04
+              neighbor:
+                charm: data-integrator
+                application: data-integrator
+                endpoint: postgresql
     uses: ./.github/workflows/charm-testing-integration-test-assert-pass.yaml
     permissions:
       contents: read
       actions: write
     with:
       target_environment: ${{ matrix.params.target_environment }}
-      target_charm: ${{ matrix.params.target_charm }}
-      target_endpoint: ${{ matrix.params.target_endpoint }}
-      target_revision: ${{ matrix.params.target_revision }}
-      target_track: ${{ matrix.params.target_track }}
-      target_risk: ${{ matrix.params.target_risk }}
-      target_base: ${{ matrix.params.target_base }}
-      neighbor_charm: ${{ matrix.params.neighbor_charm }}
-      neighbor_endpoint: ${{ matrix.params.neighbor_endpoint }}
+      run_spec: ${{ matrix.params.run_spec }}
     secrets:
       STG_TEST_OBSERVER_TOKEN: ${{ secrets.STG_TEST_OBSERVER_TOKEN }}

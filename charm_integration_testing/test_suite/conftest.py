@@ -89,6 +89,7 @@ from bundle_builder_x import (
 )
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
+from test_suite.fixtures.run_spec import AnyRunSpec, LockedRunSpec, substrate_platform
 from test_suite.remote_logging import (
     build_remote_logging_endpoints_by_controller,
     remote_logging_existing_state_warning,
@@ -101,16 +102,18 @@ pytest_plugins = [
     "test_suite.fixtures.charm_source",
     "test_suite.fixtures.controller_spec",
     "test_suite.fixtures.integration_spec",
+    "test_suite.fixtures.plan_only",
     "test_suite.fixtures.chaos_tools",
     "test_suite.fixtures.resource_tracking",
+    "test_suite.fixtures.run_spec",
     "test_suite.fixtures.s3",
 ]
 
 
 @pytest.fixture
-def test_observer_api() -> str:
-    """Test Observer API base URL from environment."""
-    value = os.environ.get("TEST_OBSERVER_API")
+def test_observer_api(request: pytest.FixtureRequest) -> str:
+    """Test Observer API base URL from ``--test-observer-api`` or the environment."""
+    value = request.config.getoption("--test-observer-api") or os.environ.get("TEST_OBSERVER_API")
     if not value:
         pytest.skip("Test Observer API URL is not configured (TEST_OBSERVER_API).")
     return value.strip()
@@ -482,6 +485,12 @@ def seed_persistence_state_for_resumed_run(
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
+        "--test-observer-api",
+        type=str,
+        default=None,
+        help="Test Observer API base URL (default: the TEST_OBSERVER_API environment variable).",
+    )
+    parser.addoption(
         "--log-dir",
         type=str,
         default=None,
@@ -505,6 +514,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="File path to save the generated mermaid output.",
     )
+    # TODO(#1386): Remove the charm options through --target-series; --spec replaces them.
     parser.addoption(
         "--target-application",
         type=str,
@@ -658,44 +668,36 @@ def neighbor_bundle(request: pytest.FixtureRequest, is_cmr_test: bool) -> Path |
     return ppath
 
 
-@pytest.fixture(scope="session")
-def target_application(request: pytest.FixtureRequest) -> str:
-    """Name of the charm application under test, passed via ``--target-application``."""
-    value = request.config.getoption("--target-application")
+def _required(value: str | None, field: str, option: str) -> str:
     if not value:
-        pytest.fail("--target-application is required by this test but was not provided.")
-    assert isinstance(value, str)
+        pytest.fail(f"Run spec field {field} (or deprecated {option}) is required by this test but was not provided.")
     return value
 
 
 @pytest.fixture(scope="session")
-def target_endpoint(request: pytest.FixtureRequest) -> str:
-    """Juju endpoint on the target application, passed via ``--target-endpoint``."""
-    value = request.config.getoption("--target-endpoint")
-    if not value:
-        pytest.fail("--target-endpoint is required by this test but was not provided.")
-    assert isinstance(value, str)
-    return value
+def target_application(run_spec: AnyRunSpec) -> str:
+    """Name of the charm application under test."""
+    return _required(run_spec.target_application, "target.application", "--target-application")
 
 
 @pytest.fixture(scope="session")
-def neighbor_application(request: pytest.FixtureRequest) -> str:
-    """Name of the neighbor application, passed via ``--neighbor-application``."""
-    value = request.config.getoption("--neighbor-application")
-    if not value:
-        pytest.fail("--neighbor-application is required by this test but was not provided.")
-    assert isinstance(value, str)
-    return value
+def target_endpoint(run_spec: AnyRunSpec) -> str:
+    """Juju endpoint on the target application."""
+    return _required(run_spec.target.endpoint, "target.endpoint", "--target-endpoint")
 
 
 @pytest.fixture(scope="session")
-def neighbor_endpoint(request: pytest.FixtureRequest) -> str:
-    """Juju endpoint on the neighbor application, passed via ``--neighbor-endpoint``."""
-    value = request.config.getoption("--neighbor-endpoint")
-    if not value:
-        pytest.fail("--neighbor-endpoint is required by this test but was not provided.")
-    assert isinstance(value, str)
-    return value
+def neighbor_application(run_spec: AnyRunSpec) -> str:
+    """Name of the neighbor application."""
+    return _required(run_spec.neighbor_application, "neighbor.application", "--neighbor-application")
+
+
+@pytest.fixture(scope="session")
+def neighbor_endpoint(run_spec: AnyRunSpec) -> str:
+    """Juju endpoint on the neighbor application."""
+    return _required(
+        run_spec.neighbor.endpoint if run_spec.neighbor else None, "neighbor.endpoint", "--neighbor-endpoint"
+    )
 
 
 @pytest.fixture(scope="session")
@@ -709,57 +711,52 @@ def validators_path() -> Path | None:
 
 
 @pytest.fixture(scope="session")
-def target_charm(request: pytest.FixtureRequest) -> str:
-    """Charmhub name of the charm under test, passed via ``--target-charm``."""
-    value = request.config.getoption("--target-charm")
-    if not value:
-        pytest.fail("--target-charm is required by this test but was not provided.")
-    assert isinstance(value, str)
-    return value
+def target_charm(run_spec: AnyRunSpec) -> str:
+    """Charmhub name of the charm under test."""
+    return _required(run_spec.target.charm, "target.charm", "--target-charm")
 
 
 @pytest.fixture(scope="session")
-def neighbor_charm(request: pytest.FixtureRequest) -> str:
-    """Charmhub name of the neighbor charm, passed via ``--neighbor-charm``."""
-    value = request.config.getoption("--neighbor-charm")
-    if not value:
-        pytest.fail("--neighbor-charm is required by this test but was not provided.")
-    assert isinstance(value, str)
-    return value
+def neighbor_charm(run_spec: AnyRunSpec) -> str:
+    """Charmhub name of the neighbor charm."""
+    return _required(run_spec.neighbor.charm if run_spec.neighbor else None, "neighbor.charm", "--neighbor-charm")
 
 
 @pytest.fixture(scope="session")
-def target_channel(request: pytest.FixtureRequest) -> str | None:
+def target_channel(run_spec: AnyRunSpec) -> str | None:
     """Channel of the charm under test.
 
-    Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    ``None`` tells ``CharmhubClient.charm_from_store`` to defer to
+    ``charm-default-versions.yaml``.
     """
-    value = request.config.getoption("--target-channel")
-    return None if value == "default" else value
+    return run_spec.target.channel
 
 
 @pytest.fixture(scope="session")
-def target_revision(request: pytest.FixtureRequest) -> int | None:
+def target_revision(run_spec: AnyRunSpec) -> int | None:
     """Revision of the charm under test.
 
-    Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to defer to ``charm-default-versions.yaml``.
+    ``None`` tells ``CharmhubClient.charm_from_store`` to defer to
+    ``charm-default-versions.yaml``.
     """
-    value = request.config.getoption("--target-revision")
-    return None if value == "default" else int(value)
+    return run_spec.target.revision
 
 
 @pytest.fixture
 def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     """Revision to downgrade to for the charm under test.
 
-    When ``--target-downgrade-revision`` is an explicit integer, that value is
-    used. When the value is ``"default"``, Test Observer is queried for a
+    A locked plan carries its resolved value. Otherwise, when
+    ``--target-downgrade-revision`` is an explicit integer, that value is used.
+    When it is ``"default"``, Test Observer is queried for a
     historical revision with a passing deploy for the target charm. Either way,
     the selected revision is validated against the base the target is deployed
     on. Returns ``None`` when the refresh cycle cannot be run.
     """
+    run_spec: AnyRunSpec = request.getfixturevalue("run_spec")
+    if isinstance(run_spec, LockedRunSpec):
+        # The plan already resolved the candidate.
+        return run_spec.target.downgrade_revision
     target: Charm | None = request.getfixturevalue("target_resolved_charm_for_refresh")
     if target is None:
         return None
@@ -790,6 +787,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
             return False
         return True
 
+    # TODO(#1386): Remove the option with the other deprecated charm options.
     value = request.config.getoption("--target-downgrade-revision")
     if value != "default":
         previous_revision = int(value)
@@ -817,18 +815,20 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
 
 
 @pytest.fixture(scope="session")
-def target_series(request: pytest.FixtureRequest) -> str | None:
+def target_series(run_spec: AnyRunSpec) -> str | None:
     """Ubuntu base series for the charm under test.
 
-    Returns ``None`` when the value is ``"default"``, which tells
-    ``CharmhubClient.charm_from_store`` to pick a series based on the charm metadata.
+    ``None`` tells ``CharmhubClient.charm_from_store`` to pick a series based on the
+    charm metadata.
     """
-    value = request.config.getoption("--target-series")
-    return None if value == "default" else value
+    return run_spec.target.base.split("@", 1)[1] if run_spec.target.base else None
 
 
 @pytest.fixture(scope="session")
-def target_platform(request: pytest.FixtureRequest) -> str:
+def target_platform(request: pytest.FixtureRequest, run_spec: AnyRunSpec) -> str:
+    """Platform of the target: the spec's substrate feature, else ``--target-platform``."""
+    if (spec_platform := substrate_platform(run_spec.target)) is not None:
+        return spec_platform
     value = request.config.getoption("--target-platform")
     if not value:
         pytest.fail("--target-platform is required by this test but was not provided.")
@@ -837,7 +837,10 @@ def target_platform(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture(scope="session")
-def target_arch(request: pytest.FixtureRequest) -> str:
+def target_arch(request: pytest.FixtureRequest, run_spec: AnyRunSpec) -> str:
+    """Architecture of the target: the spec's ``target.arch``, else ``--target-arch``."""
+    if run_spec.target.arch is not None:
+        return run_spec.target.arch
     value = request.config.getoption("--target-arch")
     assert isinstance(value, str)
     return value

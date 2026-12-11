@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import yaml
 from pydantic import (
@@ -95,7 +95,13 @@ class IntegrationSpec(BaseModel):
 
 
 class ModelSpec(BaseModel):
-    """Specification for a single Juju model."""
+    """Specification for a single Juju model.
+
+    ``integration_mode="none"`` builds the listed applications without creating
+    or requiring integrations. Relation-dependent charm constraints are ignored
+    in this mode; the default ``"automatic"`` retains endpoint discovery and
+    requirements.
+    """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 
@@ -111,6 +117,7 @@ class ModelSpec(BaseModel):
     admin: str = "admin"
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
+    integration_mode: Literal["automatic", "none"] = "automatic"
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
@@ -118,6 +125,8 @@ class ModelSpec(BaseModel):
         if self.model_fields_set & flag_fields and "features" in self.model_fields_set:
             raise ValueError("capability flags cannot be combined with features")
         substrate_platform(self.offered_features)
+        if self.integration_mode == "none" and self.integrations:
+            raise ValueError("integrations must be empty when integration_mode is 'none'")
         return self
 
     @property

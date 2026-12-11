@@ -22,7 +22,7 @@ class TestResolveDeployedCharmBase:
             base=base,
         )
 
-    def test_passes_deployed_base_to_charm_from_store(self) -> None:
+    def test_passes_deployed_base_to_charm_metadata_from_store(self) -> None:
         # GIVEN an application deployed on a known Ubuntu base
         model_ref = JujuModelHandle(model="my-model", controller="my-controller")
         juju_client = MagicMock()
@@ -37,7 +37,7 @@ class TestResolveDeployedCharmBase:
         assert charmhub_client.charm_metadata_from_store.call_args.kwargs["ubuntu_version"] == "22.04"
         assert charmhub_client.charm_metadata_from_store.call_args.kwargs["ubuntu_arch"] == "amd64"
 
-    def test_passes_deployed_channel_branch_to_charm_from_store(self) -> None:
+    def test_passes_deployed_channel_branch_to_charm_metadata_from_store(self) -> None:
         # GIVEN an application deployed from a channel branch
         model_ref = JujuModelHandle(model="my-model", controller="my-controller")
         juju_client = MagicMock()

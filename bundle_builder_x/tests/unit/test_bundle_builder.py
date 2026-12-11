@@ -215,11 +215,15 @@ def test_build_uses_each_models_features() -> None:
         "target": "kubernetes",
         "neighbor": "machine",
     }
+    assert {bundle.model: bundle.arch for bundle in solution.bundles} == {"target": "amd64", "neighbor": "arm64"}
+    assert {bundle.model: str(bundle.juju_version) for bundle in solution.bundles} == {
+        "target": "3.6.4",
+        "neighbor": "4.0.0",
+    }
     assert {call["features"] for call in client.charm_from_store_calls} == {
         frozenset({"k8s-api", "s3-api"}),
         frozenset({"o7k-api"}),
     }
-    assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 
 
 def _domain_with_base_mismatch() -> Domain:
@@ -1383,9 +1387,9 @@ class TestHandlePeerChannelMismatch:
         )
         assert domain.charms[peer_variant_id].model == peer_model_ref
 
-        # AND the charm was looked up using the peer's own model's arch (the only
-        # attribute that differs between the two models in this test)
+        # AND the charm was looked up using the peer's own model's arch and capabilities
         assert fake.charm_from_store_calls[0]["ubuntu_arch"] == "arm64"
+        assert fake.charm_from_store_calls[0]["features"] == frozenset({"k8s-api"})
 
 
 def _domain_for_unresolved_diagnostics() -> Domain:
