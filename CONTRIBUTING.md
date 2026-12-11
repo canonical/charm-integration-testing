@@ -139,6 +139,7 @@ is the source of truth; AI instructions link to it rather than restating it.
 | `README.md` | Humans | Project overview, getting started, links to everything else |
 | `CONTRIBUTING.md` | Humans | Contribution process: setup, tooling, linting, tests, reviews, branches |
 | `docs/` | Humans | Product documentation and project policies, in Diátaxis sections |
+| `adr/` | Humans | Architecture decision records, numbered `NNNN-title.md` |
 | `.github/copilot-instructions.md` | AI | Repository-wide rules loaded by every Copilot session and review |
 | `.github/instructions/*.instructions.md` | AI | Rules for files matching `applyTo`, such as Python or validators |
 | `.agents/skills/<name>/` | AI | On-demand procedures for one task, such as triage or filing an issue |
