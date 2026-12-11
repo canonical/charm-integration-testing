@@ -159,6 +159,29 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
+    def test_capability_flags_round_trip_with_yaml_aliases(self) -> None:
+        spec = ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, "k8s-api": True, "s3-api": True})
+
+        assert spec.effective_platform == "kubernetes"
+        assert spec.offered_features == frozenset({"k8s-api", "s3-api"})
+        assert ModelSpec.model_validate(spec.model_dump(by_alias=True)) == spec
+        assert ModelSpec.model_validate_json(spec.model_dump_json(by_alias=True)) == spec
+
+    @pytest.mark.parametrize(
+        "flags",
+        [
+            {"k8s-api": False},
+            {"k8s-api": True, "lxd-api": True},
+            {"k8s-api": "true"},
+            {"k8s-api": True, "platform": "kubernetes"},
+            {"k8s-api": True, "features": ["k8s-api"]},
+            {"k8s-api": True, "unknown-api": True},
+        ],
+    )
+    def test_invalid_capability_flags_are_rejected(self, flags: dict[str, object]) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, **flags})
+
     @pytest.mark.parametrize("features", [{"k8s-api"}, None])
     def test_features_cannot_be_combined_with_platform(self, features: set[str] | None) -> None:
         with pytest.raises(ValueError, match="features cannot be combined"):
