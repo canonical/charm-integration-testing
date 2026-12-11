@@ -207,6 +207,8 @@ class RunSpec(BaseRunSpec):
         neighbor = self.neighbor
         multi_model = self.topology != "single-model"
         if neighbor is None:
+            if self.target.endpoint is not None:
+                raise ValueError("target and neighbor endpoints must be set together")
             if multi_model:
                 raise ValueError(f"topology {self.topology!r} requires a neighbor")
             return self

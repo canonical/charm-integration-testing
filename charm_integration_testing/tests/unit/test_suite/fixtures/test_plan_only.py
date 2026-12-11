@@ -107,8 +107,9 @@ class _Releases:
 
 
 class _CharmStore:
-    def __init__(self, incompatible: frozenset[int] = frozenset()) -> None:
+    def __init__(self, incompatible: frozenset[int] = frozenset(), error: Exception | None = None) -> None:
         self.incompatible = incompatible
+        self.error = error
 
     def charm_from_store(
         self,
@@ -122,6 +123,8 @@ class _CharmStore:
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
     ) -> Any:
+        if self.error is not None:
+            raise self.error
         if charm_revision in self.incompatible:
             raise CharmReleaseNotFoundException("incompatible")
         return SimpleNamespace(name=charm_name)
@@ -247,7 +250,7 @@ def _load(output: Path) -> LockedRunSpec:
 def test_single_model_plan_round_trips(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, neighbor: str | None
 ) -> None:
-    _write_spec(project, neighbor=neighbor)
+    _write_spec(project, neighbor=neighbor, endpoints=neighbor is not None)
 
     result, output, root = _plan(project, monkeypatch)
 
@@ -568,6 +571,42 @@ def test_juju_resolution_failure_is_an_infrastructure_error(
     assert result.ret == 7
     assert not output.exists()
     assert _properties(root, "charm_qa:planning:failure:") == {"charm_qa:planning:failure:message": ["Snap Store down"]}
+    assert root is not None and not list(root.iter("testcase"))
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        pytest.param(UnparsableCharmException("invalid historical metadata"), "Charmhub metadata could not be parsed"),
+        pytest.param(
+            UnexpectedStoreResponseError(
+                request=ReleaseRequest(charm_name="postgresql-k8s"),
+                detail="historical revision query failed",
+                error_code="internal-error",
+            ),
+            "Charmhub query failed",
+        ),
+    ],
+)
+def test_downgrade_charmhub_failures_are_infrastructure_errors(
+    project: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    message: str,
+) -> None:
+    _write_spec(project)
+    monkeypatch.setenv("TEST_OBSERVER_API", "https://test-observer")
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
+    store = _CharmStore(error=error)
+    observer = _Observer(revisions=(467,))
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(store=store, observer=observer))
+
+    assert result.ret == 7
+    assert not output.exists()
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:message": [f"{message}: {error}"]
+    }
     assert root is not None and not list(root.iter("testcase"))
 
 

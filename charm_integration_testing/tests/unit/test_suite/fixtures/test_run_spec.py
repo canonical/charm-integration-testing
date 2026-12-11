@@ -242,6 +242,7 @@ def test_invalid_junit_properties_are_rejected(properties: list[tuple[str, str]]
         pytest.param(
             {"target": {"charm": "a", "endpoint": "e"}, "neighbor": {"charm": "b"}}, id="endpoint-on-one-side-only"
         ),
+        pytest.param({"target": {"charm": "a", "endpoint": "e"}}, id="target-endpoint-without-neighbor"),
         pytest.param(
             {"topology": "cross-model", "target": {"charm": "a"}, "neighbor": {"charm": "b"}},
             id="cross-model-without-endpoints",

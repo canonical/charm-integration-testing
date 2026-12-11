@@ -504,6 +504,12 @@ def _resolve_downgrade_revision(
             )
         except CharmReleaseNotFoundException:
             return False
+        except UnparsableCharmException as exc:
+            raise PlanInfrastructureError(f"Charmhub metadata could not be parsed: {exc}") from exc
+        except UnexpectedStoreResponseError as exc:
+            if exc.error_code == "name-not-found":
+                return False
+            raise PlanInfrastructureError(f"Charmhub query failed: {exc}") from exc
         return True
 
     try:
