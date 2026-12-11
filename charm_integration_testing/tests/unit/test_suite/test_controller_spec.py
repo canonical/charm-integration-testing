@@ -63,6 +63,17 @@ def test_neighbor_cloud_alone_enables_cmr() -> None:
     assert is_cmr_test is True
 
 
+def test_same_controller_follows_run_spec_topology() -> None:
+    # GIVEN a cross-model run spec without the deprecated --same-controller option
+    run_spec = RunSpec.model_construct(topology="cross-model")
+
+    # WHEN resolving the same-controller fixture
+    same_controller = _fixture("same_controller")(run_spec)
+
+    # THEN controller sharing follows the run spec topology
+    assert same_controller is True
+
+
 def test_same_controller_with_neighbor_cloud_enables_cmr() -> None:
     # GIVEN a run configured with both --same-controller and --neighbor-cloud
     request = _request(**{"--same-controller": True, "--neighbor-cloud": "lxd"})
