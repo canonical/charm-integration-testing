@@ -80,8 +80,8 @@ def test_charm_override_constraints_lower_against_charm_metadata(
     domain = Domain()
     domain.models[model_ref] = DomainModel(
         arch="amd64",
-        features=frozenset({{"kubernetes": "k8s-api", "machine": "lxd-api"}[charm.platforms[0]]}),
         juju_version=JujuVersion(major=3, minor=6, patch=0),
+        features=frozenset({"k8s-api"}),
         applications={charm_name: DomainApplication(charm=charm_name)},
     )
     charm_id = add_charm_to_domain(charm, domain, model_ref)

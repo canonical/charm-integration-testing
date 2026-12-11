@@ -23,7 +23,6 @@ def charm(*, ha_units: int = 3, scale_down: bool = True, subordinate: bool = Fal
         ubuntu_version="22.04",
         ubuntu_arch="amd64",
         endpoints={},
-        platforms=["kubernetes"],
         subordinate=subordinate,
         ha_units=ha_units,
         scale_down=scale_down,

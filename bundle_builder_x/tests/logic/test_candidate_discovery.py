@@ -41,9 +41,7 @@ class _FeatureCatalog(CharmhubClientStub):
             charm_branch,
         )
         assert features is not None
-        from bundle_builder_x.features import substrate_platform
-
-        return self._ensure_compatibility(charm, juju_version, substrate_platform(features), features)
+        return self._ensure_compatibility(charm, juju_version, features)
 
 
 def test_required_features_minimize_across_selected_charms() -> None:
@@ -159,6 +157,29 @@ def test_required_features_exclude_version_resolved_from_channel() -> None:
     )
     bundle = BundleBuilder(_FeatureCatalog(make_charm("worker")), SnapstoreStub()).build(spec).bundles[0]
     assert bundle.required_features == frozenset()
+
+
+def test_incompatible_dependency_is_skipped_for_compatible_candidate() -> None:
+    worker = make_charm(
+        "worker",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)},
+    )
+    incompatible = make_charm(
+        "a-incompatible",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    compatible = make_charm(
+        "b-compatible",
+        endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
+    )
+
+    bundle = build_single_model(
+        BundleBuilder(_FeatureCatalog(worker, incompatible, compatible)),
+        applications={"worker": AppSpec(charm="worker")},
+        platform="machine",
+    )
+
+    assert {app.charm.name for app in bundle.applications.values()} == {"worker", "b-compatible"}
 
 
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:

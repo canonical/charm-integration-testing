@@ -7,7 +7,8 @@ fetches charm metadata from Charmhub, and produces a bundle for each model.
 The Python ``Bundle`` reports ``k8s_api``, ``lxd_api``, ``o7k_api``, and
 ``s3_api`` when selected charms or their dependencies declare those requirements.
 A false flag means no requirement was declared, not that the service is forbidden.
-The builder cannot infer undeclared requirements.
+The builder checks assumptions and overrides but cannot infer undeclared requirements
+or guarantee that a charm without substrate assumptions works on every substrate.
 
 Structure
 ---------

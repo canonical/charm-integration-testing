@@ -41,7 +41,6 @@ def _charm(
         ubuntu_arch="amd64",
         endpoints=endpoints,
         proxies=[proxy] if proxy is not None else [],
-        platforms=["kubernetes"],
     )
 
 
