@@ -773,6 +773,8 @@ class BundleBuilder:
         widen: bool,
     ) -> bool:
         target = domain.charms[target_id]
+        if target.spec.source_path is not None:
+            return False
         root_id = self._variant_roots.get(target_id, target_id)
         model = domain.models[target.model]
         applications = [app for app in model.applications.values() if root_id in app.charm_ids]
@@ -884,6 +886,18 @@ class BundleBuilder:
         # Get the charm matching the application constraints
         model = domain.models[model_ref]
         app = model.applications[application]
+        if app.local_charm is not None:
+            return self.charmhub_client.charm_from_local(
+                charm_path=app.local_charm,
+                charm_name=app.charm,
+                ubuntu_arch=model.arch,
+                ubuntu_version=app.base,
+                channel=app.channel,
+                revision=app.revision,
+                resources=app.local_resources,
+                juju_version=model.juju_version,
+                platform=model.platform,
+            )
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,
             ubuntu_arch=model.arch,

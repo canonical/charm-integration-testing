@@ -26,7 +26,7 @@ def _offer_name_from_url(url: str) -> str:
 
 
 class AppSpec(BaseModel):
-    """Specification for a single application in a model."""
+    """Application inputs; local channel/revision are test compatibility context."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -34,6 +34,14 @@ class AppSpec(BaseModel):
     channel: str | None = None
     revision: int | None = None
     base: str | None = None
+    local_charm: Path | None = None
+    local_resources: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_local_resources(self) -> AppSpec:
+        if self.local_resources and self.local_charm is None:
+            raise ValueError("local_resources requires local_charm")
+        return self
 
 
 class IntegrationSpec(BaseModel):
