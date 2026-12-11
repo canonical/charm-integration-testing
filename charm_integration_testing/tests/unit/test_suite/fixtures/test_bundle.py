@@ -8,7 +8,7 @@ from textwrap import dedent
 from xml.etree import ElementTree
 
 import pytest
-from test_suite.fixtures.bundle import _legacy_offered_features
+from utils.legacy_features import legacy_offered_features as _legacy_offered_features
 
 pytest_plugins = ["pytester"]
 _TEMPLATES = Path(__file__).parent / "bundle_templates"

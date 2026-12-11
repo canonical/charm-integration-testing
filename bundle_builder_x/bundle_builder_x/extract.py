@@ -222,13 +222,9 @@ def _extract_single_model(
             )
         )
 
-    features = mc.features
-    if features is None:
-        # Temporary platform fallback, removed when model inputs become feature-only in #1444.
-        features = frozenset({"k8s-api"} if mc.platform == "kubernetes" else set())
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
-    ).required_features(mc.juju_version, features | {"juju"}, frozenset({"juju"})) - {"juju"}
+    ).required_features(mc.juju_version, mc.offered_features | {"juju"}, frozenset({"juju"})) - {"juju"}
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,

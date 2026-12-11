@@ -103,7 +103,6 @@ class UnsatisfiableBundleError(UncompletableBundleError):
 
 class BundleBuilder:
     charmhub_client: CharmhubClient
-    snapstore_client: SnapstoreClient
     logger: logging.Logger
     timeline: Timeline
     optimize_timeout: timedelta

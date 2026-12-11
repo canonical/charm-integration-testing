@@ -3,6 +3,7 @@
 
 """Unit tests for bundle_builder.py."""
 
+import logging
 from itertools import repeat
 from typing import Iterator
 
@@ -50,10 +51,51 @@ from bundle_builder_x.domain import (
 )
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.overrides import OverridesClient
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 _JUJU = JujuVersion(major=3, minor=6, patch=0)
 _CHANNEL = CharmChannel(track="latest", risk="stable", branch="")
+
+
+def test_snapstore_client_remains_second_positional_argument() -> None:
+    client = SnapstoreClient()
+    builder = BundleBuilder(CharmhubClient(), client)
+    assert builder.snapstore_client is client
+
+
+def test_default_snapstore_client_uses_builder_logger() -> None:
+    logger = logging.getLogger("builder-test")
+    builder = BundleBuilder(CharmhubClient(), logger=logger)
+    assert builder.snapstore_client.logger is logger
+
+
+def test_juju_channel_resolution_uses_builder_logger(caplog: pytest.LogCaptureFixture) -> None:
+    class SnapstoreStub(SnapstoreClient):
+        def resolve_snap_version(self, snap: str, channel: str) -> str:
+            return "invalid-version"
+
+    logger = logging.getLogger("builder-test")
+    builder = BundleBuilder(CharmhubClient(), SnapstoreStub(), logger=logger)
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="model",
+                features=frozenset({"k8s-api"}),
+                juju="3/stable",
+                applications={"app": AppSpec(charm="c")},
+            )
+        ]
+    )
+    with (
+        caplog.at_level(logging.DEBUG, logger=logger.name),
+        pytest.raises(ValueError, match="Cannot parse Juju version"),
+    ):
+        builder.build(spec)
+    assert any(
+        record.name == logger.name and "Resolved Juju version invalid-version" in record.message
+        for record in caplog.records
+    )
 
 
 class _FakeOverridesClient(OverridesClient):
@@ -181,6 +223,15 @@ def test_build_uses_each_models_features() -> None:
         frozenset({"o7k-api"}),
     }
     assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
+
+
+def test_build_rejects_models_without_offered_features() -> None:
+    client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
+    spec = SpecFile(models=[ModelSpec(name="target", applications={"app": AppSpec(charm="app")})])
+
+    with pytest.raises(ValueError, match="must specify offered features"):
+        BundleBuilder(client).build(spec)
+    assert not client.charm_from_store_calls
 
 
 def _domain_with_base_mismatch() -> Domain:

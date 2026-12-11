@@ -68,5 +68,6 @@ def test_resolves_channel_for_model_architecture_and_version(controller: str, tm
             "ubuntu_arch": "amd64" if controller == "target" else "arm64",
             "platform": "kubernetes",
             "juju_version": BundleJujuVersion.parse("3.6.29" if controller == "target" else "3.6.24"),
+            "features": frozenset({"k8s-api", "s3-api"}),
         }
     ]

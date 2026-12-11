@@ -10,9 +10,10 @@ from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyA
 from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
 from bundle_builder_x.juju_version import JujuVersion
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
-from .conftest import CharmhubClientStub, StrictChannelCatalog, build_single_model, make_charm
+from .conftest import CharmhubClientStub, StrictChannelCatalog, build_multi_model, build_single_model, make_charm
 
 
 class _FeatureCatalog(CharmhubClientStub):
@@ -90,6 +91,18 @@ def test_model_flags_report_only_declared_charm_requirements() -> None:
     assert "s3-api" not in bundle.export()
 
 
+def test_multi_model_helper_preserves_capability_flags() -> None:
+    builder = BundleBuilder(_FeatureCatalog(make_charm("worker"), make_charm("neighbor")))
+    models = [
+        ModelSpec(name="target", juju="3.6.4", k8s_api=True, applications={"worker": AppSpec(charm="worker")}),
+        ModelSpec(name="neighbor", juju="3.6.4", lxd_api=True, applications={"neighbor": AppSpec(charm="neighbor")}),
+    ]
+
+    solution = build_multi_model(builder, models)
+
+    assert {bundle.model for bundle in solution.bundles} == {"target", "neighbor"}
+
+
 def test_required_features_reuses_mandatory_model_features() -> None:
     worker = make_charm("worker").model_copy(
         update={
@@ -125,6 +138,25 @@ def test_required_features_exclude_unrelated_offered_features() -> None:
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
+    assert bundle.required_features == frozenset()
+
+
+def test_required_features_exclude_version_resolved_from_channel() -> None:
+    class SnapstoreStub(SnapstoreClient):
+        def resolve_snap_version(self, snap: str, channel: str) -> str:
+            return "3.6.21-genericlinux-amd64"
+
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                juju="3/stable",
+                applications={"worker": AppSpec(charm="worker")},
+                features=frozenset({"k8s-api"}),
+            )
+        ]
+    )
+    bundle = BundleBuilder(_FeatureCatalog(make_charm("worker")), SnapstoreStub()).build(spec).bundles[0]
     assert bundle.required_features == frozenset()
 
 

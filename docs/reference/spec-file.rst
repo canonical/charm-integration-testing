@@ -92,7 +92,7 @@ Model
      - --
      - Boolean capabilities offered to this model. If any flag is specified,
        exactly one substrate flag must be true. They cannot be combined with
-       ``platform`` or ``features``.
+       ``platform`` or ``features``. One substrate must be selected through flags or legacy features.
    * - ``controller``
      - no
      - --
