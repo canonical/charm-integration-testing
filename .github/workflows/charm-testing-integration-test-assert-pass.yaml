@@ -32,6 +32,10 @@ on:
       neighbor_endpoint:
         type: string
         required: true
+      charm_testing_ref:
+        type: string
+        required: false
+        default: ''
     secrets:
       STG_TEST_OBSERVER_TOKEN:
         required: true
@@ -65,7 +69,7 @@ jobs:
         uses: ./.github/actions/workflow-dispatch
         with:
           workflow: charm-testing.yaml
-          ref: ${{ github.head_ref || github.ref_name }}
+          ref: ${{ inputs.charm_testing_ref || github.head_ref || github.ref_name }}
           inputs: |
             {
               "test_observer_environment": "staging",
