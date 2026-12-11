@@ -19,8 +19,8 @@ target:
   arch: amd64  # Charm QA.
   juju: 3/stable  # Charm QA.
   base: ubuntu@22.04  # Charm QA: ubuntu@<series>.
-  features:  # Charm QA: capabilities, with at most one substrate.
-    - k8s-api
+  k8s-api: true  # Charm QA: the requested substrate (k8s-api, lxd-api or o7k-api); at most one.
+  s3-api: true  # Optional capability. Omit a flag when the role does not care; false is not allowed.
   endpoint: database  # Charm QA. Required together with the neighbor endpoint.
   role: provider  # Charm QA: provider or requirer.
   interface: postgresql_client  # Charm QA.
@@ -30,7 +30,7 @@ neighbor:
   application: data-integrator  # Defaults to the charm name.
   endpoint: postgresql  # Charm QA.
   # channel and revision may pin the neighbor release.
-  # features is only allowed when topology is not single-model.
+  # Capability flags are only allowed when topology is not single-model.
 # Optional. Select tests by exact suite test name; omit to run the full suite.
 # Prerequisite transitions may be added.
 tests:

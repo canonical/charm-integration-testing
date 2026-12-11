@@ -30,6 +30,7 @@ pytest_plugins = ["pytester"]
 _TEMPLATES = Path(__file__).parent / "plan_only_templates"
 _RUN_SPEC_TEMPLATE = (_TEMPLATES / "run_spec.yaml.template").read_text()
 _NEIGHBOR_TEMPLATE = (_TEMPLATES / "neighbor.yaml.template").read_text()
+_ENVIRONMENT_TEMPLATE = (_TEMPLATES / "environment.yaml.template").read_text()
 
 
 def _charm(name: str, channel: str, revision: int, endpoint: str, endpoint_type: EndpointType, interface: str) -> Any:
@@ -47,6 +48,10 @@ def _bundle(model: str, applications: dict[str, Any], required_features: frozens
         model=model,
         applications={name: SimpleNamespace(charm=charm) for name, charm in applications.items()},
         required_features=required_features,
+        k8s_api="k8s-api" in required_features,
+        lxd_api="lxd-api" in required_features,
+        o7k_api="o7k-api" in required_features,
+        s3_api="s3-api" in required_features,
         to_dict=lambda: {"applications": {name: {"charm": charm.name} for name, charm in applications.items()}},
     )
 
@@ -75,10 +80,12 @@ class _Solver:
         if len(spec.models) == 1:
             applications = {target_name: postgresql, neighbor_names[0]: neighbor}
             return SimpleNamespace(bundles=[_bundle("target", applications, self.target_features)])
+        neighbor_model = next(model for model in spec.models if model.name == "neighbor")
+        neighbor_substrates = neighbor_model.offered_features & {"k8s-api", "lxd-api", "o7k-api"}
         return SimpleNamespace(
             bundles=[
                 _bundle("target", {target_name: postgresql}, self.target_features),
-                _bundle("neighbor", {neighbor_names[0]: neighbor}, frozenset({"k8s-api"})),
+                _bundle("neighbor", {neighbor_names[0]: neighbor}, neighbor_substrates),
             ]
         )
 
@@ -165,7 +172,7 @@ def _write_spec(
     pytester: pytest.Pytester,
     topology: str = "single-model",
     neighbor: str | None = "data-integrator",
-    neighbor_features: bool = False,
+    neighbor_capability: bool = False,
     endpoints: bool = True,
 ) -> None:
     neighbor_yaml = ""
@@ -173,9 +180,9 @@ def _write_spec(
     if endpoints:
         target_endpoints = "  endpoint: database\n  role: provider\n  interface: postgresql_client"
     if neighbor is not None:
-        features = "  features: [k8s-api]" if neighbor_features else ""
+        capability = "  k8s-api: true" if neighbor_capability else ""
         endpoint = "  endpoint: postgresql" if endpoints else ""
-        neighbor_yaml = _NEIGHBOR_TEMPLATE.format(charm=neighbor, endpoint=endpoint, features=features)
+        neighbor_yaml = _NEIGHBOR_TEMPLATE.format(charm=neighbor, endpoint=endpoint, capability=capability)
     pytester.makefile(
         ".yaml",
         spec=_RUN_SPEC_TEMPLATE.format(topology=topology, target_endpoints=target_endpoints, neighbor=neighbor_yaml),
@@ -188,20 +195,26 @@ def _plan(
     dependencies: PlanDependencies | None = None,
     *args: str,
     junit: bool = True,
-    offered_features: dict[str, str] | None = None,
+    environment: dict[str, Any] | None = None,
+    include_environment: bool = True,
     juju_channel: str = "3/stable",
 ) -> tuple[pytest.RunResult, Path, ElementTree.Element | None]:
     monkeypatch.setattr(plan_only, "_create_dependencies", lambda _config: dependencies or _dependencies())
     output = project.path / "run-plan.yaml"
     junit_args = ("--junitxml", str(project.path / "junit.xml")) if junit else ()
     spec = yaml.safe_load((project.path / "spec.yaml").read_text())
-    if offered_features is None:
-        offered_features = {"target": "arch=amd64,k8s-api,s3-api"}
-        if spec["topology"] != "single-model":
-            offered_features["neighbor"] = "arch=amd64,k8s-api"
-    offered_args = ["--juju-channel", juju_channel]
-    for role, value in offered_features.items():
-        offered_args.extend([f"--{role}-offered-features", value])
+    environment_text = (
+        yaml.safe_dump(environment, sort_keys=False)
+        if environment is not None
+        else _ENVIRONMENT_TEMPLATE.format(
+            neighbor="neighbor:\n  arch: amd64\n  k8s-api: true\n"
+            if spec["topology"] != "single-model"
+            else ""
+        )
+    )
+    if include_environment:
+        project.makefile(".yaml", environment=environment_text)
+    environment_args = ("--environment", "environment.yaml") if include_environment else ()
     result = project.runpytest_inprocess(
         "--spec",
         "spec.yaml",
@@ -209,7 +222,9 @@ def _plan(
         "--plan-output",
         str(output),
         *junit_args,
-        *offered_args,
+        *environment_args,
+        "--juju-channel",
+        juju_channel,
         *args,
     )
     junit_path = project.path / "junit.xml"
@@ -285,6 +300,9 @@ def test_single_model_neighbor_without_endpoints_is_planned_without_integration(
     assert plan.neighbor.interface is None
     assert plan.fulfills(plan.origin)
     serialized = yaml.safe_load(output.read_text())
+    assert serialized["target"]["k8s-api"] is True
+    assert "k8s_api" not in serialized["target"]
+    assert serialized["origin"]["target"]["k8s-api"] is True
     assert not {"endpoint", "role", "interface"} & serialized["target"].keys()
     assert not {"endpoint", "role", "interface"} & serialized["neighbor"].keys()
     bundle = serialized["target"]["deployment"]["bundle"]
@@ -304,14 +322,14 @@ def test_self_relation_neighbor_is_renamed(project: pytest.Pytester, monkeypatch
 
 
 def test_cross_model_plan_locks_neighbor_deployment(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
-    _write_spec(project, topology="cross-model", neighbor_features=True)
+    _write_spec(project, topology="cross-model", neighbor_capability=True)
 
     result, output, _ = _plan(project, monkeypatch)
 
     assert result.ret == 0
     plan = _load(output)
     assert plan.neighbor is not None and plan.neighbor.deployment is not None
-    assert plan.neighbor.features == ["k8s-api"]
+    assert plan.neighbor.capabilities == {"k8s-api"}
     assert plan.neighbor.role == "requirer"
     assert plan.target.endpoint == "database"
     assert plan.neighbor.endpoint == "postgresql"
@@ -324,7 +342,7 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     neighbor = _NEIGHBOR_TEMPLATE.format(
-        charm="data-integrator", endpoint="  endpoint: postgresql", features="  features: [lxd-api]"
+        charm="data-integrator", endpoint="  endpoint: postgresql", capability="  lxd-api: true"
     )
     project.makefile(
         ".yaml",
@@ -339,16 +357,18 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     class Solver(_Solver):
         def build(self, spec: Any) -> Any:
             for model in spec.models:
-                seen_models[model.name] = (model.arch, model.juju, model.features)
+                assert model.features is None
+                seen_models[model.name] = (model.arch, model.juju, model.offered_features)
             return super().build(spec)
 
     result, output, _ = _plan(
         project,
         monkeypatch,
         _dependencies(solver=Solver()),
-        offered_features={
-            "target": "arch=amd64,k8s-api,lxd-api,s3-api",
-            "neighbor": "arch=amd64,k8s-api,lxd-api,s3-api",
+        environment={
+            "host": {"arch": "amd64"},
+            "target": {"arch": "amd64", "k8s-api": True, "lxd-api": True, "s3-api": True},
+            "neighbor": {"arch": "amd64", "k8s-api": True, "lxd-api": True, "s3-api": True},
         },
     )
 
@@ -356,8 +376,8 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     assert seen_models["target"] == ("amd64", "3.6.4", frozenset({"k8s-api", "s3-api"}))
     assert seen_models["neighbor"] == ("amd64", "3.6.4", frozenset({"lxd-api", "s3-api"}))
     plan = _load(output)
-    assert plan.target.features == ["k8s-api"]
-    assert plan.neighbor is not None and plan.neighbor.features == ["lxd-api"]
+    assert plan.target.capabilities == {"k8s-api"}
+    assert plan.neighbor is not None and plan.neighbor.capabilities == {"lxd-api"}
     assert plan.neighbor.deployment == {
         "format": "juju-bundle",
         "bundle": {"applications": {"data-integrator": {"charm": "data-integrator"}}},
@@ -376,9 +396,9 @@ def test_solved_capability_is_locked_but_not_in_spec_properties(
     assert result.ret == 0
     assert root is not None
     plan = _load(output)
-    assert plan.target.features == ["k8s-api", "s3-api"]
-    assert plan.origin.target.features == ["k8s-api"]
-    assert _properties(root, "charm_qa:spec:")["charm_qa:spec:target.features"] == ["k8s-api"]
+    assert plan.target.capabilities == {"k8s-api", "s3-api"}
+    assert plan.origin.target.capabilities == {"k8s-api"}
+    assert _properties(root, "charm_qa:spec:")["charm_qa:spec:target.k8s-api"] == ["true"]
     junit_pairs = [(element.attrib["name"], element.attrib["value"]) for element in root.iter("property")]
     assert RunSpec.from_junit_properties(junit_pairs) == plan.origin
 
@@ -388,7 +408,12 @@ def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pyt
     dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
     from test_suite.fixtures.run_spec import RunSpec
 
-    result, output, root = _plan(project, monkeypatch, dependencies, offered_features={"target": "arch=amd64,k8s-api"})
+    result, output, root = _plan(
+        project,
+        monkeypatch,
+        dependencies,
+        environment={"host": {"arch": "amd64"}, "target": {"arch": "amd64", "k8s-api": True}},
+    )
 
     assert result.ret == 6
     assert not output.exists()
@@ -418,7 +443,11 @@ def test_architecture_mismatch_records_every_reason(project: pytest.Pytester, mo
     result, _, root = _plan(
         project,
         monkeypatch,
-        offered_features={"target": "arch=arm64,k8s-api", "neighbor": "arch=amd64,k8s-api"},
+        environment={
+            "host": {"arch": "amd64"},
+            "target": {"arch": "arm64", "k8s-api": True},
+            "neighbor": {"arch": "amd64", "k8s-api": True},
+        },
     )
 
     assert result.ret == 6
@@ -639,38 +668,37 @@ def test_diagnostic_properties_are_namespaced(project: pytest.Pytester, monkeypa
 
 
 @pytest.mark.parametrize(
-    "offered",
+    "environment",
     [
-        "arch=amd64,juju=3.6.4,k8s-api",
-        "arch=amd64,unknown-api",
-        "arch=unknown,k8s-api",
-        "arch=amd64,k8s-api,",
-        "arch=amd64, k8s-api",
+        {"host": {"arch": "amd64"}, "target": {"arch": "unknown", "k8s-api": True}},
+        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "k8s-api": True, "unknown-api": True}},
+        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "k8s-api": "true"}},
+        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "s3-api": True}},
     ],
 )
-def test_invalid_offered_features_are_usage_errors(
-    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, offered: str
+def test_invalid_environment_is_a_usage_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, environment: dict[str, Any]
 ) -> None:
     _write_spec(project)
 
-    result, output, root = _plan(project, monkeypatch, offered_features={"target": offered})
+    result, output, root = _plan(project, monkeypatch, environment=environment)
 
     assert result.ret == 4
     assert not output.exists()
-    assert root is not None and not list(root.iter("testcase"))
+    assert root is None or not list(root.iter("testcase"))
 
 
-def test_offered_features_are_required(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_environment_is_required_for_planning(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     _write_spec(project)
 
-    result, output, root = _plan(project, monkeypatch, offered_features={})
+    result, output, root = _plan(project, monkeypatch, include_environment=False)
 
     assert result.ret == 4
     assert not output.exists()
-    assert root is not None and not list(root.iter("testcase"))
+    assert root is None or not list(root.iter("testcase"))
 
 
-def test_neighbor_features_are_only_valid_for_multi_model_specs(
+def test_neighbor_environment_is_only_valid_for_multi_model_specs(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_spec(project)
@@ -678,12 +706,32 @@ def test_neighbor_features_are_only_valid_for_multi_model_specs(
     result, output, root = _plan(
         project,
         monkeypatch,
-        offered_features={"target": "arch=amd64,k8s-api", "neighbor": "arch=amd64,k8s-api"},
+        environment={
+            "host": {"arch": "amd64"},
+            "target": {"arch": "amd64", "k8s-api": True},
+            "neighbor": {"arch": "amd64", "k8s-api": True},
+        },
     )
 
     assert result.ret == 4
     assert not output.exists()
-    assert root is not None and not list(root.iter("testcase"))
+    assert root is None or not list(root.iter("testcase"))
+
+
+def test_old_offered_feature_options_are_not_supported(project: pytest.Pytester) -> None:
+    _write_spec(project)
+
+    result = project.runpytest_inprocess(
+        "--spec",
+        "spec.yaml",
+        "--plan-only",
+        "--plan-output",
+        "run-plan.yaml",
+        "--target-offered-features",
+        "arch=amd64,k8s-api",
+    )
+
+    assert result.ret == 4
 
 
 def test_juju_client_channel_must_match_role_channel(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:

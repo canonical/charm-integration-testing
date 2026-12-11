@@ -21,9 +21,10 @@ The suite currently calls either multi-model topology CMR.
 Only ``target.charm`` is required. Unknown fields are rejected, including the
 fields a plan fills in (``suite_commit``, ``origin``, ``host``,
 ``target.downgrade_revision`` and ``*.deployment``). ``base`` is
-``ubuntu@<series>``, ``features`` lists capabilities (``k8s-api``,
-``lxd-api``, ``o7k-api`` and ``s3-api``) with at most one substrate, and
-``application`` defaults to the charm name (``<charm>-neighbor`` when the
+``ubuntu@<series>``. Each role requests capabilities with the top-level flags
+``k8s-api``, ``lxd-api``, ``o7k-api`` and ``s3-api`` set to ``true``, with at
+most one substrate. Omit a flag when the role does not care; ``false`` is
+rejected. The neighbor flags are only allowed across models. ``application`` defaults to the charm name (``<charm>-neighbor`` when the
 neighbor is the target charm in a single model).
 
 Options
@@ -41,27 +42,18 @@ Options
    ``null``.
 
 ``--environment FILE``
-   The architecture of the ``host`` and the ``arch`` and ``features`` (at least
-   one substrate) of the ``target`` and, unless the topology is
-   ``single-model``, the ``neighbor``. It cannot be combined with ``--plan-only``.
+   The architecture of the ``host`` and the ``arch`` and offered capability
+   flags of the ``target`` and, unless the topology is ``single-model``, the
+   ``neighbor``. Offered flags default to ``false``; several substrates may be
+   ``true``, and at least one must be offered for each active role. This is the
+   canonical environment input for planning.
 
 ``--plan-only --plan-output FILE``
    Resolve ``--spec`` into a ``LockedRunSpec`` written to ``FILE``, then exit
    without running tests. Exclusive with ``--locked``. ``--plan-only`` and
-   ``--plan-output`` require each other. It requires ``--target-offered-features``
-   and, for multi-model specs, ``--neighbor-offered-features``.
-
-``--target-offered-features FEATURES``
-   Comma-separated target feature names and exactly one ``arch=<architecture>``,
-   for example ``arch=amd64,k8s-api,s3-api``. Feature names must be registered
-   by the suite. A list may offer multiple substrates; the bundle builder
-   receives the substrate requested by the spec (or the sole offered substrate)
-   and all offered non-substrate capabilities. Values other than ``arch=``
-   (including ``juju=``) are not accepted.
-
-``--neighbor-offered-features FEATURES``
-   The same format for the neighbor role. Valid only when the spec has a
-   neighbor model.
+   ``--plan-output`` require each other. Planning also requires ``--spec`` and
+   ``--environment``; the environment must contain a neighbor slot exactly
+   when the topology is multi-model.
 
 ``--juju-channel CHANNEL``
    Juju client snap channel to record in the plan (default: ``3/stable``).
@@ -84,8 +76,10 @@ The ``charm-testing.yaml`` workflow takes the spec contents as the
 ``run_spec`` input, in place of the charm inputs and ``same_controller``, and
 stores it in the run logs as ``run-spec.yaml``.
 
-``--plan-only`` resolves bundles and Juju versions, but ``--locked`` does not
-yet deploy the plan's ``deployment`` bundles. Executing a plan is tracked
+The suite currently consumes the target and neighbor charm, application and
+endpoint, ``topology`` and ``tests`` during execution. ``--plan-only`` resolves
+bundles and Juju versions; ``--locked`` validates a plan against its ``origin``
+but does not yet deploy its ``deployment`` bundles. Executing a plan is tracked
 separately.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
@@ -98,33 +92,36 @@ When ``--spec`` and ``--junitxml`` are given, the suite writes
 ``charm_qa:test_suite=charm-integration-testing`` and ``charm_qa:spec:<field>``
 ``<testsuite>`` properties taken from the unresolved spec (``origin`` when
 ``--locked`` is set, so resolved plan fields never leak into the recorded
-spec). Multi-value fields (``target.features``, ``neighbor.features`` and
-``tests``) emit one ``<property>`` per sorted value, and ``*.application`` is
-emitted only when explicitly set to a non-default name. ``RunSpec`` can
-reconstruct the spec from those properties via ``RunSpec.from_junit_properties``.
+spec). ``tests`` emits one ``<property>`` per sorted value, capability flags are
+emitted as ``charm_qa:spec:<role>.<capability>=true`` only when requested, and
+``*.application`` is emitted only when explicitly set to a non-default name.
+``RunSpec.to_extras`` and ``RunSpec.from_extras`` convert between a spec and
+these properties as a ``dict[str, list[str]]``; the JUnit helpers use the same
+codec. Conflicting duplicates, false flags and unknown spec keys are rejected.
 
 Planning a run
 --------------
 
-``--plan-only`` resolves the spec against the role-specific offered-feature
-options. It uses the local host architecture for the Juju client, requires the
-target and neighbor architectures to match it, and does not read
-``--environment`` or bootstrap a Juju controller. It writes the plan with these
-fields filled in:
+``--plan-only`` resolves the spec against the role-specific slots in
+``--environment``. It uses ``host.arch`` for the Juju client and requires the
+target and neighbor architectures to match it; no Juju controller is
+bootstrapped. It writes the plan with these fields filled in:
 
 * ``origin``: the unresolved spec. The plan must fulfill it, so the pinned
-  ``features`` stay a subset of the plan's.
-* ``host``: local ``arch``, the ``--juju-channel`` client snap channel,
+  capability flags remain true in the plan.
+* ``host``: environment-provided ``arch``, the ``--juju-channel`` client snap channel,
   ``juju_version`` and ``juju_revision`` resolved from the Snap Store.
 * ``target`` and ``neighbor``: the resolved ``channel``, ``revision``,
   ``base``, role Juju channel and ``juju_version``, and required capability
-  ``features`` (including bundle requirements such as ``s3-api``). When an
-  integration is specified, ``endpoint``, ``role``, and ``interface`` are
-  resolved and checked for compatibility. A single-model neighbor without
-  endpoints has none of that metadata and is deployed without an integration.
+  flags (including bundle requirements such as ``s3-api``). A required flag is
+  ``true``; ``null`` means don't-care, never forbidden. Each active model has
+  exactly one substrate flag. When an integration is specified, ``endpoint``,
+  ``role``, and ``interface`` are resolved and checked for compatibility. A
+  single-model neighbor without endpoints has none of that metadata and is
+  deployed without an integration.
   Each role's ``deployment`` contains a ``format: juju-bundle`` mapping with
   inline offers. The neighbor of a ``single-model`` plan has no separate
-  ``features`` or ``deployment``.
+  capability flags or ``deployment``.
 * ``target.downgrade_revision``: the newest earlier revision with a passing
   deploy in Test Observer that is compatible with the environment, or an
   explicit ``null`` when Test Observer is not configured, the channel has a

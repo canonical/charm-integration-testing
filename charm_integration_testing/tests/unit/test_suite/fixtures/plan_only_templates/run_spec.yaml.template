@@ -6,7 +6,7 @@ target:
   revision: 468
   juju: 3/stable
   base: ubuntu@22.04
-  features: [k8s-api]
+  k8s-api: true
 {target_endpoints}
 {neighbor}
 tests:

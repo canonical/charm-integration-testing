@@ -1,0 +1,7 @@
+host:
+  arch: amd64
+target:
+  arch: amd64
+  k8s-api: true
+  s3-api: true
+{neighbor}

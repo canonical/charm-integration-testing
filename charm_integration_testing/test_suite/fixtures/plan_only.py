@@ -9,8 +9,7 @@ Exit codes: ``0`` plan written, ``4`` invalid input (permanent), ``6`` the spec 
 
 import logging
 import os
-import platform
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,11 +47,11 @@ from bundle_builder_x import (
 from bundle_builder_x.charmhub_http import UnparsableCharmException
 from bundle_builder_x.snapstore_http import DEFAULT_SNAPCRAFT_API_URL
 from test_suite.fixtures.run_spec import (
-    REGISTERED_CAPABILITY_FEATURES,
+    CAPABILITIES,
+    ENVIRONMENT_SPEC_KEY,
     RUN_SPEC_KEY,
-    SUBSTRATE_FEATURES,
+    SUBSTRATE_CAPABILITIES,
     EnvironmentSpec,
-    HostEnvironmentSpec,
     HostSpec,
     LockedNeighborAppSpec,
     LockedRunSpec,
@@ -60,22 +59,13 @@ from test_suite.fixtures.run_spec import (
     Role,
     RoleEnvironmentSpec,
     RunSpec,
-    validate_arch,
     validate_channel,
-    validate_features,
 )
 
 PLAN_REJECTED_EXIT_CODE = 6
 PLAN_ERROR_EXIT_CODE = 7
 USAGE_ERROR_EXIT_CODE = 4
 DEFAULT_JUJU_CHANNEL = "3/stable"
-_HOST_ARCHITECTURES = {
-    "x86_64": "amd64",
-    "aarch64": "arm64",
-    "ppc64le": "ppc64el",
-    "s390x": "s390x",
-    "riscv64": "riscv64",
-}
 _ENDPOINT_ROLES: dict[EndpointType, Role] = {EndpointType.PROVIDES: "provider", EndpointType.REQUIRES: "requirer"}
 _OPPOSITE_ROLE: dict[Role, Role] = {"provider": "requirer", "requirer": "provider"}
 
@@ -222,56 +212,6 @@ def _create_dependencies(config: pytest.Config) -> PlanDependencies:
     )
 
 
-def _local_arch() -> str:
-    machine = platform.machine()
-    try:
-        return _HOST_ARCHITECTURES[machine]
-    except KeyError:
-        pytest.exit(f"Unsupported host architecture {machine!r}.", returncode=USAGE_ERROR_EXIT_CODE)
-
-
-def _parse_offered_features(value: str | None, role: str) -> RoleEnvironmentSpec:
-    if value is None or not value:
-        raise ValueError(f"--{role}-offered-features is required for --plan-only.")
-    entries = value.split(",")
-    if any(not feature or feature != feature.strip() for feature in entries):
-        raise ValueError(f"--{role}-offered-features must not contain empty features or surrounding whitespace.")
-    if len(set(entries)) != len(entries):
-        raise ValueError(f"--{role}-offered-features must not contain duplicate features.")
-
-    architectures = [feature.partition("=")[2] for feature in entries if feature.startswith("arch=")]
-    if len(architectures) != 1 or not architectures[0]:
-        raise ValueError(f"--{role}-offered-features must contain exactly one arch=<architecture>.")
-    if any(feature == "juju" or feature.startswith("juju=") for feature in entries):
-        raise ValueError(f"--{role}-offered-features must not contain juju=; use the run spec's juju channel instead.")
-    if any("=" in feature and not feature.startswith("arch=") for feature in entries):
-        raise ValueError(f"--{role}-offered-features only accepts arch=<architecture> as a valued entry.")
-
-    features = [feature for feature in entries if not feature.startswith("arch=")]
-    try:
-        validate_arch(architectures[0])
-        validate_features(features, require_substrate=True, allow_multiple_substrates=True)
-    except ValueError as exc:
-        raise ValueError(f"Invalid --{role}-offered-features: {exc}") from exc
-    return RoleEnvironmentSpec(arch=architectures[0], features=features)
-
-
-def _offered_environment(config: pytest.Config, spec: RunSpec) -> EnvironmentSpec:
-    target = _parse_offered_features(config.getoption("--target-offered-features"), "target")
-    neighbor_value = config.getoption("--neighbor-offered-features")
-    if spec.topology == "single-model":
-        if neighbor_value is not None:
-            raise ValueError("--neighbor-offered-features is only valid when the spec has a neighbor model.")
-        neighbor = None
-    else:
-        neighbor = _parse_offered_features(neighbor_value, "neighbor")
-    return EnvironmentSpec(
-        host=HostEnvironmentSpec(arch=_local_arch()),
-        target=target,
-        neighbor=neighbor,
-    )
-
-
 def _check_architectures(spec: RunSpec, environment: EnvironmentSpec) -> None:
     target_arch = environment.target.arch
     problems = []
@@ -285,25 +225,25 @@ def _check_architectures(spec: RunSpec, environment: EnvironmentSpec) -> None:
         raise PlanRejectedError("incompatible_constraints", *problems)
 
 
-def _check_offered(requested: Sequence[str] | None, offered: Sequence[str], role: str) -> None:
+def _check_offered(requested: Collection[str], offered: Collection[str], role: str) -> None:
     if missing := sorted(set(requested or ()) - set(offered)):
         raise PlanRejectedError(
             "unmet_feature", *(f"{role} requires {feature}, which is not offered" for feature in missing)
         )
 
 
-def _select_substrate(requested: Sequence[str] | None, offered: Sequence[str], role: str) -> str:
+def _select_substrate(requested: Collection[str], offered: Collection[str], role: str) -> str:
     """Pick the single substrate for ``role`` from ``requested`` (or unambiguous ``offered``)."""
     _check_offered(requested, offered, role)
-    requested_substrates = [feature for feature in (requested or ()) if feature in SUBSTRATE_FEATURES]
+    requested_substrates = sorted(set(requested) & set(SUBSTRATE_CAPABILITIES))
     if requested_substrates:
         return requested_substrates[0]
-    offered_substrates = [feature for feature in offered if feature in SUBSTRATE_FEATURES]
+    offered_substrates = sorted(set(offered) & set(SUBSTRATE_CAPABILITIES))
     if len(offered_substrates) == 1:
         return offered_substrates[0]
     raise PlanRejectedError(
         "incompatible_constraints",
-        f"{role}.features must select a substrate when environment.{role}.features offers multiple: "
+        f"{role} must select a substrate when environment.{role} offers multiple: "
         f"{', '.join(offered_substrates)}",
     )
 
@@ -341,7 +281,15 @@ def _resolve_juju(
 
 
 def _model_features(environment_role: RoleEnvironmentSpec, substrate: str) -> frozenset[str]:
-    return frozenset({substrate} | (set(environment_role.features) - SUBSTRATE_FEATURES))
+    return frozenset({substrate} | (set(environment_role.capabilities) - set(SUBSTRATE_CAPABILITIES)))
+
+
+def _capability_flags(features: Collection[str]) -> dict[str, bool]:
+    return {capability.replace("-", "_"): capability in features for capability in CAPABILITIES}
+
+
+def _required_capability_flags(capabilities: Collection[str]) -> dict[str, bool]:
+    return {capability.replace("-", "_"): True for capability in capabilities}
 
 
 def _bundle_spec(
@@ -366,7 +314,7 @@ def _bundle_spec(
                     name="target",
                     arch=target_arch,
                     juju=target_juju,
-                    features=target_features,
+                    **_capability_flags(target_features),
                     applications=applications,
                 )
             ]
@@ -388,7 +336,7 @@ def _bundle_spec(
                     name="target",
                     arch=target_arch,
                     juju=target_juju,
-                    features=target_features,
+                    **_capability_flags(target_features),
                     applications={**applications, neighbor_name: neighbor_app},
                     integrations=[IntegrationSpec(**integration)] if has_integration else [],
                     integration_mode="none" if not has_integration else "automatic",
@@ -408,7 +356,7 @@ def _bundle_spec(
                 controller=target_controller,
                 arch=target_arch,
                 juju=target_juju,
-                features=target_features,
+                **_capability_flags(target_features),
                 applications=applications,
                 integrations=[
                     IntegrationSpec(**integration, remote_model="neighbor", remote_controller=neighbor_controller)
@@ -419,7 +367,7 @@ def _bundle_spec(
                 controller=neighbor_controller,
                 arch=neighbor_arch,
                 juju=neighbor_juju,
-                features=neighbor_features,
+                **_capability_flags(neighbor_features),
                 applications={neighbor_name: neighbor_app},
             ),
         ]
@@ -502,10 +450,10 @@ def _resolve_endpoints(spec: RunSpec, target_charm: Charm, neighbor_charm: Charm
 
 
 def _capabilities(
-    bundle: Bundle, substrate: str, requested: Sequence[str] | None, offered: Sequence[str], role: str
+    bundle: Bundle, substrate: str, requested: Collection[str], offered: Collection[str], role: str
 ) -> list[str]:
-    required = (bundle.required_features & REGISTERED_CAPABILITY_FEATURES) - SUBSTRATE_FEATURES
-    capabilities = sorted(required | {substrate} | set(requested or ()))
+    required = {capability for capability in CAPABILITIES if getattr(bundle, capability.replace("-", "_")) is True}
+    capabilities = sorted(required | {substrate} | set(requested))
     _check_offered(capabilities, offered, role)
     return capabilities
 
@@ -590,11 +538,16 @@ def build_plan(
         )
     neighbor_environment = environment.neighbor if cross_model else None
 
-    target_substrate = _select_substrate(spec.target.features, environment.target.features, "target")
+    _check_offered(spec.target.capabilities, environment.target.capabilities, "target")
+    target_substrate = _select_substrate(spec.target.substrates, environment.target.capabilities, "target")
     neighbor_substrate = None
     if neighbor_environment is not None:
+        if spec.neighbor is not None:
+            _check_offered(spec.neighbor.capabilities, neighbor_environment.capabilities, "neighbor")
         neighbor_substrate = _select_substrate(
-            spec.neighbor.features if spec.neighbor else None, neighbor_environment.features, "neighbor"
+            spec.neighbor.substrates if spec.neighbor else frozenset(),
+            neighbor_environment.capabilities,
+            "neighbor",
         )
 
     juju = _resolve_juju(
@@ -631,15 +584,15 @@ def build_plan(
         neighbor_charm = (neighbor_bundle or target_bundle).applications[neighbor_name].charm
 
     target_capabilities = _capabilities(
-        target_bundle, target_substrate, spec.target.features, environment.target.features, "target"
+        target_bundle, target_substrate, spec.target.capabilities, environment.target.capabilities, "target"
     )
     neighbor_capabilities = None
     if neighbor_bundle is not None and neighbor_environment is not None and neighbor_substrate is not None:
         neighbor_capabilities = _capabilities(
             neighbor_bundle,
             neighbor_substrate,
-            spec.neighbor.features if spec.neighbor else None,
-            neighbor_environment.features,
+            spec.neighbor.capabilities if spec.neighbor else frozenset(),
+            neighbor_environment.capabilities,
             "neighbor",
         )
 
@@ -665,7 +618,7 @@ def build_plan(
             juju=juju.role_channel,
             juju_version=juju.neighbor.version,
             base=f"ubuntu@{neighbor_charm.ubuntu_version}",
-            features=neighbor_capabilities,
+            **_required_capability_flags(neighbor_capabilities or ()),
             endpoint=spec.neighbor.endpoint,
             role=neighbor_role,
             interface=interface,
@@ -694,7 +647,7 @@ def build_plan(
                 juju=juju.role_channel,
                 juju_version=juju.target.version,
                 base=f"ubuntu@{target_charm.ubuntu_version}",
-                features=target_capabilities,
+                **_required_capability_flags(target_capabilities),
                 endpoint=spec.target.endpoint,
                 role=target_role,
                 interface=interface,
@@ -710,7 +663,7 @@ def build_plan(
 
 
 def write_plan(plan: LockedRunSpec, output: Path) -> None:
-    document: dict[str, Any] = plan.model_dump(mode="json", exclude_none=True)
+    document: dict[str, Any] = plan.model_dump(mode="json", by_alias=True, exclude_none=True)
     # A locked plan requires the key, where null means that no downgrade candidate exists.
     document["target"].setdefault("downgrade_revision", None)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -718,18 +671,6 @@ def write_plan(plan: LockedRunSpec, output: Path) -> None:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--target-offered-features",
-        type=str,
-        default=None,
-        help="Comma-separated target environment offer: arch=<architecture> plus registered capability names.",
-    )
-    parser.addoption(
-        "--neighbor-offered-features",
-        type=str,
-        default=None,
-        help="Comma-separated neighbor environment offer: arch=<architecture> plus registered capability names.",
-    )
     parser.addoption(
         "--juju-channel",
         type=str,
@@ -762,8 +703,8 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError("--plan-only requires --spec.")
     if config.getoption("--locked", default=False):
         raise pytest.UsageError("--plan-only cannot be combined with --locked.")
-    if config.getoption("--environment", default=None) is not None:
-        raise pytest.UsageError("--plan-only cannot be combined with --environment; use offered-feature options.")
+    if config.getoption("--environment", default=None) is None:
+        raise pytest.UsageError("--plan-only requires --environment.")
     if config.getoption("--test-observer-api", default=None) and not os.environ.get("TEST_OBSERVER_TOKEN"):
         raise pytest.UsageError("--test-observer-api requires TEST_OBSERVER_TOKEN.")
     try:
@@ -813,7 +754,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         output = config.invocation_params.dir / output
 
     try:
-        environment = _offered_environment(config, spec)
+        environment = config.stash.get(ENVIRONMENT_SPEC_KEY, None)
+        if environment is None:
+            pytest.exit("Invalid planning input: --plan-only requires --environment.", returncode=USAGE_ERROR_EXIT_CODE)
         write_plan(build_plan(config, spec, environment, _create_dependencies(config)), output)
     except PlanRejectedError as exc:
         _record_rejection(config, exc)

@@ -111,7 +111,8 @@ def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
                 "arch": "amd64",
                 "juju": "3.6/stable",
                 "base": "ubuntu@22.04",
-                "features": ["s3-api", "k8s-api"],
+                "s3-api": True,
+                "k8s-api": True,
                 "endpoint": "database",
                 "role": "provider",
                 "interface": "postgresql_client",
@@ -121,24 +122,38 @@ def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
                 "application": "app-client",
                 "channel": "latest/edge",
                 "revision": 41,
-                "features": ["lxd-api"],
+                "lxd-api": True,
                 "endpoint": "postgresql",
             },
             "tests": ["test_deploy", "test_backup"],
         }
     )
     props = cross_model.to_junit_properties()
-    assert [v for k, v in props if k == "charm_qa:spec:target.features"] == ["k8s-api", "s3-api"]
+    assert [(k, v) for k, v in props if k.endswith("-api")] == [
+        ("charm_qa:spec:target.k8s-api", "true"),
+        ("charm_qa:spec:target.s3-api", "true"),
+        ("charm_qa:spec:neighbor.lxd-api", "true"),
+    ]
+    assert cross_model.to_extras()["charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
+    assert RunSpec.from_extras(cross_model.to_extras()) == cross_model.model_copy(
+        update={"tests": ["test_backup", "test_deploy"]}
+    )
     assert [v for k, v in props if k == "charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
     reconstructed = RunSpec.from_junit_properties(
         [*props, ("charm_qa:failure:charm:postgresql-k8s:status", "blocked"), props[0]]
     )
-    assert reconstructed == cross_model.model_copy(
-        update={
-            "target": cross_model.target.model_copy(update={"features": ["k8s-api", "s3-api"]}),
-            "tests": ["test_backup", "test_deploy"],
-        }
-    )
+    assert reconstructed == cross_model.model_copy(update={"tests": ["test_backup", "test_deploy"]})
+
+
+def test_unset_capabilities_stay_dont_care_through_extras() -> None:
+    spec = RunSpec.model_validate({"target": {"charm": "a", "k8s-api": True}})
+
+    extras = spec.to_extras()
+    reconstructed = RunSpec.from_extras(extras)
+
+    assert "charm_qa:spec:target.s3-api" not in extras
+    assert reconstructed.target.s3_api is None and reconstructed.target.k8s_api is True
+    assert reconstructed == spec
 
 
 @pytest.mark.parametrize(
@@ -165,6 +180,37 @@ def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
             ],
             "single value",
             id="conflicting-scalar",
+        ),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:target.k8s-api", "false"),
+            ],
+            "must be 'true'",
+            id="false-flag",
+        ),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:target.k8s-api", "true"),
+                ("charm_qa:spec:target.k8s-api", "false"),
+            ],
+            "must be 'true'|single value",
+            id="conflicting-flag",
+        ),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:target.features", "k8s-api"),
+            ],
+            "unknown charm_qa:spec:",
+            id="legacy-features-list",
         ),
         pytest.param(
             [
@@ -201,14 +247,15 @@ def test_invalid_junit_properties_are_rejected(properties: list[tuple[str, str]]
             id="cross-model-without-endpoints",
         ),
         pytest.param(
-            {"target": {"charm": "a"}, "neighbor": {"charm": "b", "features": ["lxd-api"]}},
-            id="single-model-neighbor-features",
+            {"target": {"charm": "a"}, "neighbor": {"charm": "b", "lxd-api": True}},
+            id="single-model-neighbor-capability",
         ),
         pytest.param({"target": {"charm": "a"}, "neighbor": {"charm": "a", "application": "a"}}, id="same-application"),
         pytest.param({"target": {"charm": "a", "base": 22.04}}, id="unquoted-base"),
         pytest.param({"target": {"charm": "a", "base": "22.04"}}, id="base-without-os"),
-        pytest.param({"target": {"charm": "a", "features": ["k8s-api", "lxd-api"]}}, id="two-substrates"),
-        pytest.param({"target": {"charm": "a", "features": ["arch=amd64"]}}, id="unknown-feature"),
+        pytest.param({"target": {"charm": "a", "k8s-api": True, "lxd-api": True}}, id="two-substrates"),
+        pytest.param({"target": {"charm": "a", "k8s-api": False}}, id="false-flag"),
+        pytest.param({"target": {"charm": "a", "features": ["k8s-api"]}}, id="legacy-features-list"),
         pytest.param({"target": {"charm": "a", "arch": "x86"}}, id="unknown-arch"),
         pytest.param({"target": {"charm": "a", "juju": "stable"}}, id="juju-without-track"),
         pytest.param({"target": {"charm": "a"}, "tests": ["t", "t"]}, id="duplicate-tests"),
@@ -450,9 +497,29 @@ def _without(key: str) -> dict[str, object]:
             id="unfulfilled-origin",
         ),
         pytest.param(
-            _plan(neighbor={**cast(dict[str, object], _plan()["neighbor"]), "features": ["k8s-api"]}),
-            "neighbor.features and neighbor.deployment must be null",
-            id="single-model-neighbor-features",
+            _plan(neighbor={**cast(dict[str, object], _plan()["neighbor"]), "k8s-api": True}),
+            "neighbor capabilities and neighbor.deployment must be null",
+            id="single-model-neighbor-capability",
+        ),
+        pytest.param(
+            _plan(target={**cast(dict[str, object], _plan()["target"]), "lxd-api": True}),
+            "at most one substrate",
+            id="two-target-substrates",
+        ),
+        pytest.param(
+            _plan(target={**cast(dict[str, object], _plan()["target"]), "k8s-api": False}),
+            "k8s-api",
+            id="false-flag",
+        ),
+        pytest.param(
+            _plan(
+                target={
+                    **{k: v for k, v in cast(dict[str, object], _plan()["target"]).items() if k != "k8s-api"},
+                    "lxd-api": True,
+                }
+            ),
+            "lack requested capabilities",
+            id="requested-capability-dropped",
         ),
     ],
 )
@@ -483,7 +550,7 @@ def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
                 "juju": "3/stable",
                 "juju_version": "3.6.1",
                 "base": "ubuntu@22.04",
-                "features": ["k8s-api"],
+                "k8s-api": True,
                 "deployment": {"applications": {}},
             },
         }
@@ -514,7 +581,7 @@ def test_locked_single_model_neighbor_without_endpoints_round_trips() -> None:
     assert plan.target.endpoint is None and plan.target.role is None and plan.target.interface is None
     assert plan.neighbor.endpoint is None and plan.neighbor.role is None and plan.neighbor.interface is None
     assert plan.fulfills(plan.origin)
-    serialized = plan.model_dump(mode="json", exclude_none=True)
+    serialized = plan.model_dump(mode="json", by_alias=True, exclude_none=True)
     cast(dict[str, object], serialized["target"])["downgrade_revision"] = None
     assert LockedRunSpec.model_validate(serialized) == plan
 
@@ -535,7 +602,7 @@ def test_locked_cross_model_still_requires_endpoint_metadata() -> None:
     origin = cast(dict[str, object], data["origin"])
     origin["topology"] = "cross-model"
     neighbor = cast(dict[str, object], data["neighbor"])
-    neighbor["features"] = ["k8s-api"]
+    neighbor["k8s-api"] = True
     neighbor["deployment"] = {"applications": {"data-integrator": {"charm": "data-integrator"}}}
     for app in (cast(dict[str, object], data["target"]), neighbor):
         for field in ("endpoint", "role", "interface"):
@@ -554,7 +621,7 @@ def _write(tmp_path: Path, name: str, content: object) -> Path:
 def test_junit_records_the_unresolved_origin_spec(tmp_path: Path) -> None:
     raw_plan = _plan()
     target_plan = cast(dict[str, object], raw_plan["target"])
-    target_plan["features"] = ["k8s-api", "s3-api"]
+    target_plan["s3-api"] = True
     plan = _write(tmp_path, "plan.yaml", raw_plan)
     junit = tmp_path / "junit.xml"
 
@@ -567,7 +634,7 @@ def test_junit_records_the_unresolved_origin_spec(tmp_path: Path) -> None:
     # Resolved plan-only additions (s3-api, neighbor channel/revision) must not leak into charm_qa:spec:*.
     reconstructed = RunSpec.from_junit_properties(properties)
     expected = RunSpec.from_file(_EXAMPLE)
-    assert reconstructed.target.features == ["k8s-api"]
+    assert reconstructed.target.capabilities == {"k8s-api", "s3-api"}
     assert reconstructed.neighbor is not None and reconstructed.neighbor.revision is None
     assert reconstructed == expected.model_copy(
         update={"neighbor": expected.neighbor.model_copy(update={"application": None}) if expected.neighbor else None}
@@ -610,7 +677,7 @@ def test_environment_must_match_topology(tmp_path: Path) -> None:
     environment = _write(
         tmp_path,
         "environment.yaml",
-        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "features": ["k8s-api", "s3-api"]}},
+        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "k8s-api": True, "s3-api": True}},
     )
 
     result = _collect(tmp_path, "--environment", str(environment), "--neighbor-cloud", "n", topology="cross-model")
@@ -622,9 +689,9 @@ def test_environment_must_match_topology(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "target",
     [
-        {"arch": "amd64", "features": []},
-        {"arch": "amd64", "features": ["s3-api"]},
-        {"arch": "arm", "features": ["k8s-api"]},
+        {"arch": "amd64"},
+        {"arch": "amd64", "s3-api": True},
+        {"arch": "arm", "k8s-api": True},
         {"arch": "amd64"},
     ],
 )
@@ -634,11 +701,11 @@ def test_invalid_environment_is_rejected(target: dict[str, object]) -> None:
 
 
 def test_environment_accepts_multi_substrate_slot() -> None:
-    hosted_slot = {"arch": "amd64", "features": ["k8s-api", "lxd-api", "s3-api"]}
+    hosted_slot = {"arch": "amd64", "k8s-api": True, "lxd-api": True, "s3-api": True}
     environment = EnvironmentSpec.model_validate(
         {"host": {"arch": "amd64"}, "target": hosted_slot, "neighbor": hosted_slot}
     )
 
-    assert environment.target.features == ["k8s-api", "lxd-api", "s3-api"]
+    assert environment.target.capabilities == {"k8s-api", "lxd-api", "s3-api"}
     assert environment.neighbor is not None
-    assert environment.neighbor.features == ["k8s-api", "lxd-api", "s3-api"]
+    assert environment.neighbor.capabilities == {"k8s-api", "lxd-api", "s3-api"}
