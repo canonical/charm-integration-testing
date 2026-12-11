@@ -106,6 +106,8 @@ def applications_from_spec(model_spec: ModelSpec) -> dict[str, DomainApplication
             channel=app.channel,
             revision=app.revision,
             base=app.base,
+            local_charm=app.local_charm.expanduser().resolve() if app.local_charm else None,
+            local_resources=app.local_resources,
         )
         for name, app in model_spec.applications.items()
     }

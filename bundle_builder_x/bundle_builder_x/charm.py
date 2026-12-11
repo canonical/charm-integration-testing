@@ -4,6 +4,7 @@
 import operator
 from enum import Enum
 from functools import total_ordering
+from pathlib import Path
 from typing import Callable
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_serializer, model_validator
@@ -163,6 +164,7 @@ CharmResourceValue = str | None
 
 class Charm(BaseModel):
     name: str
+    source_path: Path | None = None
     channel: CharmChannel
     revision: int
     ubuntu_version: str

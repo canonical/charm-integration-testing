@@ -3,7 +3,10 @@
 
 import logging
 import re
+from pathlib import Path
 from typing import Any
+
+from requests import HTTPError
 
 from .charm import (
     ASSUMES_OPS,
@@ -29,6 +32,7 @@ from .charmhub_http import (
 )
 from .constraints_dsl import AnyExpr, DSLType, parse_constraint
 from .juju_version import JujuVersion
+from .local_charm import read_local_charm
 from .overrides import CharmEndpointOverrides, OverridesClient
 from .release_errors import (
     ArchitectureMismatchError,
@@ -193,6 +197,86 @@ class CharmhubClient:
         finally:
             self.timeline.off(token)
         return result
+
+    def charm_from_local(
+        self,
+        charm_path: Path,
+        charm_name: str,
+        ubuntu_arch: str,
+        ubuntu_version: str | None = None,
+        channel: CharmChannel | None = None,
+        revision: int | None = None,
+        resources: dict[str, str] | None = None,
+        juju_version: JujuVersion | None = None,
+        platform: str | None = None,
+    ) -> Charm:
+        """Build a solver candidate from a packed local artifact and existing overrides."""
+        path = charm_path.expanduser().resolve(strict=True)
+        metadata, config, base = read_local_charm(path, charm_name, ubuntu_arch, ubuntu_version)
+        channel, revision = self.resolve_local_release_context(charm_name, ubuntu_arch, base, channel, revision)
+        charm = self._build_charm(charm_name, channel, revision, base, ubuntu_arch, metadata, config)
+        charm.source_path = path
+        for name, value in (resources or {}).items():
+            if name not in metadata.resources:
+                raise ValueError(f"Unknown local charm resource: {name}")
+            if not value:
+                raise ValueError(f"Local charm resource {name!r} needs a nonempty value")
+            charm.resources[name] = [value]
+        missing = sorted(
+            name
+            for name in metadata.resources
+            if not charm.resources.get(name) or any(v is None for v in charm.resources[name])
+        )
+        if missing:
+            raise ValueError(f"Local charm resources need explicit values: {', '.join(missing)}")
+        return self._ensure_compatibility(charm, juju_version, platform)
+
+    def resolve_local_release_context(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        ubuntu_version: str,
+        channel: CharmChannel | None = None,
+        revision: int | None = None,
+    ) -> tuple[CharmChannel, int]:
+        """Resolve test compatibility inputs, not a local artifact's store identity.
+
+        The revision defaults to zero independently of published revisions or the
+        revision Juju assigns. Only an omitted channel requires store resolution.
+        """
+        if revision is None:
+            revision = 0
+        if revision < 0:
+            raise ValueError("Local charm compatibility revision must be nonnegative")
+        if channel is not None:
+            return channel, revision
+
+        raw_channel = self.overrides_client.get_charm_default_channel(charm_name)
+        if raw_channel is not None:
+            return CharmChannel.model_validate(raw_channel), revision
+
+        message = (
+            f"Cannot determine a default test channel for local charm {charm_name!r}; "
+            "specify --target-channel explicitly."
+        )
+        try:
+            # Reuse release selection, but validate overrides against the local
+            # artifact in charm_from_local, not against the published schema.
+            published = self._default_refresh_info(
+                charm_name, CharmhubBase(channel=ubuntu_version, architecture=ubuntu_arch)
+            )
+        except ReleaseUnavailableError as exc:
+            if exc.error_code == "name-not-found":
+                # Compatibility context only; this does not identify a store release.
+                return CharmChannel.model_validate("latest/stable"), revision
+            raise ValueError(message) from exc
+        except HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 404:
+                raise
+            raise ValueError(message) from exc
+        if published.effective_channel is None:
+            raise ValueError(message)
+        return CharmChannel.model_validate(published.effective_channel), revision
 
     def find_charms(
         self, provides: str | None = None, requires: str | None = None, platform: str | None = None

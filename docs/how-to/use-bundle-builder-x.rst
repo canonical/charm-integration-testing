@@ -119,6 +119,55 @@ Each model produces a standard Juju bundle YAML:
 The Mermaid output shows all models, their applications, and the integrations
 between them, including cross-model relations.
 
+Generate a bundle with a local charm
+----------------------------------------
+
+Set ``local_charm`` on an application to the path of a packed ``.charm`` file.
+The builder reads its metadata, configuration schema, and runtime bases directly
+from the archive. For example:
+
+.. code-block:: yaml
+
+   models:
+     - name: local-test
+       platform: kubernetes
+       arch: amd64
+       juju: '3.6.30'
+       applications:
+         target:
+           charm: my-charm
+           local_charm: /absolute/path/my-charm.charm
+           channel: 8.4/stable
+           local_resources:
+             workload-image: registry.example/my-charm:test
+
+Use the name from ``metadata.yaml`` in the artifact for ``charm``. The channel
+and revision supply compatibility context for overrides and solver constraints;
+they do not identify a published version of the artifact. An omitted revision
+defaults to ``0``. An omitted channel uses the configured override default, or
+the existing published-release default selection for the requested base and
+architecture. If Charmhub reports that the charm name is not found, the channel
+defaults to ``latest/stable`` for compatibility rules only; this does not imply
+that a published release exists. Other release-selection failures still require
+an explicit channel, and HTTP authentication or server errors are not ignored.
+
+The exported application uses the absolute path to the artifact and omits channel and
+revision. Keep the artifact available at that path. Required resources must have
+values from ``local_resources`` or the applicable overrides. The solver cannot
+replace the local artifact with a published release to satisfy a constraint.
+Use ``./``, ``../``, ``~/`` or an absolute path for file resources. These paths
+are saved as absolute paths when exporting the bundle, so changing the working
+directory later does not select a different file. Image references and
+published resource revision values are preserved.
+
+Existing revision-equality constraints still apply. For example, MongoDB's
+sharding and config-server integrations require matching peer revisions as well
+as matching tracks and risks. The local default of ``0`` cannot satisfy a match
+with a published peer at a different revision. Supply the intended compatibility
+revision explicitly using ``revision`` when appropriate.
+This does not change the artifact or the revision assigned by Juju, and a
+successful bundle build does not establish runtime compatibility.
+
 Using the Python API
 --------------------
 
