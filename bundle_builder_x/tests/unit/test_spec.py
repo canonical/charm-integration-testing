@@ -174,6 +174,19 @@ class TestModelSpec:
         with pytest.raises(ValueError, match="features"):
             ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}})
 
+    def test_features_serialization_round_trip(self) -> None:
+        spec = ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset({"k8s-api"}))
+        assert "platform" not in spec.model_dump()
+        assert ModelSpec.model_validate(spec.model_dump()) == spec
+        assert ModelSpec.model_validate_json(spec.model_dump_json()) == spec
+
+    def test_nested_model_serialization_round_trip(self) -> None:
+        spec = SpecFile(
+            models=[ModelSpec(name="model", applications={"app": AppSpec(charm="c")}, features=frozenset({"k8s-api"}))]
+        )
+        assert SpecFile.model_validate(spec.model_dump()) == spec
+        assert SpecFile.model_validate_json(spec.model_dump_json()) == spec
+
     def test_channel_must_resolve_to_concrete_version(self) -> None:
         class SnapstoreStub(SnapstoreClient):
             def resolve_snap_version(self, snap: str, channel: str) -> str:
