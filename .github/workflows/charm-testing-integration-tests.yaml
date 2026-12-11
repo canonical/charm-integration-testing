@@ -10,6 +10,7 @@ on:
         required: true
 jobs:
   assert-pass:
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     strategy:
       max-parallel: 1
       matrix:
@@ -38,6 +39,47 @@ jobs:
       contents: read
       actions: write
     with:
+      target_environment: ${{ matrix.params.target_environment }}
+      target_charm: ${{ matrix.params.target_charm }}
+      target_endpoint: ${{ matrix.params.target_endpoint }}
+      target_revision: ${{ matrix.params.target_revision }}
+      target_track: ${{ matrix.params.target_track }}
+      target_risk: ${{ matrix.params.target_risk }}
+      target_base: ${{ matrix.params.target_base }}
+      neighbor_charm: ${{ matrix.params.neighbor_charm }}
+      neighbor_endpoint: ${{ matrix.params.neighbor_endpoint }}
+    secrets:
+      STG_TEST_OBSERVER_TOKEN: ${{ secrets.STG_TEST_OBSERVER_TOKEN }}
+  hosted-pilot:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        params:
+          - target_environment: github-runner-k8s
+            target_charm: postgresql-k8s
+            target_endpoint: certificates
+            target_revision: '960'
+            target_track: '14'
+            target_risk: stable
+            target_base: '22.04'
+            neighbor_charm: self-signed-certificates
+            neighbor_endpoint: certificates
+          - target_environment: github-runner-lxd
+            target_charm: postgresql
+            target_endpoint: database
+            target_revision: '1261'
+            target_track: '16'
+            target_risk: stable
+            target_base: '24.04'
+            neighbor_charm: data-integrator
+            neighbor_endpoint: postgresql
+    uses: ./.github/workflows/charm-testing-integration-test-assert-pass.yaml
+    permissions:
+      contents: read
+      actions: write
+    with:
+      charm_testing_ref: main
       target_environment: ${{ matrix.params.target_environment }}
       target_charm: ${{ matrix.params.target_charm }}
       target_endpoint: ${{ matrix.params.target_endpoint }}
