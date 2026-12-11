@@ -15,6 +15,7 @@ actions:
       exit 1
     fi
     export UV_PROJECT_ENVIRONMENT="$CHARM_QA_HOME/development-venv"
+    export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}/project"
     mise -C /project run setup -- --group development integration cloud-k8s skills
     ln -sfnT /project "$CHARM_QA_ROOT"
     echo "Development checkout selected. Open a new Workshop shell or run agent."
