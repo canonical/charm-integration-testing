@@ -238,21 +238,21 @@ host:                               # resolvable (filled by --plan-only; require
 target:                             # required
   charm: postgresql-k8s             # required
   application: postgresql-k8s       # optional (default: target.charm)
-  channel: 16/stable                # required in Charm QA v1 (track/risk[/branch])
-  revision: 495                     # required in Charm QA v1
+  channel: 16/stable                # required for scheduled integration (track/risk[/branch])
+  revision: 495                     # required for scheduled integration
   downgrade_revision: 480           # resolvable: int or explicit null (required key in --locked)
-  arch: amd64                       # required in Charm QA v1
-  juju: 3/stable                    # required in Charm QA v1
+  arch: amd64                       # required for scheduled integration
+  juju: 3/stable                    # required for scheduled integration
   juju_version: 3.6.30              # resolvable (Snap Store version for (target.juju, target.arch))
-  base: ubuntu@24.04                # required in Charm QA v1 (<os>@<series>)
+  base: ubuntu@24.04                # required for scheduled integration (<os>@<series>)
   k8s-api: true                    # requested substrate
   s3-api: true                     # required by the resolved bundle
-  endpoint: s3-parameters           # required in Charm QA v1
-  role: requirer                    # required in Charm QA v1 (provider | requirer)
-  interface: s3                     # required in Charm QA v1
+  endpoint: s3-parameters           # required for scheduled integration
+  role: requirer                    # required for scheduled integration (provider | requirer)
+  interface: s3                     # required for scheduled integration
   deployment: {...}                 # resolvable (BundleBuilder bundle mapping; required by --locked)
 
-neighbor:                           # required in Charm QA v1
+neighbor:                           # required for scheduled integration
   charm: s3-integrator              # required
   application: s3-integrator        # optional (default: neighbor.charm, or <charm>-neighbor on self-relation)
   channel: latest/stable            # optional in spec; resolvable in plan
@@ -262,7 +262,7 @@ neighbor:                           # required in Charm QA v1
   juju_version: 3.6.30              # resolvable
   base: ubuntu@22.04                # resolvable (rejected in Charm QA v1 input; chosen by BundleBuilder)
   lxd-api: true                    # requested substrate for this model
-  endpoint: s3-credentials          # required in Charm QA v1
+  endpoint: s3-credentials          # required for scheduled integration
   deployment: {...}                 # resolvable when topology != single-model (null in single-model)
 
 tests:                              # optional unordered goal filter (null/omitted = full suite; kept unexpanded)
