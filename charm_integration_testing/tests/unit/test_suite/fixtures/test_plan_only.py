@@ -11,50 +11,24 @@ from xml.etree import ElementTree
 import pytest
 import requests
 import yaml
-from test_observer_client import TestObserverClientError
+from test_observer_client import TestObserverClientError as ObserverClientError
 from test_suite.fixtures import plan_only
 from test_suite.fixtures.plan_only import PlanDependencies, SnapRelease, SnapStoreJujuReleases
 from test_suite.fixtures.run_spec import LockedRunSpec
 
-from bundle_builder_x import CharmChannel, CharmReleaseNotFoundException, EndpointType
+from bundle_builder_x import (
+    CharmChannel,
+    CharmReleaseNotFoundException,
+    EndpointType,
+    ReleaseRequest,
+    UnexpectedStoreResponseError,
+)
 
 pytest_plugins = ["pytester"]
 
 _TEMPLATES = Path(__file__).parent / "plan_only_templates"
-
-_SPEC = """
-topology: {topology}
-target:
-  charm: postgresql-k8s
-  application: postgresql
-  channel: 14/stable
-  revision: 468
-  arch: amd64
-  juju: 3/stable
-  base: ubuntu@22.04
-  features: [k8s-api]
-  endpoint: database
-  role: provider
-  interface: postgresql_client
-{neighbor}
-tests:
-  - test_deploy
-"""
-
-_NEIGHBOR = """
-neighbor:
-  charm: {charm}
-  endpoint: {endpoint}
-{features}
-"""
-
-_ENVIRONMENT = """
-host: {{arch: amd64}}
-target: {{arch: amd64, features: [k8s-api, s3-api]}}
-{neighbor}
-"""
-
-_NEIGHBOR_ENVIRONMENT = "neighbor: {arch: amd64, features: [k8s-api]}"
+_RUN_SPEC_TEMPLATE = (_TEMPLATES / "run_spec.yaml.template").read_text()
+_NEIGHBOR_TEMPLATE = (_TEMPLATES / "neighbor.yaml.template").read_text()
 
 
 def _charm(name: str, channel: str, revision: int, endpoint: str, endpoint_type: EndpointType, interface: str) -> Any:
@@ -195,10 +169,8 @@ def _write_spec(
     neighbor_yaml = ""
     if neighbor is not None:
         features = "  features: [k8s-api]" if neighbor_features else ""
-        neighbor_yaml = _NEIGHBOR.format(charm=neighbor, endpoint="postgresql", features=features)
-    pytester.makefile(".yaml", spec=_SPEC.format(topology=topology, neighbor=neighbor_yaml))
-    environment = _ENVIRONMENT.format(neighbor=_NEIGHBOR_ENVIRONMENT if topology != "single-model" else "")
-    pytester.makefile(".yaml", environment=environment)
+        neighbor_yaml = _NEIGHBOR_TEMPLATE.format(charm=neighbor, endpoint="postgresql", features=features)
+    pytester.makefile(".yaml", spec=_RUN_SPEC_TEMPLATE.format(topology=topology, neighbor=neighbor_yaml))
 
 
 def _plan(
@@ -207,19 +179,28 @@ def _plan(
     dependencies: PlanDependencies | None = None,
     *args: str,
     junit: bool = True,
+    offered_features: dict[str, str] | None = None,
+    juju_channel: str = "3/stable",
 ) -> tuple[pytest.RunResult, Path, ElementTree.Element | None]:
     monkeypatch.setattr(plan_only, "_create_dependencies", lambda _config: dependencies or _dependencies())
     output = project.path / "run-plan.yaml"
     junit_args = ("--junitxml", str(project.path / "junit.xml")) if junit else ()
+    spec = yaml.safe_load((project.path / "spec.yaml").read_text())
+    if offered_features is None:
+        offered_features = {"target": "arch=amd64,k8s-api,s3-api"}
+        if spec["topology"] != "single-model":
+            offered_features["neighbor"] = "arch=amd64,k8s-api"
+    offered_args = ["--juju-channel", juju_channel]
+    for role, value in offered_features.items():
+        offered_args.extend([f"--{role}-offered-features", value])
     result = project.runpytest_inprocess(
         "--spec",
         "spec.yaml",
-        "--environment",
-        "environment.yaml",
         "--plan-only",
         "--plan-output",
         str(output),
         *junit_args,
+        *offered_args,
         *args,
     )
     junit_path = project.path / "junit.xml"
@@ -254,6 +235,8 @@ def test_single_model_plan_round_trips(
     assert plan.target.juju_version == "3.6.4"
     assert plan.host.juju_revision == 100
     assert plan.suite_commit == "1234567890abcdef"
+    assert plan.target.deployment["format"] == "juju-bundle"
+    assert plan.target.deployment["bundle"]["applications"]["postgresql"] == {"charm": "postgresql-k8s"}
     assert plan.neighbor is None or plan.neighbor.deployment is None
     assert root is not None and not list(root.iter("testcase"))
 
@@ -284,15 +267,10 @@ def test_cross_model_plan_locks_neighbor_deployment(project: pytest.Pytester, mo
 def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spec_yaml = _SPEC.format(
-        topology="cross-model",
-        neighbor=_NEIGHBOR.format(charm="data-integrator", endpoint="postgresql", features="  features: [lxd-api]"),
+    neighbor = _NEIGHBOR_TEMPLATE.format(
+        charm="data-integrator", endpoint="postgresql", features="  features: [lxd-api]"
     )
-    project.makefile(".yaml", spec=spec_yaml)
-    hosted_slot = "{arch: amd64, features: [k8s-api, lxd-api, s3-api]}"
-    (project.path / "environment.yaml").write_text(
-        f"host: {{arch: amd64}}\ntarget: {hosted_slot}\nneighbor: {hosted_slot}\n"
-    )
+    project.makefile(".yaml", spec=_RUN_SPEC_TEMPLATE.format(topology="cross-model", neighbor=neighbor))
     seen_models: dict[str, tuple[str, str, frozenset[str]]] = {}
 
     class Solver(_Solver):
@@ -301,7 +279,15 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
                 seen_models[model.name] = (model.arch, model.juju, model.features)
             return super().build(spec)
 
-    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
+    result, output, _ = _plan(
+        project,
+        monkeypatch,
+        _dependencies(solver=Solver()),
+        offered_features={
+            "target": "arch=amd64,k8s-api,lxd-api,s3-api",
+            "neighbor": "arch=amd64,k8s-api,lxd-api,s3-api",
+        },
+    )
 
     assert result.ret == 0
     assert seen_models["target"] == ("amd64", "3.6.4", frozenset({"k8s-api", "s3-api"}))
@@ -309,6 +295,10 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     plan = _load(output)
     assert plan.target.features == ["k8s-api"]
     assert plan.neighbor is not None and plan.neighbor.features == ["lxd-api"]
+    assert plan.neighbor.deployment == {
+        "format": "juju-bundle",
+        "bundle": {"applications": {"data-integrator": {"charm": "data-integrator"}}},
+    }
 
 
 def test_solved_capability_is_locked_but_not_in_spec_properties(
@@ -332,17 +322,16 @@ def test_solved_capability_is_locked_but_not_in_spec_properties(
 
 def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     _write_spec(project)
-    environment = project.path / "environment.yaml"
-    environment.write_text("host: {arch: amd64}\ntarget: {arch: amd64, features: [k8s-api]}\n")
     dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
     from test_suite.fixtures.run_spec import RunSpec
 
-    result, output, root = _plan(project, monkeypatch, dependencies)
+    result, output, root = _plan(project, monkeypatch, dependencies, offered_features={"target": "arch=amd64,k8s-api"})
 
     assert result.ret == 6
     assert not output.exists()
     assert _properties(root, "charm_qa:planning:failure:") == {
-        "charm_qa:planning:failure:unmet_feature": ["target requires s3-api, which is not offered"]
+        "charm_qa:planning:failure:message": ["unmet_feature: target requires s3-api, which is not offered"],
+        "charm_qa:planning:failure:unmet_feature": ["target requires s3-api, which is not offered"],
     }
     assert root is not None and not list(root.iter("testcase"))
     junit_pairs = [(element.attrib["name"], element.attrib["value"]) for element in root.iter("property")]
@@ -351,9 +340,9 @@ def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pyt
 
 def test_rejection_without_junit_keeps_exit_code(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     _write_spec(project)
-    (project.path / "environment.yaml").write_text("host: {arch: arm64}\ntarget: {arch: arm64, features: [k8s-api]}\n")
+    dependencies = _dependencies(solver=_Solver(error=CharmReleaseNotFoundException("no release")))
 
-    result, output, _ = _plan(project, monkeypatch, junit=False)
+    result, output, _ = _plan(project, monkeypatch, dependencies, junit=False)
 
     assert result.ret == 6
     assert not output.exists()
@@ -361,15 +350,17 @@ def test_rejection_without_junit_keeps_exit_code(project: pytest.Pytester, monke
 
 def test_architecture_mismatch_records_every_reason(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     _write_spec(project, topology="cross-model")
-    (project.path / "environment.yaml").write_text(
-        "host: {arch: arm64}\ntarget: {arch: arm64, features: [k8s-api]}\nneighbor: {arch: amd64, features: [k8s-api]}\n"
+    spec = project.path / "spec.yaml"
+    spec.write_text(spec.read_text().replace("revision: 468", "revision: 468\n  arch: amd64"))
+    result, _, root = _plan(
+        project,
+        monkeypatch,
+        offered_features={"target": "arch=arm64,k8s-api", "neighbor": "arch=amd64,k8s-api"},
     )
-
-    result, _, root = _plan(project, monkeypatch)
 
     assert result.ret == 6
     reasons = _properties(root, "charm_qa:planning:failure:")["charm_qa:planning:failure:incompatible_constraints"]
-    assert len(reasons) == 2
+    assert len(reasons) == 3
 
 
 def test_unsatisfiable_endpoint_role_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -435,20 +426,20 @@ def test_test_observer_failure_is_an_infrastructure_error(
 ) -> None:
     _write_spec(project)
     monkeypatch.setenv("TEST_OBSERVER_TOKEN", "token")
-    dependencies = _dependencies(observer=_Observer(error=TestObserverClientError("down")))
+    dependencies = _dependencies(observer=_Observer(error=ObserverClientError("down")))
 
     result, output, root = _plan(project, monkeypatch, dependencies, "--test-observer-api", "https://to.example")
 
     assert result.ret == 7
     assert not output.exists()
-    assert not _properties(root, "charm_qa:planning:failure:")
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:message": ["Test Observer query failed: down"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
 
 
 def test_juju_series_mismatch_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     _write_spec(project, topology="cross-model")
-    (project.path / "environment.yaml").write_text(
-        "host: {arch: amd64}\ntarget: {arch: amd64, features: [k8s-api]}\nneighbor: {arch: amd64, features: [k8s-api]}\n"
-    )
 
     class Releases(_Releases):
         calls = 0
@@ -460,7 +451,10 @@ def test_juju_series_mismatch_is_rejected(project: pytest.Pytester, monkeypatch:
     result, _, root = _plan(project, monkeypatch, _dependencies(releases=Releases()))
 
     assert result.ret == 6
-    assert "charm_qa:planning:failure:incompatible_juju" in _properties(root, "charm_qa:planning:failure:")
+    props = _properties(root, "charm_qa:planning:failure:")
+    assert "charm_qa:planning:failure:incompatible_juju" in props
+    assert "major.minor versions" in props["charm_qa:planning:failure:message"][0]
+    assert root is not None and not list(root.iter("testcase"))
 
 
 def test_missing_juju_channel_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -482,7 +476,8 @@ def test_juju_resolution_failure_is_an_infrastructure_error(
 
     assert result.ret == 7
     assert not output.exists()
-    assert not _properties(root, "charm_qa:planning:failure:")
+    assert _properties(root, "charm_qa:planning:failure:") == {"charm_qa:planning:failure:message": ["Snap Store down"]}
+    assert root is not None and not list(root.iter("testcase"))
 
 
 def test_charmhub_network_failure_is_an_infrastructure_error(
@@ -491,9 +486,13 @@ def test_charmhub_network_failure_is_an_infrastructure_error(
     _write_spec(project)
     solver = _Solver(error=requests.ConnectionError("down"))
 
-    result, _, _ = _plan(project, monkeypatch, _dependencies(solver=solver))
+    result, _, root = _plan(project, monkeypatch, _dependencies(solver=solver))
 
     assert result.ret == 7
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:message": ["Charmhub query failed: down"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
 
 
 def test_unsatisfiable_release_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -504,6 +503,136 @@ def test_unsatisfiable_release_is_rejected(project: pytest.Pytester, monkeypatch
 
     assert result.ret == 6
     assert "charm_qa:planning:failure:build_bundle" in _properties(root, "charm_qa:planning:failure:")
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_missing_charm_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    error = UnexpectedStoreResponseError(
+        request=ReleaseRequest(charm_name="missing-charm"),
+        detail="Charmhub could not find the requested charm",
+        error_code="name-not-found",
+    )
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(solver=_Solver(error=error)))
+
+    assert result.ret == 6
+    assert not output.exists()
+    assert "charm_qa:planning:failure:build_bundle" in _properties(root, "charm_qa:planning:failure:")
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_unexpected_charmhub_response_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    error = UnexpectedStoreResponseError(
+        request=ReleaseRequest(charm_name="postgresql-k8s"),
+        detail="unexpected response",
+        error_code="internal-error",
+    )
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(solver=_Solver(error=error)))
+
+    assert result.ret == 7
+    assert not output.exists()
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:message": ["Charmhub query failed: unexpected response"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_diagnostic_properties_are_namespaced(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+    error = plan_only.PlanRejectedError(
+        "build_bundle",
+        "no release",
+        diagnostics=(("failure:build_bundle:release_resolution", "no compatible release"),),
+    )
+
+    result, _, root = _plan(project, monkeypatch, _dependencies(solver=_Solver(error=error)))
+
+    assert result.ret == 6
+    assert _properties(root, "charm_qa:planning:failure:build_bundle:release_resolution") == {
+        "charm_qa:planning:failure:build_bundle:release_resolution": ["no compatible release"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
+
+
+@pytest.mark.parametrize(
+    "offered",
+    [
+        "arch=amd64,juju=3.6.4,k8s-api",
+        "arch=amd64,unknown-api",
+        "arch=unknown,k8s-api",
+        "arch=amd64,k8s-api,",
+        "arch=amd64, k8s-api",
+    ],
+)
+def test_invalid_offered_features_are_usage_errors(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, offered: str
+) -> None:
+    _write_spec(project)
+
+    result, output, root = _plan(project, monkeypatch, offered_features={"target": offered})
+
+    assert result.ret == 4
+    assert not output.exists()
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_offered_features_are_required(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+
+    result, output, root = _plan(project, monkeypatch, offered_features={})
+
+    assert result.ret == 4
+    assert not output.exists()
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_neighbor_features_are_only_valid_for_multi_model_specs(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+
+    result, output, root = _plan(
+        project,
+        monkeypatch,
+        offered_features={"target": "arch=amd64,k8s-api", "neighbor": "arch=amd64,k8s-api"},
+    )
+
+    assert result.ret == 4
+    assert not output.exists()
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_juju_client_channel_must_match_role_channel(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_spec(project)
+
+    class Releases:
+        def __init__(self) -> None:
+            self.channels: list[str] = []
+
+        def resolve(self, channel: str, arch: str) -> SnapRelease:
+            self.channels.append(channel)
+            version = "4.0.2" if channel == "4/stable" else "3.6.4"
+            return SnapRelease(version, 1)
+
+    releases = Releases()
+    result, _, root = _plan(
+        project,
+        monkeypatch,
+        _dependencies(releases=releases),
+        juju_channel="4/stable",
+    )
+
+    assert result.ret == 6
+    assert releases.channels == ["4/stable", "3/stable", "3/stable"]
+    assert (
+        "major.minor versions"
+        in _properties(root, "charm_qa:planning:failure:")["charm_qa:planning:failure:message"][0]
+    )
 
 
 def test_unknown_test_name_is_a_usage_error(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:

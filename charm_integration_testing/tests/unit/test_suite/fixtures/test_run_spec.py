@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 from xml.etree import ElementTree
 
@@ -14,6 +15,7 @@ import test_suite
 import yaml
 from pydantic import ValidationError
 from test_suite import conftest
+from test_suite.fixtures import run_spec as run_spec_fixture
 from test_suite.fixtures.run_spec import CIT_TEST_SUITE, TEST_SUITE_PROPERTY, EnvironmentSpec, LockedRunSpec, RunSpec
 
 pytest_plugins = ["pytester"]
@@ -77,6 +79,16 @@ def test_application_defaults() -> None:
     spec = RunSpec.model_validate({"target": {"charm": "a"}, "neighbor": {"charm": "a"}})
 
     assert (spec.target_application, spec.neighbor_application) == ("a", "a-neighbor")
+
+
+def test_plan_only_leaves_test_selection_to_planner() -> None:
+    config = cast(pytest.Config, SimpleNamespace(getoption=lambda option, default=False: option == "--plan-only"))
+    items = cast(list[pytest.Item], [object(), object()])
+    original = items.copy()
+
+    run_spec_fixture.pytest_collection_modifyitems(config, items)
+
+    assert items == original
 
 
 def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:

@@ -1,0 +1,15 @@
+topology: {topology}
+target:
+  charm: postgresql-k8s
+  application: postgresql
+  channel: 14/stable
+  revision: 468
+  juju: 3/stable
+  base: ubuntu@22.04
+  features: [k8s-api]
+  endpoint: database
+  role: provider
+  interface: postgresql_client
+{neighbor}
+tests:
+  - test_deploy

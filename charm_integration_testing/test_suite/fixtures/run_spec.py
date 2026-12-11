@@ -4,8 +4,8 @@
 """Load a run spec (``--spec``): what a run covers.
 
 A spec only describes what to test. Where to test (clouds, setup) and what already
-exists (``--current-state``, bundles, controllers, models) stay as separate options;
-the capabilities of the slots come from ``--environment``.
+exists (``--current-state``, bundles, controllers, models) stay as separate options.
+During planning, slot capabilities come from the role-specific offered-feature options.
 """
 
 import re
@@ -711,7 +711,9 @@ def substrate_platform(features: list[str] | None) -> str | None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Keep only the spec's tests, before the scheduler plans the run."""
+    """Restrict execution to the spec's tests before the scheduler plans the run."""
+    if config.getoption("--plan-only", default=False):
+        return
     spec = config.stash.get(RUN_SPEC_KEY, None)
     if spec is None or spec.tests is None:
         return

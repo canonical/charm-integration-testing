@@ -1,0 +1,4 @@
+neighbor:
+  charm: {charm}
+  endpoint: {endpoint}
+{features}

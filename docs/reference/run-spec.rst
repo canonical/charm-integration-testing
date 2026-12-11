@@ -40,12 +40,30 @@ Options
 ``--environment FILE``
    The architecture of the ``host`` and the ``arch`` and ``features`` (at least
    one substrate) of the ``target`` and, unless the topology is
-   ``single-model``, the ``neighbor``.
+   ``single-model``, the ``neighbor``. It cannot be combined with ``--plan-only``.
 
 ``--plan-only --plan-output FILE``
    Resolve ``--spec`` into a ``LockedRunSpec`` written to ``FILE``, then exit
    without running tests. Exclusive with ``--locked``. ``--plan-only`` and
-   ``--plan-output`` require each other.
+   ``--plan-output`` require each other. It requires ``--target-offered-features``
+   and, for multi-model topologies, ``--neighbor-offered-features``.
+
+``--target-offered-features FEATURES``
+   Comma-separated target feature names and exactly one ``arch=<architecture>``,
+   for example ``arch=amd64,k8s-api,s3-api``. Feature names must be registered
+   by the suite. A list may offer multiple substrates; the bundle builder
+   receives the substrate requested by the spec (or the sole offered substrate)
+   and all offered non-substrate capabilities. Values other than ``arch=``
+   (including ``juju=``) are not accepted.
+
+``--neighbor-offered-features FEATURES``
+   The same format for the neighbor role. Valid only when the spec has a
+   neighbor model.
+
+``--juju-channel CHANNEL``
+   Juju client snap channel to record in the plan (default: ``3/stable``).
+   Role Juju channels come from ``target.juju`` in the run spec, defaulting to
+   ``3/stable``.
 
 ``--test-observer-api URL``
    Test Observer API base URL, defaulting to ``TEST_OBSERVER_API``. Planning
@@ -56,19 +74,16 @@ Without ``--spec``, the individual charm options (``--target-charm``,
 ``--target-application``, ``--neighbor-endpoint`` and so on) and
 ``--same-controller`` are converted to a spec. They cannot be combined with
 ``--spec``. A ``cross-model`` or ``cross-controller`` spec requires
-``--neighbor-cloud``.
+``--neighbor-cloud`` during execution; planning does not require cloud,
+controller, or Juju deployment options.
 
 The ``charm-testing.yaml`` workflow takes the spec contents as the
 ``run_spec`` input, in place of the charm inputs and ``same_controller``, and
 stores it in the run logs as ``run-spec.yaml``.
 
-The suite currently consumes the target and neighbor charm, application and
-endpoint, ``topology`` and ``tests``. ``--locked`` validates a plan against its
-``origin`` but does not yet deploy its ``deployment`` bundles. The ``juju`` and
-``juju_version`` fields (the suite uses the installed Juju client), neighbor
-``channel``, ``revision`` and ``features``, and the ``--environment``
-architecture and features are validated but not yet used to resolve the run;
-these are left to the planner and bundle builder work that follows ADR 0004.
+``--plan-only`` resolves bundles and Juju versions, but ``--locked`` does not
+yet deploy the plan's ``deployment`` bundles. Executing a plan is tracked
+separately.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
 <https://github.com/canonical/charm-integration-testing/issues/1386>`_).
@@ -88,24 +103,29 @@ reconstruct the spec from those properties via ``RunSpec.from_junit_properties``
 Planning a run
 --------------
 
-``--plan-only`` resolves the spec against the ``--environment`` (without one,
-the local host serves every slot) and writes the plan with these fields filled
-in:
+``--plan-only`` resolves the spec against the role-specific offered-feature
+options. It uses the local host architecture for the Juju client, requires the
+target and neighbor architectures to match it, and does not read
+``--environment`` or bootstrap a Juju controller. It writes the plan with these
+fields filled in:
 
 * ``origin``: the unresolved spec. The plan must fulfill it, so the pinned
   ``features`` stay a subset of the plan's.
-* ``host``: ``arch``, ``juju`` (channel), ``juju_version`` and
-  ``juju_revision`` of the Juju snap on the host. The host, target and neighbor
-  must resolve ``juju`` to the same ``major.minor`` version.
+* ``host``: local ``arch``, the ``--juju-channel`` client snap channel,
+  ``juju_version`` and ``juju_revision`` resolved from the Snap Store.
 * ``target`` and ``neighbor``: the resolved ``channel``, ``revision``,
-  ``base``, ``juju_version``, ``role``, ``interface``, the capability
-  ``features`` the bundle needs (including ``s3-api`` when required) and the
-  ``deployment`` bundle. The neighbor of a ``single-model`` plan has no
-  ``features`` or ``deployment``.
+  ``base``, role Juju channel and ``juju_version``, ``role``, ``interface``,
+  and required capability ``features`` (including bundle requirements such as
+  ``s3-api``). Each role's ``deployment`` contains a ``format: juju-bundle``
+  mapping with inline offers. The neighbor of a ``single-model`` plan has no
+  separate ``features`` or ``deployment``.
 * ``target.downgrade_revision``: the newest earlier revision with a passing
   deploy in Test Observer that is compatible with the environment, or an
   explicit ``null`` when Test Observer is not configured, the channel has a
   branch, or no such revision exists.
+
+The host client and every model role must resolve to the same Juju
+``major.minor`` version. A mismatch rejects the candidate.
 
 Exit codes:
 
@@ -119,11 +139,11 @@ Exit codes:
 
 ``6``
    The spec cannot be satisfied in this environment. No plan is written. With
-   ``--junitxml``, each reason is a ``charm_qa:planning:failure:<category>``
-   ``<testsuite>`` property, one per reason. Categories include
-   ``unmet_feature``, ``incompatible_constraints``, ``incompatible_juju`` and
-   ``build_bundle``.
+   ``--junitxml``, the suite records ``charm_qa:planning:failure:message`` and
+   one ``charm_qa:planning:failure:<category>`` property per reason, plus
+   detailed bundle diagnostics when available.
 
 ``7``
-   A dependency (Snap Store, Charmhub, Test Observer or git) failed. No plan
-   or failure properties are written; retry the run.
+   A dependency (Snap Store, Charmhub, Test Observer or git) failed. No plan is
+   written; with ``--junitxml``, the failure message is recorded as a suite
+   property. Planning outcomes never create a test case.
