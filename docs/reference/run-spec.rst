@@ -109,8 +109,9 @@ bootstrapped. It writes the plan with these fields filled in:
 
 * ``origin``: the unresolved spec. The plan must fulfill it, so the pinned
   capability flags remain true in the plan.
-* ``host``: environment-provided ``arch``, the ``--juju-channel`` client snap channel,
-  ``juju_version`` and ``juju_revision`` resolved from the Snap Store.
+* ``juju.channel``: the ``--juju-channel`` client snap channel.
+* ``host``: environment-provided ``arch``, plus client ``juju_version`` and
+  ``juju_revision`` resolved from the Snap Store.
 * ``target`` and ``neighbor``: the resolved ``channel``, ``revision``,
   ``base``, role Juju channel and ``juju_version``, and required capability
   flags (including bundle requirements such as ``s3-api``). A required flag is

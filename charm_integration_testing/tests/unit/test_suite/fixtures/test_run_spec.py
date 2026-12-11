@@ -418,7 +418,8 @@ def _plan(**overrides: object) -> dict[str, object]:
         "suite_commit": "abcdef1",
         "origin": origin,
         "tests": origin["tests"],
-        "host": {"arch": "amd64", "juju": "3/stable", "juju_version": "3.6.1", "juju_revision": 7},
+        "juju": {"channel": "3/stable"},
+        "host": {"arch": "amd64", "juju_version": "3.6.1", "juju_revision": 7},
         "target": {
             **origin["target"],
             "downgrade_revision": None,
@@ -539,7 +540,8 @@ def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
             "suite_commit": "abcdef1",
             "origin": origin,
             "tests": ["test_deploy"],
-            "host": {"arch": "amd64", "juju": "3/stable", "juju_version": "3.6.1", "juju_revision": 7},
+            "juju": {"channel": "3/stable"},
+            "host": {"arch": "amd64", "juju_version": "3.6.1", "juju_revision": 7},
             "target": {
                 "charm": "postgresql-k8s",
                 "application": "postgresql-k8s",
@@ -559,6 +561,18 @@ def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
     assert plan.neighbor is None
     assert plan.neighbor_application is None
     assert plan.fulfills(plan.origin)
+
+
+def test_locked_plan_records_client_channel_at_juju_path() -> None:
+    data = _plan()
+    data.pop("juju")
+
+    with pytest.raises(ValidationError, match="juju"):
+        LockedRunSpec.model_validate(data)
+
+    serialized = LockedRunSpec.model_validate(_plan()).model_dump(mode="json", by_alias=True, exclude_none=True)
+    assert serialized["juju"] == {"channel": "3/stable"}
+    assert "juju" not in cast(dict[str, object], serialized["host"])
 
 
 def test_locked_single_model_neighbor_without_endpoints_round_trips() -> None:

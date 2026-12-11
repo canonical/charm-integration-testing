@@ -53,6 +53,7 @@ from test_suite.fixtures.run_spec import (
     SUBSTRATE_CAPABILITIES,
     EnvironmentSpec,
     HostSpec,
+    JujuClientSpec,
     LockedNeighborAppSpec,
     LockedRunSpec,
     LockedTargetAppSpec,
@@ -630,9 +631,9 @@ def build_plan(
             topology=spec.topology,
             suite_commit=deps.suite_commit(),
             origin=spec,
+            juju=JujuClientSpec(channel=juju.client_channel),
             host=HostSpec(
                 arch=environment.host.arch,
-                juju=juju.client_channel,
                 juju_version=juju.host.version,
                 juju_revision=juju.host.revision,
             ),

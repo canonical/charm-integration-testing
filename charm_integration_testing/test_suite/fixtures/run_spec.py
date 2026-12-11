@@ -362,9 +362,16 @@ class HostSpec(BaseModel):
     model_config = _STRICT
 
     arch: Arch
-    juju: ExplicitChannel
     juju_version: Token
     juju_revision: Revision
+
+
+class JujuClientSpec(BaseModel):
+    """The Juju client setup installs for the run."""
+
+    model_config = _STRICT
+
+    channel: ExplicitChannel
 
 
 class LockedTargetAppSpec(RequestedCapabilities):
@@ -418,6 +425,7 @@ class LockedRunSpec(BaseRunSpec):
 
     suite_commit: str = Field(pattern=r"^[0-9a-f]{7,64}$")
     origin: RunSpec
+    juju: JujuClientSpec
     host: HostSpec
     target: LockedTargetAppSpec
     neighbor: LockedNeighborAppSpec | None = None

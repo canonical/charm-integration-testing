@@ -255,6 +255,7 @@ def test_single_model_plan_round_trips(
     plan = _load(output)
     assert plan.target.downgrade_revision is None
     assert plan.target.juju_version == "3.6.4"
+    assert plan.juju.channel == "3/stable"
     assert plan.host.juju_revision == 100
     assert plan.suite_commit == "1234567890abcdef"
     assert plan.target.deployment["format"] == "juju-bundle"
