@@ -82,7 +82,7 @@ Model
      - ``3/stable``
      - Juju version or snap channel.
    * - ``features``
-     - no
+     - yes
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``. Entries are plain capability names; ``juju``
@@ -233,7 +233,9 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api, s3-api]
+       arch: amd64
+       juju: 3.6.29
        applications:
          pg:
            charm: postgresql-k8s

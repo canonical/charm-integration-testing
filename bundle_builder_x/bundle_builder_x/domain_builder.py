@@ -3,9 +3,7 @@
 
 """Converts a SpecFile into a Z3 Domain.
 
-This module bridges the spec (user input) and domain (solver) layers,
-owning the translation from spec types to domain types, including Juju
-version resolution via the Snapstore API.
+This module bridges the spec (user input) and domain (solver) layers.
 """
 
 import logging
@@ -114,15 +112,14 @@ def applications_from_spec(model_spec: ModelSpec) -> dict[str, DomainApplication
 class DomainBuilder:
     """Builds a Z3 Domain from a SpecFile.
 
-    Owns the full spec-to-domain translation, including Juju version resolution
-    via the Snapstore API.
+    Owns the full spec-to-domain translation.
     """
 
     def __init__(
         self,
         snapstore_client: SnapstoreClient,
         logger: logging.Logger = logging.getLogger(__name__),
-    ):
+    ) -> None:
         self._snapstore = snapstore_client
         self._logger = logger
 
@@ -131,6 +128,8 @@ class DomainBuilder:
         all_models = spec.models_by_name
         domain = Domain()
         for model_spec in spec.models:
+            if model_spec.features is None:
+                raise ValueError(f"Model '{model_spec.name}' must specify offered features")
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)

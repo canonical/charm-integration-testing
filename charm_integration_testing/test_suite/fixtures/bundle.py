@@ -7,6 +7,7 @@ import pytest
 import yaml
 from juju import JujuVersion
 from pydantic import BaseModel, Field
+from utils.legacy_features import legacy_offered_features as _legacy_offered_features
 
 from bundle_builder_x import (
     AppSpec,
@@ -27,12 +28,6 @@ from bundle_builder_x import (
 )
 
 from ..scheduler.states import State
-
-
-def _legacy_offered_features(platform: str) -> frozenset[str]:
-    # Explicit offered features will replace this adapter in #1431.
-    substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, "s3-api"})
 
 
 @pytest.fixture(scope="session")

@@ -28,7 +28,6 @@ from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleEr
 from bundle_builder_x.bundle_diagnostics import DiagnosticEndpoint, UnresolvedIntegrationDiagnostic
 from bundle_builder_x.charmhub import CharmhubClient
 from bundle_builder_x.overrides import OverridesClient
-from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import SpecFile
 
 _OVERRIDE_YAML = """\
@@ -43,7 +42,7 @@ overrides:
 
 
 @pytest.fixture
-def mesh_charmhub_client(tmp_path: Path, snapstore_client: SnapstoreClient) -> CharmhubClient:
+def mesh_charmhub_client(tmp_path: Path) -> CharmhubClient:
     (tmp_path / "blackbox-exporter-k8s.yaml").write_text(_OVERRIDE_YAML)
     overrides_client = OverridesClient(overrides=tmp_path)
     return CharmhubClient(overrides_client=overrides_client)
@@ -51,7 +50,6 @@ def mesh_charmhub_client(tmp_path: Path, snapstore_client: SnapstoreClient) -> C
 
 def test_purely_local_mesh_companion_is_rejected(
     mesh_charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN two real blackbox-exporter-k8s applications with provide-cmr-mesh/require-cmr-mesh
     # related purely locally (no other cross-model relation between them at all)
@@ -60,7 +58,8 @@ def test_purely_local_mesh_companion_is_rejected(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                         "exporter2": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
@@ -77,7 +76,7 @@ def test_purely_local_mesh_companion_is_rejected(
             ]
         }
     )
-    builder = BundleBuilder(charmhub_client=mesh_charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=mesh_charmhub_client)
 
     # THEN building fails specifically because the provide-cmr-mesh/require-cmr-mesh
     # integration itself could not be resolved (cross_model_mesh only makes sense alongside
@@ -99,7 +98,6 @@ def test_purely_local_mesh_companion_is_rejected(
 
 def test_matching_external_cmr_mesh_companion_is_accepted_and_shares_one_offer(
     mesh_charmhub_client: CharmhubClient,
-    snapstore_client: SnapstoreClient,
 ) -> None:
     # GIVEN self-metrics-endpoint and provide-cmr-mesh both integrated cross-model with the
     # same external application/model (a genuine CMR mesh pairing)
@@ -108,7 +106,8 @@ def test_matching_external_cmr_mesh_companion_is_accepted_and_shares_one_offer(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                     },
@@ -134,7 +133,7 @@ def test_matching_external_cmr_mesh_companion_is_accepted_and_shares_one_offer(
             ]
         }
     )
-    builder = BundleBuilder(charmhub_client=mesh_charmhub_client, snapstore_client=snapstore_client)
+    builder = BundleBuilder(charmhub_client=mesh_charmhub_client)
 
     # WHEN building
     solution = builder.build(spec)

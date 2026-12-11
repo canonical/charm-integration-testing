@@ -8,9 +8,11 @@ import pytest
 import yaml
 
 from bundle_builder_x.domain_builder import (
+    DomainBuilder,
     applications_from_spec,
     classify_integrations,
 )
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import (
     AppSpec,
     IntegrationSpec,
@@ -179,6 +181,51 @@ class TestModelSpec:
             spec = ModelSpec(applications={"app": AppSpec(charm="c")})
             assert (spec.effective_platform, spec.arch, spec.juju) == ("kubernetes", "amd64", "3/stable")
         assert not caught
+
+    def test_channel_must_resolve_to_concrete_version(self) -> None:
+        class SnapstoreStub(SnapstoreClient):
+            def resolve_snap_version(self, snap: str, channel: str) -> str:
+                return "not-a-version"
+
+        spec = SpecFile(
+            models=[
+                ModelSpec(
+                    name="model",
+                    features=frozenset({"k8s-api"}),
+                    juju="3/stable",
+                    applications={"app": AppSpec(charm="c")},
+                )
+            ]
+        )
+        with pytest.raises(ValueError, match="Cannot parse Juju version"):
+            DomainBuilder(SnapstoreStub()).build(spec)
+
+    @pytest.mark.parametrize(("juju", "expected_calls"), [("3/stable", ["3/stable"]), ("3.6.4", [])])
+    def test_domain_resolves_channels_only(self, juju: str, expected_calls: list[str]) -> None:
+        class SnapstoreStub(SnapstoreClient):
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def resolve_snap_version(self, snap: str, channel: str) -> str:
+                assert snap == "juju"
+                self.calls.append(channel)
+                return "3.6.4"
+
+        client = SnapstoreStub()
+        spec = SpecFile(
+            models=[
+                ModelSpec(
+                    name="model",
+                    features=frozenset({"k8s-api"}),
+                    juju=juju,
+                    applications={"app": AppSpec(charm="c")},
+                )
+            ]
+        )
+        model = next(iter(DomainBuilder(client).build(spec).models.values()))
+        assert client.calls == expected_calls
+        assert str(model.juju_version) == "3.6.4"
+        assert model.offered_features == {"k8s-api"}
 
     @pytest.mark.parametrize(
         "features",

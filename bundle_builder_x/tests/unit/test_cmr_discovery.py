@@ -109,12 +109,14 @@ class TestSolverDiscoversCMR:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
                     arch="amd64",
                     platform="machine",
                     juju_version=_JUJU,
+                    features=frozenset({"lxd-api"}),
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
             }
@@ -169,6 +171,7 @@ class TestSolverDiscoversCMR:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "pg": DomainApplication(charm="postgresql"),
                         "proxy": DomainApplication(charm="pgbouncer"),
@@ -178,6 +181,7 @@ class TestSolverDiscoversCMR:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={"other": DomainApplication(charm="other-charm")},
                 ),
             }

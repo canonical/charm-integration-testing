@@ -83,6 +83,7 @@ class TestAppIntegrationOrderingConstraint:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "provider-app": DomainApplication(charm="my-charm"),
                         "requirer-app": DomainApplication(charm="my-charm"),
@@ -135,6 +136,7 @@ class TestAppIntegrationOrderingConstraint:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "hub": DomainApplication(charm="hub-charm"),
                         "leaf": DomainApplication(charm="leaf-charm"),
@@ -184,6 +186,7 @@ class TestAppIntegrationOrderingConstraint:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "master": DomainApplication(charm="node-k8s"),
                         "worker-a": DomainApplication(charm="node-k8s"),
@@ -256,6 +259,7 @@ class TestAppIntegrationOrderingConstraint:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),
                         "app-beta": DomainApplication(charm="receiver"),
@@ -318,6 +322,7 @@ class TestAppIntegrationOrderingConstraint:
                     arch="amd64",
                     platform="kubernetes",
                     juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),
                         "app-beta": DomainApplication(charm="receiver"),

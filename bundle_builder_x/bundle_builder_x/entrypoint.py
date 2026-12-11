@@ -81,10 +81,7 @@ def add_args_to_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--snapcraft-url",
         type=str,
-        help=(
-            "Base URL for the Snapcraft API. "
-            "Defaults to the SNAPCRAFT_API_URL environment variable, or the Snapcraft production API."
-        ),
+        help="Base URL for the Snapcraft API, defaulting to SNAPCRAFT_API_URL or the production API.",
         default=None,
     )
 
@@ -128,7 +125,6 @@ def main() -> None:
 
     # Create HTTP clients
     charmhub_http = CharmhubHttpClient(logger=logger.getChild("charmhub"), base_url=args.charmhub_url)
-    snapstore_http = SnapstoreHttpClient(logger=logger, base_url=args.snapcraft_url)
 
     # Create Charmhub client
     charmhub_client = CharmhubClient(
@@ -141,7 +137,9 @@ def main() -> None:
     # Create Bundle Builder
     bundle_builder = BundleBuilder(
         charmhub_client=charmhub_client,
-        snapstore_client=SnapstoreClient(http_client=snapstore_http, logger=logger),
+        snapstore_client=SnapstoreClient(
+            http_client=SnapstoreHttpClient(logger=logger, base_url=args.snapcraft_url), logger=logger
+        ),
         logger=logger,
         timeline=timeline,
     )

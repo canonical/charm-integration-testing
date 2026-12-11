@@ -33,7 +33,7 @@ class TestAddArgsToParser:
             # GIVEN no --snapcraft-url flag is passed
             # WHEN the parser runs
             args = _parse(["--spec", "spec.yaml"])
-            # THEN the value is None (env var / hardcoded fallback is resolved by SnapstoreHttpClient)
+            # THEN the value is None
             assert args.snapcraft_url is None
 
         def test_accepts_custom_value(self) -> None:
