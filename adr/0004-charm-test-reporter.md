@@ -146,8 +146,8 @@ designed; those specs are supported by CIT but are not covered by the integratio
 value="V"/>` tags with the same `name` into deduplicated `dict[str, list[str]]` lists so
 multi-value fields such as `tests` travel through JUnit and `PATCH /v1/test-executions/{id}`.
 Extras are `dict[str, list[str]]`; TO merges values additively and deduplicates them, so neither
-duplicates nor ordering are guaranteed. CIT defines canonical encodings for its own fields;
-boolean/null encoding and alias details must be coordinated with #1328 before implementation.
+duplicates nor ordering are guaranteed. CIT's codec emits a requested flag such as
+`charm_qa:spec:target.k8s-api: ["true"]`; omitted or `null` don't-care flags produce no key.
 For `tests`, CIT rejects duplicate selections, emits sorted values, and compares canonical extras
 independently of their received order; repeated identical transport values are deduplicated.
 
@@ -278,9 +278,16 @@ Validation, planning, and JUnit rules:
   `LockedRunSpec`, `"downgrade_revision" in target.model_fields_set` distinguishes an explicit
   `downgrade_revision: null` (no downgrade candidate exists) from an omitted field; in
   `single-model`, neighbor model flags and `neighbor.deployment` must be `None`.
+- **Unintegrated neighbor.** `RunSpec` permits a single-model neighbor with both endpoints omitted;
+  when a neighbor is present, endpoints must be supplied together, and multi-model specs require
+  both. Plan-only supports the endpoint-free single-model case without inferring a relation.
+  Scheduled Charm QA integration runs retain the stricter endpoint, role, and interface requirements
+  in the projection above.
 - **Capability flags.** Each environment has top-level boolean `k8s-api`, `lxd-api`, `o7k-api`,
-  and `s3-api` availability fields and may offer several substrates. Each active model role
-  explicitly requests one substrate using its own top-level flags. Planning combines requested
+  and `s3-api` availability fields (default `false`) and may offer several substrates. `RunSpec`
+  accepts `true` for requested flags, treats omitted or `null` as don't-care, rejects `false`, and
+  permits at most one substrate per role. Scheduled active model roles explicitly request one
+  substrate using their own top-level flags. Planning combines requested
   flags and the builder's requirements, checks availability, and records required flags as `true`
   and don't-care flags as `null`, never as forbidden. It does not copy all offered flags into the
   plan. `arch`, `juju`, `juju_version`, and `base` remain typed fields; Juju `assumes` expressions
@@ -483,9 +490,9 @@ The workflow no longer parses JUnit XML, and `.github/actions/test-observer/*` a
 - [#1459](https://github.com/canonical/charm-integration-testing/pull/1459): `--plan-only` over
   `RunSpec` -> `LockedRunSpec` + `--environment` (Snap Store Juju resolution, capability flags
   including `s3-api`, `downgrade_revision`, and `charm_qa:planning:failure:*` JUnit properties).
-- [#1414](https://github.com/canonical/charm-integration-testing/issues/1414): install pinned
-  `host.juju_revision` snap during setup (mise cannot pin snap revisions, per
-  [#1438](https://github.com/canonical/charm-integration-testing/pull/1438)).
+- [#1414](https://github.com/canonical/charm-integration-testing/issues/1414): wire
+  `host.juju_revision` into setup using the revision-aware `juju:use` task from
+  [#1438](https://github.com/canonical/charm-integration-testing/pull/1438).
 - [#1457](https://github.com/canonical/charm-integration-testing/pull/1457) and
   [#1443](https://github.com/canonical/charm-integration-testing/issues/1443): pass runner labels
   from `test-scheduler` into `charm-testing.yaml`.
