@@ -63,12 +63,28 @@ for example `--log-dir "$workspace/test-logs"`. For Python commands, use
 `mise -C "$CHARM_QA_ROOT" exec -- uv run --no-sync --all-packages ...`.
 No separate QA CLI or global Mise configuration is required.
 
-Framework development uses a writable checkout as the toolkit and workspace.
-Charm development uses the same tasks against an installed toolkit and a
-separate workspace. Selecting `main`, a development commit or a future release
-tag changes the toolkit source, not this interface. The SDK packages its build
-commit; launch does not clone a moving branch. It does not automatically select
-`/project` as the toolkit when that project happens to be this repository.
+For framework development, use a writable CIT checkout as the Workshop project.
+Copy `development.yaml` to its `.workshop/charm-qa-development.yaml`, then:
+
+```bash
+workshop launch charm-qa-development
+workshop run charm-qa-development -- prepare
+workshop shell charm-qa-development
+```
+
+The explicit `prepare` action installs dependencies and registers skills from
+`/project`, then selects that checkout as the toolkit. The development agent
+action refuses to start until it is selected. Open a new shell after selection;
+Mise tasks and skills then use the writable checkout. The development Python
+environment lives in the SDK's persistent state, not the mounted checkout.
+Selection persists across refresh; a missing checkout is an error, not a reason
+to silently fall back to the packaged copy.
+
+Charm development uses the same tasks against the packaged toolkit and a
+separate workspace. Selecting a development commit or a future release tag
+changes the toolkit source, not this interface. The SDK packages its build
+commit; launch does not clone a moving branch. To fix CIT while working on a
+charm, open a writable CIT checkout using the development definition.
 
 ## Setup and agents
 
