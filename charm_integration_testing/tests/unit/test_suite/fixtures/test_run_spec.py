@@ -371,6 +371,14 @@ def _plan(**overrides: object) -> dict[str, object]:
     return {**plan, **overrides}
 
 
+def test_locked_plan_resolves_a_full_suite_origin() -> None:
+    origin = {key: value for key, value in cast(dict[str, object], _plan()["origin"]).items() if key != "tests"}
+
+    plan = LockedRunSpec.model_validate(_plan(origin=origin))
+
+    assert plan.origin.tests is None
+
+
 def test_locked_plan_fulfills_its_origin() -> None:
     plan = LockedRunSpec.model_validate(_plan())
 

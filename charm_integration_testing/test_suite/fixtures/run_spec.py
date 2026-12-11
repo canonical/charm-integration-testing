@@ -411,7 +411,7 @@ class LockedRunSpec(BaseRunSpec):
         unmet: list[str] = []
         if self.topology != origin.topology:
             unmet.append("topology differs")
-        if self.tests != origin.tests:
+        if origin.tests is not None and set(self.tests or ()) != set(origin.tests):
             unmet.append("tests differ")
         for field in ("charm", "channel", "revision", "arch", "juju", "base", "endpoint", "role", "interface"):
             pinned = getattr(origin.target, field)
