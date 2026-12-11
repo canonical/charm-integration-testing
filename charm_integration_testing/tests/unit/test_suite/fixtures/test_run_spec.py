@@ -12,7 +12,7 @@ import pytest
 import test_suite
 import yaml
 from pydantic import ValidationError
-from test_suite.fixtures.run_spec import CharmTestIdentity, EnvironmentSpec, LockedRunSpec, RunSpec
+from test_suite.fixtures.run_spec import CIT_TEST_SUITE, TEST_SUITE_PROPERTY, EnvironmentSpec, LockedRunSpec, RunSpec
 
 pytest_plugins = ["pytester"]
 
@@ -64,8 +64,11 @@ def test_documented_example_is_valid() -> None:
     spec = RunSpec.from_file(_EXAMPLE)
 
     assert spec.target.charm == "postgresql-k8s"
-    identity = spec.to_identity()
-    assert RunSpec.from_identity(identity).to_identity() == identity
+    reconstructed = RunSpec.from_junit_properties(spec.to_junit_properties())
+    assert reconstructed == spec.model_copy(
+        update={"neighbor": spec.neighbor.model_copy(update={"application": None}) if spec.neighbor else None}
+    )
+    assert reconstructed.neighbor_application == spec.neighbor_application
 
 
 def test_application_defaults() -> None:
@@ -74,11 +77,96 @@ def test_application_defaults() -> None:
     assert (spec.target_application, spec.neighbor_application) == ("a", "a-neighbor")
 
 
-def test_partial_spec_cannot_describe_itself() -> None:
-    spec = RunSpec.model_validate({"target": {"charm": "a"}})
+def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
+    minimal = RunSpec.model_validate({"target": {"charm": "postgresql-k8s"}})
+    assert minimal.to_junit_properties() == [
+        (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+        ("charm_qa:spec:topology", "single-model"),
+        ("charm_qa:spec:target.charm", "postgresql-k8s"),
+    ]
+    assert RunSpec.from_junit_properties(minimal.to_junit_properties()) == minimal
 
-    with pytest.raises(ValueError, match="lacks Charm QA identity fields: target.channel"):
-        spec.to_identity()
+    cross_model = RunSpec.model_validate(
+        {
+            "topology": "cross-model",
+            "target": {
+                "charm": "postgresql-k8s",
+                "application": "pg-primary",
+                "channel": "14/stable",
+                "revision": 468,
+                "arch": "amd64",
+                "juju": "3.6/stable",
+                "base": "ubuntu@22.04",
+                "features": ["s3-api", "k8s-api"],
+                "endpoint": "database",
+                "role": "provider",
+                "interface": "postgresql_client",
+            },
+            "neighbor": {
+                "charm": "data-integrator",
+                "application": "app-client",
+                "channel": "latest/edge",
+                "revision": 41,
+                "features": ["lxd-api"],
+                "endpoint": "postgresql",
+            },
+            "tests": ["test_deploy", "test_backup"],
+        }
+    )
+    props = cross_model.to_junit_properties()
+    assert [v for k, v in props if k == "charm_qa:spec:target.features"] == ["k8s-api", "s3-api"]
+    assert [v for k, v in props if k == "charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
+    reconstructed = RunSpec.from_junit_properties(
+        [*props, ("charm_qa:failure:charm:postgresql-k8s:status", "blocked"), props[0]]
+    )
+    assert reconstructed == cross_model.model_copy(
+        update={
+            "target": cross_model.target.model_copy(update={"features": ["k8s-api", "s3-api"]}),
+            "tests": ["test_backup", "test_deploy"],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("properties", "message"),
+    [
+        pytest.param([], "charm_qa:test_suite must equal", id="missing-test-suite"),
+        pytest.param([(TEST_SUITE_PROPERTY, "charmcraft-spread")], "charm_qa:test_suite must equal", id="wrong-suite"),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:unknown", "x"),
+            ],
+            "unknown charm_qa:spec:",
+            id="unknown-property",
+        ),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:target.charm", "b"),
+            ],
+            "single value",
+            id="conflicting-scalar",
+        ),
+        pytest.param(
+            [
+                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
+                ("charm_qa:spec:topology", "single-model"),
+                ("charm_qa:spec:target.charm", "a"),
+                ("charm_qa:spec:target.revision", "0"),
+            ],
+            "positive integer",
+            id="non-positive-revision",
+        ),
+    ],
+)
+def test_invalid_junit_properties_are_rejected(properties: list[tuple[str, str]], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        RunSpec.from_junit_properties(properties)
 
 
 @pytest.mark.parametrize(
@@ -345,8 +433,11 @@ def _write(tmp_path: Path, name: str, content: object) -> Path:
     return path
 
 
-def test_junit_records_the_unresolved_identity(tmp_path: Path) -> None:
-    plan = _write(tmp_path, "plan.yaml", _plan())
+def test_junit_records_the_unresolved_origin_spec(tmp_path: Path) -> None:
+    raw_plan = _plan()
+    target_plan = cast(dict[str, object], raw_plan["target"])
+    target_plan["features"] = ["k8s-api", "s3-api"]
+    plan = _write(tmp_path, "plan.yaml", raw_plan)
     junit = tmp_path / "junit.xml"
 
     result = _collect_args(tmp_path, "--spec", str(plan), "--locked", "--junitxml", str(junit))
@@ -355,22 +446,32 @@ def test_junit_records_the_unresolved_identity(tmp_path: Path) -> None:
     properties = [
         (element.get("name", ""), element.get("value", "")) for element in ElementTree.parse(junit).iter("property")
     ]
-    assert CharmTestIdentity.from_junit_properties(properties) == RunSpec.from_file(_EXAMPLE).to_identity()
+    # Resolved plan-only additions (s3-api, neighbor channel/revision) must not leak into charm_qa:spec:*.
+    reconstructed = RunSpec.from_junit_properties(properties)
+    expected = RunSpec.from_file(_EXAMPLE)
+    assert reconstructed.target.features == ["k8s-api"]
+    assert reconstructed.neighbor is not None and reconstructed.neighbor.revision is None
+    assert reconstructed == expected.model_copy(
+        update={"neighbor": expected.neighbor.model_copy(update={"application": None}) if expected.neighbor else None}
+    )
 
 
-def test_identity_file_selects_the_run(tmp_path: Path) -> None:
-    identity = _write(tmp_path, "identity.yaml", RunSpec.from_file(_EXAMPLE).to_identity().to_yaml_dict())
+def test_deprecated_options_do_not_emit_spec_properties(tmp_path: Path) -> None:
+    junit = tmp_path / "junit.xml"
 
-    result = _collect_args(tmp_path, "--identity", str(identity))
+    result = _collect_args(
+        tmp_path,
+        "--target-charm",
+        "postgresql-k8s",
+        "--junitxml",
+        str(junit),
+        "-W",
+        "ignore::pytest.PytestDeprecationWarning",
+    )
 
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_spec_and_identity_are_exclusive(tmp_path: Path) -> None:
-    result = _collect(tmp_path, "--identity", "identity.yaml")
-
-    assert result.returncode == 4, result.stdout + result.stderr
-    assert "mutually exclusive" in result.stdout + result.stderr
+    names = [element.get("name", "") for element in ElementTree.parse(junit).iter("property")]
+    assert not [name for name in names if name.startswith("charm_qa:")]
 
 
 def test_locked_requires_a_spec(tmp_path: Path) -> None:

@@ -10,7 +10,7 @@ version: 1
 # Both cross-model and cross-controller require a neighbor.
 topology: single-model
 # The charm under test. Only the charm is required; the fields marked
-# "Charm QA" are needed for the run to describe itself (see CharmTestIdentity).
+# "Charm QA" are required by charm-test-reporter for scheduled Charm QA v1 runs.
 target:
   charm: postgresql-k8s
   application: postgresql  # Defaults to the charm name.
@@ -19,12 +19,12 @@ target:
   arch: amd64  # Charm QA.
   juju: 3/stable  # Charm QA.
   base: ubuntu@22.04  # Charm QA: ubuntu@<series>.
-  features:  # Charm QA: capabilities, with exactly one substrate.
+  features:  # Charm QA: capabilities, with at most one substrate.
     - k8s-api
   endpoint: database  # Charm QA. Required together with the neighbor endpoint.
   role: provider  # Charm QA: provider or requirer.
   interface: postgresql_client  # Charm QA.
-# Optional in the spec, but the suite does not yet support runs without one.
+# Optional in the spec, but required for Charm QA v1 integration runs.
 neighbor:
   charm: data-integrator
   application: data-integrator  # Defaults to the charm name.
@@ -34,6 +34,6 @@ neighbor:
 # Optional. Select tests by exact suite test name; omit to run the full suite.
 # Prerequisite transitions may be added.
 tests:
-  - test_scale_in_and_scale_out_charm
   - test_remove_and_restore_integration
+  - test_scale_in_and_scale_out_charm
 # Environment, bundles and existing resources are supplied separately.

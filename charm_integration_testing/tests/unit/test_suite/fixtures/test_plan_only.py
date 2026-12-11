@@ -309,36 +309,23 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     assert plan.neighbor is not None and plan.neighbor.features == ["lxd-api"]
 
 
-def test_identity_input_with_environment(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
-    _write_spec(project)
-    monkeypatch.setattr(plan_only, "_create_dependencies", lambda _config: _dependencies())
-    from test_suite.fixtures.run_spec import RunSpec
-
-    identity = RunSpec.from_file(project.path / "spec.yaml").to_identity()
-    (project.path / "identity.yaml").write_text(yaml.safe_dump(identity.model_dump(mode="json", exclude_none=True)))
-    output = project.path / "plan.yaml"
-
-    result = project.runpytest_inprocess(
-        "--identity", "identity.yaml", "--environment", "environment.yaml", "--plan-only", "--plan-output", str(output)
-    )
-
-    assert result.ret == 0
-    assert _load(output).target.charm == "postgresql-k8s"
-
-
-def test_solved_capability_is_locked_but_not_in_identity(
+def test_solved_capability_is_locked_but_not_in_spec_properties(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_spec(project)
     dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
+    from test_suite.fixtures.run_spec import RunSpec
 
     result, output, root = _plan(project, monkeypatch, dependencies)
 
     assert result.ret == 0
+    assert root is not None
     plan = _load(output)
     assert plan.target.features == ["k8s-api", "s3-api"]
     assert plan.origin.target.features == ["k8s-api"]
-    assert _properties(root, "charm_qa:identity:")["charm_qa:identity:extra:target.features"] == ["k8s-api"]
+    assert _properties(root, "charm_qa:spec:")["charm_qa:spec:target.features"] == ["k8s-api"]
+    junit_pairs = [(element.attrib["name"], element.attrib["value"]) for element in root.iter("property")]
+    assert RunSpec.from_junit_properties(junit_pairs) == plan.origin
 
 
 def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -346,6 +333,7 @@ def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pyt
     environment = project.path / "environment.yaml"
     environment.write_text("host: {arch: amd64}\ntarget: {arch: amd64, features: [k8s-api]}\n")
     dependencies = _dependencies(solver=_Solver(target_features=frozenset({"k8s-api", "s3-api"})))
+    from test_suite.fixtures.run_spec import RunSpec
 
     result, output, root = _plan(project, monkeypatch, dependencies)
 
@@ -355,6 +343,8 @@ def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pyt
         "charm_qa:planning:failure:unmet_feature": ["target requires s3-api, which is not offered"]
     }
     assert root is not None and not list(root.iter("testcase"))
+    junit_pairs = [(element.attrib["name"], element.attrib["value"]) for element in root.iter("property")]
+    assert RunSpec.from_junit_properties(junit_pairs) == RunSpec.from_file(project.path / "spec.yaml")
 
 
 def test_rejection_without_junit_keeps_exit_code(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -45,10 +45,11 @@ from bundle_builder_x import (
     UncompletableBundleError,
 )
 from bundle_builder_x.snapstore_http import DEFAULT_SNAPCRAFT_API_URL
-from test_suite.fixtures.identity import REGISTERED_CAPABILITY_FEATURES, SUBSTRATE_FEATURES
 from test_suite.fixtures.run_spec import (
     ENVIRONMENT_SPEC_KEY,
+    REGISTERED_CAPABILITY_FEATURES,
     RUN_SPEC_KEY,
+    SUBSTRATE_FEATURES,
     EnvironmentSpec,
     HostEnvironmentSpec,
     HostSpec,
@@ -638,7 +639,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--plan-only",
         action="store_true",
         default=False,
-        help="Resolve --spec or --identity into a run plan at --plan-output and exit without running tests.",
+        help="Resolve --spec into a run plan at --plan-output and exit without running tests.",
     )
     parser.addoption(
         "--plan-output",
@@ -656,8 +657,8 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     if config.getoption("--plan-output") is None:
         raise pytest.UsageError("--plan-only requires --plan-output.")
-    if config.getoption("--spec", default=None) is None and config.getoption("--identity", default=None) is None:
-        raise pytest.UsageError("--plan-only requires --spec or --identity.")
+    if config.getoption("--spec", default=None) is None:
+        raise pytest.UsageError("--plan-only requires --spec.")
     if config.getoption("--locked", default=False):
         raise pytest.UsageError("--plan-only cannot be combined with --locked.")
     if config.getoption("--test-observer-api", default=None) and not os.environ.get("TEST_OBSERVER_TOKEN"):

@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Convert RunSpec YAML documents on stdin to CharmTestIdentity YAML documents on stdout"
-#MISE raw_args=true
-# Copyright 2026 Canonical Ltd.
-# See LICENSE file for licensing details.
-set -euo pipefail
-
-cd "$(dirname "${BASH_SOURCE[0]}")/../charm_integration_testing"
-exec uv run --no-sync --package charm-integration-testing python -m test_suite.fixtures.identity "$@"
