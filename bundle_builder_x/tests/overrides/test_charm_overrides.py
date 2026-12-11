@@ -6,7 +6,7 @@
 Parametrized by (charm_name, channel, Ubuntu base) using published amd64 releases.
 Conftest applies first-match semantics so each release maps to one override block.
 
-For each pair the test calls charm_from_store and expects no UnparsableCharmException,
+For each pair the test fetches charm metadata and expects no UnparsableCharmException,
 which the production code raises when an override declares stale endpoint or config keys.
 """
 
@@ -38,7 +38,7 @@ def test_charm_override_file_is_valid(
 ) -> None:
     charm_name, channel, ubuntu_version = charm_channel
     try:
-        overrides_charmhub_client.charm_from_store(
+        overrides_charmhub_client.charm_metadata_from_store(
             charm_name=charm_name,
             ubuntu_arch="amd64",
             charm_track=channel.track,
@@ -56,11 +56,11 @@ def test_charm_override_constraints_lower_against_charm_metadata(
     charm_channel: tuple[str, CharmChannel, str],
     overrides_charmhub_client: CharmhubClient,
 ) -> None:
-    """charm_from_store only parses constraint syntax; a typo'd endpoint/config/feature name
+    """Metadata lookup only parses constraint syntax; a typo'd endpoint/config/feature name
     is only caught by lowering the constraint against this charm's real metadata."""
     charm_name, channel, ubuntu_version = charm_channel
     try:
-        charm = overrides_charmhub_client.charm_from_store(
+        charm = overrides_charmhub_client.charm_metadata_from_store(
             charm_name=charm_name,
             ubuntu_arch="amd64",
             charm_track=channel.track,
