@@ -114,9 +114,10 @@ test_observer_client  <-  charm_test_reporter  <-  charm_integration_testing
 
 ### Charm QA Realm Schema (`charm_qa:spec:*`) and TO v1 Column Projection
 
-For Charm QA runs (`charm_qa:test_suite: ["charm-integration-testing"]`), CIT validates and
-converts `RunSpec` fields to `charm_qa:spec:*` extras. The reporter transports these without
-interpreting the spec:
+For integrated Charm QA runs (`charm_qa:test_suite: ["charm-integration-testing"]`), CIT validates
+and converts `RunSpec` fields to `charm_qa:spec:*` extras. The reporter transports these without
+interpreting the spec. The TO v1 projection for endpoint-free or absent neighbors remains to be
+designed; those specs are supported by CIT but are not covered by the integration projection below.
 
 | Key | Requirement / Rule |
 | --- | --- |
@@ -129,7 +130,7 @@ interpreting the spec:
 | `charm_qa:spec:target.arch` | Required non-empty `str` |
 | `charm_qa:spec:target.juju` | Required: `<track>/<risk>[/<branch>]` |
 | `charm_qa:spec:target.base` | Required: `<os>@<series>` |
-| `charm_qa:spec:target.{k8s-api,lxd-api,o7k-api,s3-api}` | Top-level role flags; exactly one substrate is requested |
+| `charm_qa:spec:target.{k8s-api,lxd-api,o7k-api,s3-api}` | Top-level role flags; exactly one substrate (`k8s-api`, `lxd-api`, or `o7k-api`) is requested; `s3-api` is an additional service |
 | `charm_qa:spec:target.endpoint` | Required non-empty `str` |
 | `charm_qa:spec:target.role` | Required: `provider` \| `requirer` |
 | `charm_qa:spec:target.interface` | Required non-empty `str` |
@@ -147,6 +148,8 @@ multi-value fields such as `tests` travel through JUnit and `PATCH /v1/test-exec
 Extras are `dict[str, list[str]]`; TO merges values additively and deduplicates them, so neither
 duplicates nor ordering are guaranteed. CIT defines canonical encodings for its own fields;
 boolean/null encoding and alias details must be coordinated with #1328 before implementation.
+For `tests`, CIT rejects duplicate selections, emits sorted values, and compares canonical extras
+independently of their received order; repeated identical transport values are deduplicated.
 
 **TO v1 column projection.** The reporter accepts generic reporting context and validates TO's
 column limits. CIT supplies its context; the scheduler may temporarily retain its existing
@@ -405,7 +408,9 @@ Inputs and producer workflows:
 - **Upload validation.** CIT validates its own spec and compares its canonical extras with the
   execution before uploading. The reporter transports generic properties to
   `POST /v1/test-executions/{id}/junit` in merge mode; zero-testcase planning JUnits are valid.
-  `<system-err>` and `<testcase>` `<properties>` are ignored by TO.
+  `<system-err>` and `<testcase>` `<properties>` are ignored by TO. Enforcement of the reserved
+  `charm_qa:*` namespace for non-CIT submissions remains to be designed without making the generic
+  reporter parse CIT specs.
 - **Partial creation.** A create without `ci_link` is non-idempotent, and a later extras write can
   fail after creation. Persist/reconcile the execution ID and verify complete extras before
   dispatch; the atomicity and recovery protocol remain to be designed. Do not retry an uncertain
