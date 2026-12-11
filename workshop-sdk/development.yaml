@@ -8,7 +8,8 @@ sdks:
     channel: latest/stable
 actions:
   prepare: |
-    if [[ ! -f /project/mise.toml || ! -x /project/mise-tasks/setup || \
+    set -euo pipefail
+    if [[ ! -w /project || ! -f /project/mise.toml || ! -x /project/mise-tasks/setup || \
           ! -d /project/charm_integration_testing ]]; then
       echo "Mount a writable charm-integration-testing checkout as the project." >&2
       exit 1
