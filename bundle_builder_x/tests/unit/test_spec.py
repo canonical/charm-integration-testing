@@ -1,7 +1,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import warnings
 from pathlib import Path
 
 import pytest
@@ -161,8 +160,8 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    def test_features_cannot_be_combined_with_platform(self) -> None:
-        with pytest.raises(ValueError, match="features cannot be combined"):
+    def test_platform_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
             ModelSpec.model_validate(
                 {
                     "applications": {"app": {"charm": "c"}},
@@ -171,16 +170,9 @@ class TestModelSpec:
                 }
             )
 
-    def test_explicit_platform_warns(self) -> None:
-        with pytest.warns(DeprecationWarning, match="k8s-api"):
-            ModelSpec(applications={"app": AppSpec(charm="c")}, platform="kubernetes")
-
-    def test_implicit_legacy_defaults_do_not_warn(self) -> None:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", DeprecationWarning)
-            spec = ModelSpec(applications={"app": AppSpec(charm="c")})
-            assert (spec.effective_platform, spec.arch, spec.juju) == ("kubernetes", "amd64", "3/stable")
-        assert not caught
+    def test_features_are_required(self) -> None:
+        with pytest.raises(ValueError, match="features"):
+            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}})
 
     def test_channel_must_resolve_to_concrete_version(self) -> None:
         class SnapstoreStub(SnapstoreClient):
@@ -245,11 +237,10 @@ class TestModelSpec:
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
-        spec = ModelSpec(applications={"my-app": AppSpec(charm="my-charm")})
+        spec = ModelSpec(features=frozenset({"k8s-api"}), applications={"my-app": AppSpec(charm="my-charm")})
         # THEN defaults are applied
         assert spec.name is None
         assert spec.arch == "amd64"
-        assert spec.platform == "kubernetes"
         assert spec.juju == "3/stable"
         assert spec.controller is None
         assert spec.admin == "admin"
@@ -257,13 +248,15 @@ class TestModelSpec:
 
     def test_key_without_controller(self) -> None:
         # GIVEN a model with a name but no controller
-        spec = ModelSpec(name="prod", applications={"app": AppSpec(charm="c")})
+        spec = ModelSpec(features=frozenset({"k8s-api"}), name="prod", applications={"app": AppSpec(charm="c")})
         # THEN the key is just the name
         assert spec.key == "prod"
 
     def test_key_with_controller(self) -> None:
         # GIVEN a model with both name and controller
-        spec = ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")})
+        spec = ModelSpec(
+            features=frozenset({"k8s-api"}), name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}
+        )
         # THEN the key is controller/name
         assert spec.key == "lxd/prod"
 
@@ -274,8 +267,12 @@ class TestSpecFile:
         with pytest.raises(ValueError, match="Duplicate model name"):
             SpecFile(
                 models=[
-                    ModelSpec(name="model-a", applications={"app": AppSpec(charm="c")}),
-                    ModelSpec(name="model-a", applications={"app": AppSpec(charm="c")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}), name="model-a", applications={"app": AppSpec(charm="c")}
+                    ),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}), name="model-a", applications={"app": AppSpec(charm="c")}
+                    ),
                 ]
             )
 
@@ -284,8 +281,18 @@ class TestSpecFile:
         with pytest.raises(ValueError, match="Duplicate model name 'prod' on controller 'lxd'"):
             SpecFile(
                 models=[
-                    ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
-                    ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="prod",
+                        controller="lxd",
+                        applications={"app": AppSpec(charm="c")},
+                    ),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="prod",
+                        controller="lxd",
+                        applications={"app": AppSpec(charm="c")},
+                    ),
                 ]
             )
 
@@ -293,8 +300,18 @@ class TestSpecFile:
         # GIVEN two models with the same name on different controllers
         spec = SpecFile(
             models=[
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
-                ModelSpec(name="prod", controller="k8s", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    name="prod",
+                    controller="k8s",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ]
         )
         # THEN validation passes and models_by_name keys are controller/name
@@ -306,7 +323,12 @@ class TestSpecFile:
         # GIVEN a spec with one model that has a controller
         spec = SpecFile(
             models=[
-                ModelSpec(name="my-model", controller="my-ctrl", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    name="my-model",
+                    controller="my-ctrl",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ]
         )
         # THEN models_by_name includes both the full key and the plain-name alias
@@ -318,7 +340,7 @@ class TestSpecFile:
         # GIVEN a spec with one model that has no controller
         spec = SpecFile(
             models=[
-                ModelSpec(name="my-model", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(features=frozenset({"k8s-api"}), name="my-model", applications={"app": AppSpec(charm="c")}),
             ]
         )
         # THEN models_by_name uses the plain name as key
@@ -328,8 +350,18 @@ class TestSpecFile:
         # GIVEN two models with the same name on different controllers
         spec = SpecFile(
             models=[
-                ModelSpec(name="prod", controller="lxd", applications={"app": AppSpec(charm="c")}),
-                ModelSpec(name="prod", controller="k8s", applications={"app": AppSpec(charm="c")}),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    name="prod",
+                    controller="lxd",
+                    applications={"app": AppSpec(charm="c")},
+                ),
+                ModelSpec(
+                    features=frozenset({"k8s-api"}),
+                    name="prod",
+                    controller="k8s",
+                    applications={"app": AppSpec(charm="c")},
+                ),
             ]
         )
         # THEN plain name is NOT in models_by_name (ambiguous); only full keys are
@@ -342,7 +374,7 @@ class TestSpecFile:
         with pytest.raises(ValueError, match="missing a 'name' field"):
             SpecFile(
                 models=[
-                    ModelSpec(applications={"app": AppSpec(charm="c")}),
+                    ModelSpec(features=frozenset({"k8s-api"}), applications={"app": AppSpec(charm="c")}),
                 ]
             )
 
@@ -351,6 +383,7 @@ class TestSpecFile:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="model-a",
                     applications={
                         "my-app": AppSpec(charm="my-charm"),
@@ -375,6 +408,7 @@ class TestSpecFile:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="model-a",
                     controller="lxd",
                     applications={"db-proxy": AppSpec(charm="pgbouncer-k8s")},
@@ -392,7 +426,7 @@ class TestSpecFile:
                 ModelSpec(
                     name="model-b",
                     controller="lxd",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     applications={"postgresql": AppSpec(charm="postgresql")},
                     integrations=[
                         IntegrationSpec(
@@ -417,6 +451,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"my-app": AppSpec(charm="my-charm")},
                         integrations=[
@@ -438,6 +473,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -451,6 +487,7 @@ class TestSpecFile:
                         ],
                     ),
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-b",
                         applications={"rapp": AppSpec(charm="rc")},
                     ),
@@ -463,6 +500,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -476,6 +514,7 @@ class TestSpecFile:
                         ],
                     ),
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-b",
                         controller="lxd",
                         applications={"rapp": AppSpec(charm="rc")},
@@ -489,6 +528,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -509,6 +549,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -529,6 +570,7 @@ class TestSpecFile:
             "models": [
                 {
                     "name": "model-a",
+                    "features": ["k8s-api"],
                     "controller": "lxd",
                     "applications": {
                         "my-app": {"charm": "my-charm", "channel": "1/stable"},
@@ -562,6 +604,7 @@ class TestSpecFile:
             "models": [
                 {
                     "name": "model-a",
+                    "features": ["k8s-api"],
                     "applications": {
                         "my-app": {"charm": "my-charm"},
                     },
@@ -583,6 +626,7 @@ class TestSpecFile:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -596,6 +640,7 @@ class TestSpecFile:
                         ],
                     ),
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-b",
                         controller="lxd",
                         applications={"rapp": AppSpec(charm="rc")},
@@ -608,6 +653,7 @@ class TestSpecFile:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="model-a",
                     applications={"my-app": AppSpec(charm="my-charm")},
                     integrations=[
@@ -631,6 +677,7 @@ class TestClassifyIntegrations:
     def test_local_integration(self) -> None:
         # GIVEN a model with a local integration
         model_spec = ModelSpec(
+            features=frozenset({"k8s-api"}),
             applications={
                 "app-a": AppSpec(charm="ca"),
                 "app-b": AppSpec(charm="cb"),
@@ -657,6 +704,7 @@ class TestClassifyIntegrations:
     def test_in_spec_cmr_url_not_synthesized(self) -> None:
         # GIVEN two models in spec with a CMR between them
         model_a = ModelSpec(
+            features=frozenset({"k8s-api"}),
             controller="lxd",
             applications={"proxy": AppSpec(charm="pgbouncer-k8s")},
             integrations=[
@@ -672,7 +720,7 @@ class TestClassifyIntegrations:
         )
         model_b = ModelSpec(
             controller="lxd",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             applications={"postgresql": AppSpec(charm="postgresql")},
         )
         all_models = {"model-a": model_a, "model-b": model_b}
@@ -689,6 +737,7 @@ class TestClassifyIntegrations:
     def test_external_cmr_uses_provided_url(self) -> None:
         # GIVEN a model with an external CMR
         model_spec = ModelSpec(
+            features=frozenset({"k8s-api"}),
             applications={"my-app": AppSpec(charm="my-charm")},
             integrations=[
                 IntegrationSpec(
@@ -713,6 +762,7 @@ class TestClassifyIntegrations:
     def test_default_offer_name_is_left_unresolved(self) -> None:
         # GIVEN a CMR without an explicit offer_name
         model_spec = ModelSpec(
+            features=frozenset({"k8s-api"}),
             applications={"my-app": AppSpec(charm="my-charm")},
             integrations=[
                 IntegrationSpec(
@@ -739,6 +789,7 @@ class TestApplicationsFromSpec:
     def test_converts_app_specs_to_constraints(self) -> None:
         # GIVEN a model spec with applications
         model_spec = ModelSpec(
+            features=frozenset({"k8s-api"}),
             applications={
                 "my-app": AppSpec(charm="my-charm", channel="1/stable", revision=42, base="ubuntu@22.04"),
                 "db": AppSpec(charm="postgresql-k8s"),
@@ -772,6 +823,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -792,6 +844,7 @@ class TestSpecFileEdgeCases:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="m",
                     applications={"app": AppSpec(charm="c")},
                     integrations=[
@@ -813,6 +866,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -835,6 +889,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m",
                         applications={"app": AppSpec(charm="c")},
                         integrations=[
@@ -866,6 +921,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m",
                         applications={"a": AppSpec(charm="ca"), "b": AppSpec(charm="cb")},
                         integrations=[
@@ -883,6 +939,7 @@ class TestSpecFileEdgeCases:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="m-a",
                     applications={"app": AppSpec(charm="c")},
                     integrations=[
@@ -898,6 +955,7 @@ class TestSpecFileEdgeCases:
                     ],
                 ),
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="m-b",
                     applications={"rapp": AppSpec(charm="rc")},
                     # no controller - but url is explicit so this should be fine
@@ -914,6 +972,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -928,7 +987,12 @@ class TestSpecFileEdgeCases:
                             ),
                         ],
                     ),
-                    ModelSpec(name="m-b", controller="lxd", applications={"rapp": AppSpec(charm="rc")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="m-b",
+                        controller="lxd",
+                        applications={"rapp": AppSpec(charm="rc")},
+                    ),
                 ]
             )
 
@@ -939,6 +1003,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -954,7 +1019,12 @@ class TestSpecFileEdgeCases:
                             ),
                         ],
                     ),
-                    ModelSpec(name="m-b", controller="lxd", applications={"rapp": AppSpec(charm="rc")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="m-b",
+                        controller="lxd",
+                        applications={"rapp": AppSpec(charm="rc")},
+                    ),
                 ]
             )
 
@@ -965,6 +1035,7 @@ class TestSpecFileEdgeCases:
         spec = SpecFile(
             models=[
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="m-a",
                     controller="lxd",
                     applications={"app": AppSpec(charm="c")},
@@ -1001,6 +1072,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -1036,6 +1108,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -1071,6 +1144,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -1105,6 +1179,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -1129,7 +1204,12 @@ class TestSpecFileEdgeCases:
                             ),
                         ],
                     ),
-                    ModelSpec(name="m-b", controller="lxd", applications={"rapp": AppSpec(charm="rc")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="m-b",
+                        controller="lxd",
+                        applications={"rapp": AppSpec(charm="rc")},
+                    ),
                 ]
             )
 
@@ -1141,6 +1221,7 @@ class TestSpecFileEdgeCases:
             SpecFile(
                 models=[
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="m-a",
                         controller="lxd",
                         applications={"app": AppSpec(charm="c")},
@@ -1165,8 +1246,18 @@ class TestSpecFileEdgeCases:
                             ),
                         ],
                     ),
-                    ModelSpec(name="m-b", controller="lxd", applications={"rapp-b": AppSpec(charm="rc")}),
-                    ModelSpec(name="m-c", controller="lxd", applications={"rapp-c": AppSpec(charm="rc")}),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="m-b",
+                        controller="lxd",
+                        applications={"rapp-b": AppSpec(charm="rc")},
+                    ),
+                    ModelSpec(
+                        features=frozenset({"k8s-api"}),
+                        name="m-c",
+                        controller="lxd",
+                        applications={"rapp-c": AppSpec(charm="rc")},
+                    ),
                 ]
             )
 
@@ -1174,6 +1265,7 @@ class TestSpecFileEdgeCases:
         # GIVEN an in-spec CMR with an explicit url and offer_name provided alongside a
         # resolvable remote model
         model_a = ModelSpec(
+            features=frozenset({"k8s-api"}),
             controller="lxd",
             applications={"app": AppSpec(charm="c")},
             integrations=[
@@ -1188,7 +1280,9 @@ class TestSpecFileEdgeCases:
                 ),
             ],
         )
-        model_b = ModelSpec(controller="other-ctrl", applications={"rapp": AppSpec(charm="rc")})
+        model_b = ModelSpec(
+            features=frozenset({"k8s-api"}), controller="other-ctrl", applications={"rapp": AppSpec(charm="rc")}
+        )
         result = classify_integrations(model_a, {"m-a": model_a, "m-b": model_b})
         # THEN the explicit url is used unchanged
         cmr_ints = [i for i in result if i.url is not None]
@@ -1199,11 +1293,12 @@ class TestSpecFileEdgeCases:
         # GIVEN a model with no applications
         # THEN spec parsing raises a validation error
         with pytest.raises(ValueError, match="at least one application"):
-            SpecFile(models=[ModelSpec(name="m", applications={})])
+            SpecFile(models=[ModelSpec(features=frozenset({"k8s-api"}), name="m", applications={})])
 
     def test_converts_app_specs_to_constraints(self) -> None:
         # GIVEN a model spec with applications
         model_spec = ModelSpec(
+            features=frozenset({"k8s-api"}),
             applications={
                 "my-app": AppSpec(charm="my-charm", channel="1/stable", revision=42, base="ubuntu@22.04"),
                 "db": AppSpec(charm="postgresql-k8s"),

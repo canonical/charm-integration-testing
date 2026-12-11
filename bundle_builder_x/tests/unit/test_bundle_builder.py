@@ -112,20 +112,18 @@ class _FakeCharmhubClient(CharmhubClient):
         charm_name: str,
         ubuntu_arch: str,
         juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         self.charm_from_store_calls.append(
             {
                 "charm_name": charm_name,
                 "ubuntu_arch": ubuntu_arch,
                 "juju_version": juju_version,
-                "platform": platform,
                 "charm_track": charm_track,
                 "charm_risk": charm_risk,
                 "charm_revision": charm_revision,
@@ -143,9 +141,9 @@ class _FakeCharmhubClient(CharmhubClient):
         self,
         provides: str | None = None,
         requires: str | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> set[str]:
-        self.find_charms_calls.append({"provides": provides, "requires": requires, "platform": platform})
+        self.find_charms_calls.append({"provides": provides, "requires": requires, "features": features})
         return self._find_result
 
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
@@ -197,20 +195,11 @@ def test_build_uses_each_models_features() -> None:
     assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 
 
-def test_build_rejects_models_without_offered_features() -> None:
-    client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
-    spec = SpecFile(models=[ModelSpec(name="target", applications={"app": AppSpec(charm="app")})])
-
-    with pytest.raises(ValueError, match="must specify offered features"):
-        BundleBuilder(client).build(spec)
-    assert not client.charm_from_store_calls
-
-
 def _domain_with_base_mismatch() -> Domain:
     domain = Domain()
     domain.models[ModelRef(name="m")] = DomainModel(
         arch="amd64",
-        platform="machine",
+        features=frozenset({"lxd-api"}),
         juju_version=_JUJU,
         applications={
             "ubuntu": DomainApplication(charm="ubuntu"),
@@ -406,7 +395,7 @@ class TestGetCharmsForEndpoint:
         domain = Domain()
         domain.models[ModelRef(name="m")] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={"nrpe": DomainApplication(charm="nrpe")},
         )
@@ -430,7 +419,7 @@ class TestGetCharmsForEndpoint:
         domain = Domain()
         domain.models[ModelRef(name="m")] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={"app": DomainApplication(charm="app")},
         )
@@ -488,7 +477,7 @@ class TestGetCharmsForEndpoint:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={
                 "app": DomainApplication(
@@ -577,7 +566,7 @@ class TestGetCharmsForEndpoint:
         domain = Domain()
         domain.models[ModelRef(name="k8s")] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
             applications={"nrpe": DomainApplication(charm="nrpe")},
         )
@@ -642,7 +631,7 @@ def _domain_with_two_alternatives(
     model_ref = ModelRef(name="m")
     domain.models[model_ref] = DomainModel(
         arch="amd64",
-        platform="kubernetes",
+        features=frozenset({"k8s-api"}),
         juju_version=_JUJU,
         applications={"myapp": DomainApplication(charm="myapp")},
     )
@@ -660,13 +649,13 @@ class TestExpandForEndpointContainerScope:
         m1, m2 = ModelRef(name="m1"), ModelRef(name="m2")
         domain.models[m1] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={"nrpe": DomainApplication(charm="nrpe")},
         )
         domain.models[m2] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={"ubuntu": DomainApplication(charm="ubuntu")},
         )
@@ -730,8 +719,8 @@ class TestAddCharmForCharmIdDedup:
         """A charm needing "backend" already has one candidate spec added in its own model."""
         domain = Domain()
         m1, m2 = ModelRef(name="m1"), ModelRef(name="m2")
-        domain.models[m1] = DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)
-        domain.models[m2] = DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)
+        domain.models[m1] = DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)
+        domain.models[m2] = DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)
         charm_id = add_charm_to_domain(
             _make_charm("consumer", {"backend": CharmEndpoint(type=EndpointType.REQUIRES, interface="workload")}),
             domain,
@@ -788,8 +777,8 @@ class TestAddCharmForCharmIdDedup:
         )
         domain = Domain()
         m1, m2 = ModelRef(name="m1"), ModelRef(name="m2")
-        domain.models[m1] = DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)
-        domain.models[m2] = DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)
+        domain.models[m1] = DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)
+        domain.models[m2] = DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)
         ancestor_id = add_charm_to_domain(recursive_spec, domain, m1)
         leaf_id = add_charm_to_domain(leaf_spec, domain, m1)
         domain.charms[ancestor_id].charms_added.append(leaf_id)
@@ -861,7 +850,7 @@ class TestAddOptimizationDuplicates:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         dual_id = add_charm_to_domain(
@@ -909,7 +898,7 @@ class TestAddOptimizationDuplicates:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
         )
         consumer_id = add_charm_to_domain(
@@ -968,7 +957,7 @@ class TestPrepareOptimizationDomain:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
         )
         consumer_a = add_charm_to_domain(
@@ -1016,7 +1005,7 @@ class TestPrepareOptimizationDomain:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
         )
         principal = _make_charm(
@@ -1091,7 +1080,7 @@ class TestPrepareOptimizationDomain:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         mesh_charm = _make_charm(
@@ -1208,7 +1197,7 @@ class TestHandlePeerChannelMismatch:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         anchor = _make_charm(
@@ -1248,7 +1237,7 @@ class TestHandlePeerChannelMismatch:
         model_ref = ModelRef(name="m")
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         anchor = _make_charm(
@@ -1288,12 +1277,12 @@ class TestHandlePeerChannelMismatch:
         peer_model_ref = ModelRef(name="peer-model", controller="peer-controller")
         domain.models[anchor_model_ref] = DomainModel(
             arch="amd64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         domain.models[peer_model_ref] = DomainModel(
             arch="arm64",
-            platform="kubernetes",
+            features=frozenset({"k8s-api"}),
             juju_version=_JUJU,
         )
         anchor = _make_charm(
@@ -1333,7 +1322,7 @@ def _domain_for_unresolved_diagnostics() -> Domain:
     domain = Domain()
     domain.models[ModelRef(name="m")] = DomainModel(
         arch="amd64",
-        platform="machine",
+        features=frozenset({"lxd-api"}),
         juju_version=_JUJU,
         applications={
             "target": DomainApplication(charm="easyrsa"),
@@ -1437,7 +1426,7 @@ class TestCollectUnsatDiagnostics:
         domain = _domain_for_unresolved_diagnostics()
         domain.models[ModelRef(name="other")] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={"neighbor": DomainApplication(charm="kafka-other")},
         )

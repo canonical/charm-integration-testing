@@ -22,27 +22,28 @@ class _FeatureCatalog(CharmhubClientStub):
         charm_name: str,
         ubuntu_arch: str,
         juju_version: JujuVersion | None = None,
-        platform: str | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
-        features: frozenset[str] | None = None,
     ) -> Charm:
         charm = super().charm_from_store(
             charm_name,
             ubuntu_arch,
             juju_version,
-            platform,
+            features,
             charm_track,
             charm_risk,
             charm_revision,
             ubuntu_version,
             charm_branch,
-            features,
         )
-        return self._ensure_compatibility(charm, juju_version, platform, features)
+        assert features is not None
+        from bundle_builder_x.features import substrate_platform
+
+        return self._ensure_compatibility(charm, juju_version, substrate_platform(features), features)
 
 
 def test_required_features_minimize_across_selected_charms() -> None:
@@ -309,7 +310,9 @@ def test_requirements_accumulate_between_discovery_iterations() -> None:
     full_match = make_charm("cni", channel="2/edge", ubuntu_version="20.04", revision=4)
     discovery = CandidateDiscovery(StrictChannelCatalog(initial, risk_match, track_match, full_match))
     alternative = DependencyAlternative(ModelRef(name="model"), 0, "cni", 1)
-    model = DomainModel(arch="amd64", platform="machine", juju_version=JujuVersion(major=3, minor=6, patch=0))
+    model = DomainModel(
+        arch="amd64", features=frozenset({"lxd-api"}), juju_version=JujuVersion(major=3, minor=6, patch=0)
+    )
 
     # WHEN requirements arrive separately, THEN each search retains the earlier requirements
     current = initial
@@ -329,7 +332,9 @@ def test_different_dependency_alternatives_do_not_share_requirements() -> None:
     discovery = CandidateDiscovery(StrictChannelCatalog(initial, other))
     first = DependencyAlternative(ModelRef(name="model"), 0, "cni", 1)
     second = replace(first, anchor_id=2)
-    model = DomainModel(arch="amd64", platform="machine", juju_version=JujuVersion(major=3, minor=6, patch=0))
+    model = DomainModel(
+        arch="amd64", features=frozenset({"lxd-api"}), juju_version=JujuVersion(major=3, minor=6, patch=0)
+    )
 
     # WHEN each alternative is searched, THEN its own compatible release is found
     assert (
@@ -348,7 +353,9 @@ def test_conflicting_hints_remain_alternatives_but_pins_are_hard_restrictions() 
     other = make_charm("cni", channel="2/stable", ubuntu_version="20.04", revision=2)
     discovery = CandidateDiscovery(StrictChannelCatalog(initial, other))
     alternative = DependencyAlternative(ModelRef(name="model"), 0, "cni", 1)
-    model = DomainModel(arch="amd64", platform="machine", juju_version=JujuVersion(major=3, minor=6, patch=0))
+    model = DomainModel(
+        arch="amd64", features=frozenset({"lxd-api"}), juju_version=JujuVersion(major=3, minor=6, patch=0)
+    )
     list(discovery.candidates(alternative, model, initial, ReleaseRequirements(track="1"), [ReleaseRequirements()]))
 
     # WHEN another track is requested, THEN both alternatives remain available

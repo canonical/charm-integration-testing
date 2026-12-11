@@ -5,14 +5,13 @@
 
 from __future__ import annotations
 
-import warnings
 from pathlib import Path
 from typing import cast
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+from .features import substrate_platform
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -90,13 +89,12 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
-    platform: str = "kubernetes"
     juju: str = "3/stable"
-    features: frozenset[str] | None = None
+    features: frozenset[str]
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -104,28 +102,8 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
-        if "platform" in self.model_fields_set:
-            if "features" in self.model_fields_set:
-                raise ValueError("features cannot be combined with platform")
-            warnings.warn(
-                "ModelSpec platform is deprecated; use k8s-api, lxd-api, or o7k-api in features instead",
-                DeprecationWarning,
-                stacklevel=3,
-            )
-        if self.features is None:
-            return self
-        if any(not feature.strip() or "=" in feature or feature == "juju" for feature in self.features):
-            raise ValueError("features must contain only non-empty capability names, excluding juju")
-        substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
-        if len(substrates) != 1:
-            raise ValueError("features must contain exactly one substrate")
+        substrate_platform(self.features)
         return self
-
-    @property
-    def effective_platform(self) -> str:
-        if self.features is None:
-            return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
 
     @property
     def key(self) -> str:

@@ -266,6 +266,7 @@ class TestCrossModelAcyclicConstraints:
             builder,
             [
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="model-a",
                     applications={"a": AppSpec(charm="vault-like")},
                     integrations=[
@@ -283,6 +284,7 @@ class TestCrossModelAcyclicConstraints:
                     juju=JUJU_VERSION,
                 ),
                 ModelSpec(
+                    features=frozenset({"k8s-api"}),
                     name="model-b",
                     applications={"b": AppSpec(charm="vault-like")},
                     juju=JUJU_VERSION,
@@ -322,6 +324,7 @@ class TestCrossModelAcyclicConstraints:
                 builder,
                 [
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-a",
                         applications={"a": AppSpec(charm="vault-like")},
                         integrations=[
@@ -338,6 +341,7 @@ class TestCrossModelAcyclicConstraints:
                         juju=JUJU_VERSION,
                     ),
                     ModelSpec(
+                        features=frozenset({"k8s-api"}),
                         name="model-b",
                         applications={"b": AppSpec(charm="vault-like")},
                         integrations=[

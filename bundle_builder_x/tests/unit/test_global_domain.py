@@ -70,13 +70,13 @@ class TestInitializeGlobalDomain:
             {
                 ModelRef(name="k8s"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"app-a": DomainApplication(charm="charm-a")},
                 ),
                 ModelRef(name="machine"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"app-b": DomainApplication(charm="charm-b")},
                 ),
@@ -91,7 +91,7 @@ class TestInitializeGlobalDomain:
     def test_global_charms_list_starts_empty(self) -> None:
         domain = _make_domain(
             {
-                ModelRef(name="m"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU),
+                ModelRef(name="m"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU),
             }
         )
         assert len(domain.charms) == 0
@@ -104,7 +104,7 @@ class TestPairCharmsInDomainSelfPairing:
             {
                 ModelRef(name="m1"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"grafana": DomainApplication(charm="grafana-k8s")},
                 ),
@@ -134,7 +134,7 @@ class TestAddCharmCrossModelPairing:
             {
                 ModelRef(name="m1"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
@@ -168,13 +168,13 @@ class TestAddCharmCrossModelPairing:
             {
                 ModelRef(name="k8s"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
@@ -211,8 +211,8 @@ class TestAddCharmCrossModelPairing:
         # GIVEN two models with charms that have different interfaces
         domain = _make_domain(
             {
-                ModelRef(name="m1"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU),
-                ModelRef(name="m2"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU),
+                ModelRef(name="m1"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU),
+                ModelRef(name="m2"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU),
             }
         )
 
@@ -238,8 +238,8 @@ class TestAddCharmCrossModelPairing:
         # GIVEN a domain with two models
         domain = _make_domain(
             {
-                ModelRef(name="m1"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU),
-                ModelRef(name="m2"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU),
+                ModelRef(name="m1"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU),
+                ModelRef(name="m2"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU),
             }
         )
 
@@ -258,13 +258,13 @@ class TestAddCharmCrossModelPairing:
             {
                 ModelRef(name="m1"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"pg-1": DomainApplication(charm="postgresql")},
                 ),
                 ModelRef(name="m2"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"pg-2": DomainApplication(charm="postgresql")},
                 ),
@@ -321,13 +321,13 @@ class TestCMRIntegrationMapping:
             {
                 ModelRef(name="provider-model"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                     application_integrations=[
@@ -377,13 +377,13 @@ class TestCMRIntegrationMapping:
             {
                 ModelRef(name="provider-model"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                     application_integrations=[
@@ -422,7 +422,7 @@ class TestCMRIntegrationMapping:
             {
                 ModelRef(name="consumer-model"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                     application_integrations=[
@@ -450,7 +450,9 @@ class TestAddCharmToDomainContainerScopeGating:
     """add_charm_to_domain: container-scoped integrations are gated to same-model machine platforms."""
 
     def test_container_scope_integration_created_on_machine_model(self) -> None:
-        domain = _make_domain({ModelRef(name="m"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU)})
+        domain = _make_domain(
+            {ModelRef(name="m"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU)}
+        )
         principal = _make_charm(
             "ubuntu",
             {"juju-info": CharmEndpoint(type=EndpointType.PROVIDES, interface="juju-info", scope=EndpointScope.GLOBAL)},
@@ -472,7 +474,7 @@ class TestAddCharmToDomainContainerScopeGating:
 
     def test_container_scope_integration_not_created_on_k8s_model(self) -> None:
         domain = _make_domain(
-            {ModelRef(name="k"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)}
+            {ModelRef(name="k"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)}
         )
         principal = _make_charm(
             "ubuntu",
@@ -494,7 +496,7 @@ class TestAddCharmToDomainContainerScopeGating:
 
     def test_non_container_scope_interface_not_gated_on_k8s(self) -> None:
         domain = _make_domain(
-            {ModelRef(name="k"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)}
+            {ModelRef(name="k"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)}
         )
         charm_a = _make_charm("app", {"db": CharmEndpoint(type=EndpointType.REQUIRES, interface="pgsql")})
         charm_b = _make_charm("pg", {"database": CharmEndpoint(type=EndpointType.PROVIDES, interface="pgsql")})
@@ -507,7 +509,7 @@ class TestAddCharmToDomainContainerScopeGating:
     def test_non_juju_info_container_scope_also_gated_on_k8s(self) -> None:
         # container scope gating applies to any interface, not just juju-info
         domain = _make_domain(
-            {ModelRef(name="k"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU)}
+            {ModelRef(name="k"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU)}
         )
         principal = _make_charm(
             "app",
@@ -533,8 +535,8 @@ class TestAddCharmToDomainContainerScopeGating:
     def test_container_scope_cross_model_blocked_mixed_platform(self) -> None:
         domain = _make_domain(
             {
-                ModelRef(name="m"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU),
-                ModelRef(name="k"): DomainModel(arch="amd64", platform="kubernetes", juju_version=_JUJU),
+                ModelRef(name="m"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU),
+                ModelRef(name="k"): DomainModel(arch="amd64", features=frozenset({"k8s-api"}), juju_version=_JUJU),
             }
         )
         principal = _make_charm(
@@ -558,8 +560,8 @@ class TestAddCharmToDomainContainerScopeGating:
     def test_container_scope_cross_model_blocked_both_machine(self) -> None:
         domain = _make_domain(
             {
-                ModelRef(name="m1"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU),
-                ModelRef(name="m2"): DomainModel(arch="amd64", platform="machine", juju_version=_JUJU),
+                ModelRef(name="m1"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU),
+                ModelRef(name="m2"): DomainModel(arch="amd64", features=frozenset({"lxd-api"}), juju_version=_JUJU),
             }
         )
         principal = _make_charm(
@@ -593,13 +595,13 @@ class TestIntegrationOfferName:
             {
                 ModelRef(name="provider-model"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"provider-app": DomainApplication(charm=provider_charm.name)},
                 ),
                 ModelRef(name="consumer-model"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"consumer-app": DomainApplication(charm=requirer_charm.name)},
                 ),

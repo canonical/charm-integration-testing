@@ -69,10 +69,6 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - Deprecated. Use a substrate feature: ``k8s-api``, ``lxd-api``, or ``o7k-api``.
    * - ``arch``
      - no
      - ``amd64``
@@ -86,8 +82,7 @@ Model
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``. Entries are plain capability names; ``juju``
-       and valued features are not allowed. Combining ``features`` with explicit
-       ``platform`` is an error.
+       and valued features are not allowed.
    * - ``controller``
      - no
      - --

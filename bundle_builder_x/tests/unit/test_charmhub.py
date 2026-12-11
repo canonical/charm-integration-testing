@@ -410,7 +410,7 @@ class TestCharmhubClient:
 
             # WHEN checking compatibility against the machine platform
             result = client._ensure_compatibility(
-                charm, juju_version=None, platform="machine", features=frozenset({"juju", "lxd-api"})
+                charm, juju_version=None, platform="machine", features=frozenset({"lxd-api"})
             )
 
             # THEN the same charm is returned unchanged
@@ -453,7 +453,7 @@ class TestCharmhubClient:
             )
 
             # WHEN fetching without an explicit track, risk, or revision
-            charm = client.charm_from_store(
+            charm = client.charm_metadata_from_store(
                 charm_name="istio-ingress-k8s",
                 ubuntu_arch="amd64",
                 ubuntu_version="24.04",
@@ -480,7 +480,7 @@ class TestCharmhubClient:
             )
 
             # WHEN fetching the charm with an explicit channel
-            charm = client.charm_from_store(
+            charm = client.charm_metadata_from_store(
                 charm_name="istio-ingress-k8s",
                 ubuntu_arch="amd64",
                 ubuntu_version="24.04",
@@ -530,8 +530,8 @@ class TestCharmhubClient:
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk="stable",
-                    platform="machine",
-                    features=frozenset({"juju", "lxd-api"}),
+                    juju_version=JujuVersion(major=3, minor=6, patch=0),
+                    features=frozenset({"lxd-api"}),
                 )
 
         def test_passes_when_overrides_allow_the_requested_platform(self) -> None:
@@ -545,8 +545,8 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk="stable",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN it succeeds and carries the overridden platform
@@ -563,13 +563,12 @@ class TestCharmhubClient:
             charm = client.charm_from_store(
                 "ceph-mon",
                 "amd64",
-                None,
-                "machine",
+                JujuVersion(major=3, minor=6, patch=0),
+                frozenset({"lxd-api"}),
                 "latest",
                 "stable",
                 5,
                 "22.04",
-                features=frozenset({"juju", "lxd-api"}),
             )
 
             # THEN those arguments still select the requested revision and base
@@ -589,8 +588,8 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk="stable",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN it succeeds
@@ -608,8 +607,8 @@ class TestCharmhubClient:
                 charm_track="latest",
                 charm_risk="stable",
                 charm_branch="candidate-build",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN the resolved charm retains that branch
@@ -626,8 +625,8 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
                 charm_risk="stable",
                 charm_branch="feature",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN the resolved charm retains the trackless channel branch
@@ -649,8 +648,8 @@ class TestCharmhubClient:
                 charm_branch="feature",
                 charm_revision=5,
                 ubuntu_version="22.04",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN the trackless channel remains unqualified by a synthetic latest track
@@ -727,7 +726,7 @@ class TestCharmhubClient:
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk=risk,
-                    platform="machine",
+                    juju_version=JujuVersion(major=3, minor=6, patch=0),
                     features=frozenset({"lxd-api"}),
                 )
 
@@ -737,7 +736,7 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk=risk,
-                platform="machine",
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
                 features=frozenset({"lxd-api", "s3-api"}),
             )
             assert charm.name == "aodh"
@@ -761,8 +760,8 @@ class TestCharmhubClient:
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk="stable",
-                    platform=platform,
-                    features=frozenset({"juju", "k8s-api"} if platform == "kubernetes" else {"juju", "lxd-api"}),
+                    juju_version=JujuVersion(major=3, minor=6, patch=0),
+                    features=frozenset({"k8s-api"} if platform == "kubernetes" else {"lxd-api"}),
                 )
             assert exc_info.value.unmet_requirements == ("feature=unsupported-openstack",)
 
@@ -777,8 +776,8 @@ class TestCharmhubClient:
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk="stable",
-                platform="machine",
-                features=frozenset({"juju", "lxd-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
+                features=frozenset({"lxd-api"}),
             )
 
             # THEN it succeeds normally
@@ -1063,7 +1062,7 @@ class TestCharmhubClient:
 
             client = _make_client(StubClient())
             with pytest.raises(UnexpectedStoreResponseError) as caught:
-                client.charm_from_store(charm_name="ceph-mon", ubuntu_arch="amd64", charm_track="latest")
+                client.charm_metadata_from_store(charm_name="ceph-mon", ubuntu_arch="amd64", charm_track="latest")
 
             assert caught.value.error_code == error_code
             assert caught.value.request.charm_name == "ceph-mon"
@@ -1098,7 +1097,9 @@ class TestCharmhubClient:
 
             http = StubClient()
             discovery = CandidateDiscovery(_make_client(http))
-            model = DomainModel(arch="amd64", platform="machine", juju_version=JujuVersion(major=3, minor=6, patch=0))
+            model = DomainModel(
+                arch="amd64", features=frozenset({"lxd-api"}), juju_version=JujuVersion(major=3, minor=6, patch=0)
+            )
             for _ in range(2):
                 with pytest.raises(UnexpectedStoreResponseError):
                     discovery._fetch_release(
@@ -1663,7 +1664,7 @@ class TestKfpUiLatestEdgeOverride:
         client = CharmhubClient(http_client=cast(CharmhubHttpClient, _StubClient()), overrides_client=overrides_client)
 
         # WHEN resolving latest/edge using the repository override
-        charm = client.charm_from_store(
+        charm = client.charm_metadata_from_store(
             charm_name="kfp-ui",
             ubuntu_arch="amd64",
             charm_track="latest",
@@ -1686,7 +1687,7 @@ class TestKfpUiLatestEdgeOverride:
         domain = Domain()
         domain.models[model_ref] = DomainModel(
             arch="amd64",
-            platform=charm.platforms[0],
+            features=frozenset({"k8s-api" if charm.platforms[0] == "kubernetes" else "lxd-api"}),
             juju_version=JujuVersion(major=3, minor=6, patch=0),
             applications={"kfp-ui": DomainApplication(charm="kfp-ui")},
         )

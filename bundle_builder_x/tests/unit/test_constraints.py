@@ -42,7 +42,7 @@ def _machine_domain_with_pair(
     domain = Domain()
     domain.models[ModelRef(name="m")] = DomainModel(
         arch="amd64",
-        platform="machine",
+        features=frozenset({"lxd-api"}),
         juju_version=_JUJU,
         applications={
             "ubuntu": DomainApplication(charm="ubuntu"),
@@ -115,7 +115,7 @@ class TestAddSubordinateConstraints:
         domain = Domain()
         domain.models[ModelRef(name="m")] = DomainModel(
             arch="amd64",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             juju_version=_JUJU,
             applications={
                 "app": DomainApplication(charm="app"),

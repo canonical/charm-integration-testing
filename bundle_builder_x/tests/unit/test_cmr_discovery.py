@@ -54,13 +54,13 @@ class TestSolverDiscoversCMR:
             {
                 ModelRef(name="k8s"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
+                    features=frozenset({"k8s-api"}),
                     juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
                     arch="amd64",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
@@ -107,14 +107,12 @@ class TestSolverDiscoversCMR:
             {
                 ModelRef(name="k8s"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
                     arch="amd64",
-                    platform="machine",
                     juju_version=_JUJU,
                     features=frozenset({"lxd-api"}),
                     applications={"pg": DomainApplication(charm="postgresql")},
@@ -169,7 +167,6 @@ class TestSolverDiscoversCMR:
             {
                 ModelRef(name="m1"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={
@@ -179,7 +176,6 @@ class TestSolverDiscoversCMR:
                 ),
                 ModelRef(name="m2"): DomainModel(
                     arch="amd64",
-                    platform="kubernetes",
                     juju_version=_JUJU,
                     features=frozenset({"k8s-api"}),
                     applications={"other": DomainApplication(charm="other-charm")},

@@ -92,7 +92,6 @@ class IstioMeshExtension(JujuExtension):
         charm = self.charmhub_client.charm_from_store(
             charm_name=ISTIO_CONTROL_PLANE_CHARM,
             ubuntu_arch=arch,
-            platform="kubernetes",
             juju_version=BundleJujuVersion.parse(str(version)),
             features=legacy_offered_features("kubernetes"),
         )
