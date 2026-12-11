@@ -143,7 +143,7 @@ class _FakeCharmhubClient(CharmhubClient):
         requires: str | None = None,
         features: frozenset[str] | None = None,
     ) -> set[str]:
-        self.find_charms_calls.append({"provides": provides, "requires": requires, "features": features})
+        self.find_charms_calls.append({"provides": provides, "requires": requires})
         return self._find_result
 
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
@@ -158,7 +158,6 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint], ubuntu_version: 
         ubuntu_version=ubuntu_version,
         ubuntu_arch="amd64",
         endpoints=endpoints,
-        platforms=["machine", "kubernetes"],
     )
 
 
@@ -619,7 +618,6 @@ def _make_charm_variant(revision: int, priority: float) -> Charm:
         ubuntu_arch="amd64",
         endpoints={},
         priority=priority,
-        platforms=["machine", "kubernetes"],
     )
 
 

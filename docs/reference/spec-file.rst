@@ -8,6 +8,8 @@ The Python ``Bundle.required_features`` attribute reports features required by
 selected charms, including dependencies.
 Substrate features are reported only when required by charm assumptions. Offered
 features that are not needed are omitted.
+Charm assumptions, including overrides, determine substrate compatibility.
+Charms without substrate assumptions are compatible with every substrate.
 
 Structure
 ---------

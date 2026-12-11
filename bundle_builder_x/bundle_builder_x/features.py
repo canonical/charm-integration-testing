@@ -3,14 +3,14 @@
 
 """Validation and interpretation of model capabilities."""
 
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+_SUBSTRATES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
 
 
 def substrate_platform(features: frozenset[str]) -> str:
     """Validate offered capabilities and return their substrate platform."""
     if any(not feature.strip() or "=" in feature or feature == "juju" for feature in features):
         raise ValueError("features must contain only non-empty capability names, excluding juju")
-    substrates = features.intersection(_SUBSTRATE_PLATFORMS)
+    substrates = features.intersection(_SUBSTRATES)
     if len(substrates) != 1:
         raise ValueError("features must contain exactly one substrate")
-    return _SUBSTRATE_PLATFORMS[next(iter(substrates))]
+    return "kubernetes" if "k8s-api" in features else "machine"
