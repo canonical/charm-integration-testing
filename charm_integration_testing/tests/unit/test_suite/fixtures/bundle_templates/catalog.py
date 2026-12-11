@@ -152,6 +152,26 @@ class Catalog(CharmhubClient):
                 return charm
         raise CharmReleaseNotFoundException("No matching synthetic release")
 
+    def charm_metadata_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        return self.charm_from_store(
+            charm_name=charm_name,
+            ubuntu_arch=ubuntu_arch,
+            charm_track=charm_track,
+            charm_risk=charm_risk,
+            charm_revision=charm_revision,
+            ubuntu_version=ubuntu_version,
+            charm_branch=charm_branch,
+        )
+
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
         return sorted({c.channel for c in self.charms if c.name == charm_name})
 
