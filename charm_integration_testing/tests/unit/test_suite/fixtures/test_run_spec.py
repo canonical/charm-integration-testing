@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import inspect
 import json
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import pytest
 import test_suite
 import yaml
 from pydantic import ValidationError
+from test_suite import conftest
 from test_suite.fixtures.run_spec import CIT_TEST_SUITE, TEST_SUITE_PROPERTY, EnvironmentSpec, LockedRunSpec, RunSpec
 
 pytest_plugins = ["pytester"]
@@ -207,6 +209,7 @@ def test_invalid_spec_is_rejected(data: dict[str, object]) -> None:
 
 
 _PROBE = """
+import inspect
 import json
 
 
@@ -256,6 +259,14 @@ def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:
     }
 
 
+def test_empty_neighbor_cloud_builds_a_single_model_spec(pytester: pytest.Pytester) -> None:
+    probed = _probe(
+        pytester, "--target-charm", "a", "--neighbor-cloud", "", "-W", "ignore::pytest.PytestDeprecationWarning"
+    )
+
+    assert probed["topology"] == "single-model"
+
+
 def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
     probed = _probe(
         pytester,
@@ -280,7 +291,9 @@ def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
     }
 
 
-@pytest.mark.parametrize("unset", [(), ("--target-channel", ""), ("--target-revision", "default")])
+@pytest.mark.parametrize(
+    "unset", [(), ("--target-channel", ""), ("--target-revision", "default"), ("--neighbor-cloud", "")]
+)
 def test_spec_selects_only_its_tests(tmp_path: Path, unset: tuple[str, ...]) -> None:
     result = _collect(tmp_path, *unset)
 
@@ -301,6 +314,13 @@ def test_spec_selects_only_its_tests(tmp_path: Path, unset: tuple[str, ...]) -> 
         ),
         pytest.param((), "single-model", "test_missing", "unknown tests: test_missing", id="unknown-test"),
         pytest.param((), "cross-model", "test_deploy", "requires --neighbor-cloud", id="cmr-without-neighbor-cloud"),
+        pytest.param(
+            ("--neighbor-cloud", ""),
+            "cross-model",
+            "test_deploy",
+            "requires --neighbor-cloud",
+            id="cmr-with-empty-neighbor-cloud",
+        ),
         pytest.param(
             ("--neighbor-cloud", "n"),
             "single-model",
@@ -352,6 +372,29 @@ def _plan(**overrides: object) -> dict[str, object]:
         },
     }
     return {**plan, **overrides}
+
+
+def test_locked_plan_resolves_a_full_suite_origin() -> None:
+    origin = {key: value for key, value in cast(dict[str, object], _plan()["origin"]).items() if key != "tests"}
+
+    plan = LockedRunSpec.model_validate(_plan(origin=origin))
+
+    assert plan.origin.tests is None
+
+
+def test_locked_plan_downgrade_revision_skips_legacy_resolution() -> None:
+    data = _plan()
+    data["target"] = {**cast(dict[str, object], data["target"]), "downgrade_revision": 41}
+    plan = LockedRunSpec.model_validate(data)
+
+    class Request:
+        def getfixturevalue(self, name: str) -> object:
+            assert name == "run_spec", f"unexpected fixture {name}"
+            return plan
+
+    downgrade = inspect.unwrap(conftest.target_downgrade_revision)
+
+    assert downgrade(Request()) == 41
 
 
 def test_locked_plan_fulfills_its_origin() -> None:

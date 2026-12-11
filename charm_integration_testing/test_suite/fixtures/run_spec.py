@@ -411,7 +411,7 @@ class LockedRunSpec(BaseRunSpec):
         unmet: list[str] = []
         if self.topology != origin.topology:
             unmet.append("topology differs")
-        if self.tests != origin.tests:
+        if origin.tests is not None and set(self.tests or ()) != set(origin.tests):
             unmet.append("tests differ")
         for field in ("charm", "channel", "revision", "arch", "juju", "base", "endpoint", "role", "interface"):
             pinned = getattr(origin.target, field)
@@ -524,6 +524,11 @@ _DEPRECATED_OPTIONS = {
 }
 
 
+def option_or_none(config: pytest.Config, name: str) -> Any:
+    """Return a CLI option value, treating the empty string the workflow forwards for "unset" as None."""
+    return config.getoption(name, default=None) or None
+
+
 def _deprecated_option(config: pytest.Config, dest: str) -> str | None:
     value = getattr(config.option, dest)
     # The workflow always forwards these options, as "default" or empty when unset.
@@ -571,7 +576,7 @@ def _spec_from_options(config: pytest.Config) -> RunSpec:
     topology: ModelTopology
     if config.option.same_controller:
         topology = "cross-model"
-    elif config.getoption("--neighbor-cloud", default=None) is not None:
+    elif option_or_none(config, "--neighbor-cloud") is not None:
         topology = "cross-controller"
     else:
         topology = "single-model"
@@ -596,7 +601,7 @@ def _load_spec(config: pytest.Config, spec_path: Path, locked: bool) -> AnyRunSp
     if conflicting:
         pytest.exit(f"--spec cannot be combined with {', '.join(conflicting)}.", returncode=4)
 
-    is_cmr = config.getoption("--neighbor-cloud", default=None) is not None
+    is_cmr = option_or_none(config, "--neighbor-cloud") is not None
     plan_only = bool(config.getoption("--plan-only", default=False))
     if (spec.topology == "single-model" and is_cmr) or (
         spec.topology != "single-model" and not is_cmr and not plan_only
