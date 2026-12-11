@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
@@ -125,6 +125,12 @@ class ModelSpec(BaseModel):
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_model(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = cast(dict[str, Any], handler(self))
+        data.pop("platform" if "features" in self.model_fields_set else "features", None)
+        return data
 
     @property
     def effective_platform(self) -> str:
