@@ -171,7 +171,7 @@ class _FakeCharmhubClient(CharmhubClient):
         requires: str | None = None,
         features: frozenset[str] | None = None,
     ) -> set[str]:
-        self.find_charms_calls.append({"provides": provides, "requires": requires})
+        self.find_charms_calls.append({"provides": provides, "requires": requires, "features": features})
         return self._find_result
 
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
@@ -441,12 +441,12 @@ class TestGetCharmsForEndpoint:
         )
         return domain
 
-    def _domain_with_global_endpoint(self) -> tuple[Domain, int]:
+    def _domain_with_global_endpoint(self, features: frozenset[str] = frozenset({"lxd-api"})) -> tuple[Domain, int]:
         """Domain containing a charm with a global-scope requires endpoint."""
         domain = Domain()
         domain.models[ModelRef(name="m")] = DomainModel(
             arch="amd64",
-            features=frozenset({"lxd-api"}),
+            features=features,
             juju_version=_JUJU,
             applications={"app": DomainApplication(charm="app")},
         )
@@ -635,6 +635,15 @@ class TestGetCharmsForEndpoint:
         # THEN results are ordered by descending priority, with same-priority
         # candidates ("mid-a", "mid-b") broken deterministically by name ascending
         assert results == ["high", "mid-a", "mid-b", "low"]
+
+    @pytest.mark.parametrize("features", [frozenset({"lxd-api", "s3-api"}), frozenset({"k8s-api", "vault-api"})])
+    def test_candidate_search_receives_model_features(self, features: frozenset[str]) -> None:
+        domain, charm_id = self._domain_with_global_endpoint(features)
+        fake = _FakeCharmhubClient(find_result=set())
+
+        BundleBuilder(charmhub_client=fake)._get_charms_for_endpoint(charm_id, "db", domain, ModelRef(name="m"))
+
+        assert fake.find_charms_calls == [{"provides": "pgsql", "requires": None, "features": features}]
 
 
 def _make_charm_variant(revision: int, priority: float) -> Charm:
