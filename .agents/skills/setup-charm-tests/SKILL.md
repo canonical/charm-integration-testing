@@ -127,7 +127,7 @@ Check access to the pinned source repository, then rerun the shared setup:
 
 ```bash
 git ls-remote https://github.com/canonical/juju-k8s-crashdump.git HEAD
-mise run setup -- --group integration
+mise -C "$CHARM_QA_ROOT" run setup -- --group integration
 ```
 
 ### Problem: "kubeconfig not found"
@@ -147,8 +147,8 @@ ls -la "$HOME/.kube/config"
 Rerun the shared setup and verify the mise-managed executable:
 
 ```bash
-mise run setup -- --group integration
-mise exec -- juju-crashdump --help
+mise -C "$CHARM_QA_ROOT" run setup -- --group integration
+mise -C "$CHARM_QA_ROOT" exec -- juju-crashdump --help
 ```
 
 ### Problem: "Controller bootstrap timeout"
