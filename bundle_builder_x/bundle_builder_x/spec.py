@@ -12,9 +12,6 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .features import feature_value
-from .juju_version import JujuVersion
-
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
 
@@ -107,29 +104,21 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
-        legacy_fields = self.model_fields_set.intersection({"arch", "platform", "juju"})
-        if self.features is not None and legacy_fields:
-            raise ValueError("features cannot be combined with arch, platform, or juju")
+        if "platform" in self.model_fields_set:
+            if "features" in self.model_fields_set:
+                raise ValueError("features cannot be combined with platform")
+            warnings.warn(
+                "ModelSpec platform is deprecated; use k8s-api, lxd-api, or o7k-api in features instead",
+                DeprecationWarning,
+                stacklevel=3,
+            )
         if self.features is None:
-            replacements = {
-                "platform": "a substrate feature (k8s-api, lxd-api, or o7k-api)",
-                "arch": "arch=<arch>",
-                "juju": "juju=<version>",
-            }
-            for field in sorted(legacy_fields):
-                warnings.warn(
-                    f"ModelSpec {field} is deprecated; use {replacements[field]} in features instead",
-                    DeprecationWarning,
-                    stacklevel=3,
-                )
             return self
+        if any(not feature.strip() or "=" in feature or feature == "juju" for feature in self.features):
+            raise ValueError("features must contain only non-empty capability names, excluding juju")
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
-        for key in ("arch", "juju"):
-            value = feature_value(self.features, key)
-            if key == "juju":
-                JujuVersion.parse(value)
         return self
 
     @property
@@ -137,18 +126,6 @@ class ModelSpec(BaseModel):
         if self.features is None:
             return self.platform
         return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
-
-    @property
-    def effective_arch(self) -> str:
-        if self.features is None:
-            return self.arch
-        return feature_value(self.features, "arch")
-
-    @property
-    def effective_juju(self) -> str:
-        if self.features is None:
-            return self.juju
-        return feature_value(self.features, "juju")
 
     @property
     def key(self) -> str:

@@ -781,7 +781,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_arch=target_arch,
                 platform=target_platform,
                 juju_version=bundle_juju_version,
-                features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                features=_legacy_offered_features(target_platform),
                 charm_track=resolved_channel.track,
                 charm_risk=resolved_channel.risk,
                 charm_branch=resolved_channel.branch or None,

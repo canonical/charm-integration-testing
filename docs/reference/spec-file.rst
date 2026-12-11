@@ -4,8 +4,8 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
-The Python ``Bundle.required_features`` attribute reports the model's architecture,
-Juju version and features required by selected charms, including dependencies.
+The Python ``Bundle.required_features`` attribute reports features required by
+selected charms, including dependencies.
 Substrate features are reported only when required by charm assumptions. Offered
 features that are not needed are omitted.
 
@@ -16,7 +16,9 @@ Structure
 
    models:
      - name: my-model
-       features: [k8s-api, arch=amd64, juju=3.6.29]
+       features: [k8s-api, s3-api]
+       arch: amd64
+       juju: 3.6.29
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -74,18 +76,18 @@ Model
    * - ``arch``
      - no
      - ``amd64``
-     - Deprecated. Use ``arch=<arch>`` in ``features``.
+     - Target architecture.
    * - ``juju``
      - no
      - ``3/stable``
-     - Deprecated. Use ``juju=<version>`` in ``features``.
+     - Juju version or snap channel.
    * - ``features``
      - no
      - --
      - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. Combining ``features`` with explicit
-       ``platform``, ``arch``, or ``juju`` is an error.
+       ``lxd-api``, or ``o7k-api``. Entries are plain capability names; ``juju``
+       and valued features are not allowed. Combining ``features`` with explicit
+       ``platform`` is an error.
    * - ``controller``
      - no
      - --

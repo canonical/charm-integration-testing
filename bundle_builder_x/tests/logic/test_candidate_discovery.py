@@ -57,20 +57,21 @@ def test_required_features_minimize_across_selected_charms() -> None:
         models=[
             ModelSpec(
                 name="target",
+                juju="3.6.4",
                 applications={"worker": AppSpec(charm="worker"), "storage": AppSpec(charm="storage")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "metrics-api"}),
+                features=frozenset({"k8s-api", "s3-api", "metrics-api"}),
             )
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker, storage)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4", "s3-api"})
+    assert bundle.required_features == frozenset({"s3-api"})
 
 
 def test_required_features_reuses_mandatory_model_features() -> None:
     worker = make_charm("worker").model_copy(
         update={
             "assumes": CharmAssumesEntry(
-                any_of=frozenset({CharmAssumesEntry(feature="juju=3.6.4"), CharmAssumesEntry(feature="aaa-api")})
+                any_of=frozenset({CharmAssumesEntry(feature="juju"), CharmAssumesEntry(feature="aaa-api")})
             )
         }
     )
@@ -78,29 +79,30 @@ def test_required_features_reuses_mandatory_model_features() -> None:
         models=[
             ModelSpec(
                 name="target",
+                juju="3.6.4",
                 applications={"worker": AppSpec(charm="worker")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "aaa-api"}),
+                features=frozenset({"k8s-api", "aaa-api"}),
             )
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset({"arch=amd64", "juju=3.6.4"})
+    assert bundle.required_features == frozenset()
 
 
-@pytest.mark.parametrize("version", ["3.6", "3.6.21-genericlinux-amd64"])
-def test_required_features_use_offered_values_not_unrelated_offered_values(version: str) -> None:
+def test_required_features_exclude_unrelated_offered_features() -> None:
     worker = make_charm("worker")
     spec = SpecFile(
         models=[
             ModelSpec(
                 name="target",
+                juju="3.6",
                 applications={"worker": AppSpec(charm="worker")},
-                features=frozenset({"k8s-api", "arch=amd64", f"juju={version}", "region=example"}),
+                features=frozenset({"k8s-api", "metrics-api"}),
             )
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset({"arch=amd64", f"juju={version}"})
+    assert bundle.required_features == frozenset()
 
 
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
@@ -130,13 +132,15 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
         models=[
             ModelSpec(
                 name="target",
+                juju="3.6.4",
                 applications={"worker": AppSpec(charm="worker")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "unsupported-example"}),
+                features=frozenset({"k8s-api", "s3-api", "unsupported-example"}),
             ),
             ModelSpec(
                 name="neighbor",
+                juju="3.6.4",
                 applications={"neighbor": AppSpec(charm="neighbor")},
-                features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+                features=frozenset({"lxd-api", "s3-api"}),
             ),
         ]
     )
@@ -145,10 +149,8 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
     bundles = {bundle.model: bundle for bundle in solution.bundles}
 
     assert {app.charm.name for app in bundles["target"].applications.values()} == {"worker", "storage"}
-    assert bundles["target"].required_features == frozenset(
-        {"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "unsupported-example", "juju"}
-    )
-    assert bundles["neighbor"].required_features == frozenset({"arch=amd64", "juju=3.6.4"})
+    assert bundles["target"].required_features == frozenset({"k8s-api", "s3-api", "unsupported-example"})
+    assert bundles["neighbor"].required_features == frozenset()
 
 
 @pytest.mark.parametrize(
@@ -169,18 +171,23 @@ def test_offering_more_services_never_breaks_a_successful_build(extra_features: 
         endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")},
     ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
     builder = BundleBuilder(_FeatureCatalog(worker, storage))
-    base = frozenset({"k8s-api", "arch=amd64", "juju=3.6.4"})
+    base = frozenset({"k8s-api"})
 
     spec = SpecFile(
         models=[
-            ModelSpec(name="target", applications={"worker": AppSpec(charm="worker")}, features=base | extra_features)
+            ModelSpec(
+                name="target",
+                juju="3.6.4",
+                applications={"worker": AppSpec(charm="worker")},
+                features=base | extra_features,
+            )
         ]
     )
     if not succeeds:
         with pytest.raises(UncompletableBundleError):
             builder.build(spec)
     else:
-        assert builder.build(spec).bundles[0].required_features == frozenset({"arch=amd64", "juju=3.6.4", "s3-api"})
+        assert builder.build(spec).bundles[0].required_features == frozenset({"s3-api"})
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])

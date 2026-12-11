@@ -159,48 +159,37 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    @pytest.mark.parametrize("field", ["arch", "platform", "juju"])
-    def test_features_cannot_be_combined_with_legacy_fields(self, field: str) -> None:
+    def test_features_cannot_be_combined_with_platform(self) -> None:
         with pytest.raises(ValueError, match="features cannot be combined"):
             ModelSpec.model_validate(
                 {
                     "applications": {"app": {"charm": "c"}},
-                    "features": {"k8s-api", "arch=amd64", "juju=3.6.4"},
-                    field: {"arch": "amd64", "platform": "kubernetes", "juju": "3/stable"}[field],
+                    "features": {"k8s-api"},
+                    "platform": "kubernetes",
                 }
             )
 
-    @pytest.mark.parametrize(
-        ("field", "value", "replacement"),
-        [
-            ("platform", "kubernetes", "k8s-api"),
-            ("arch", "amd64", "arch=<arch>"),
-            ("juju", "3/stable", "juju=<version>"),
-        ],
-    )
-    def test_explicit_legacy_fields_warn(self, field: str, value: str, replacement: str) -> None:
-        with pytest.warns(DeprecationWarning, match=replacement):
-            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, field: value})
+    def test_explicit_platform_warns(self) -> None:
+        with pytest.warns(DeprecationWarning, match="k8s-api"):
+            ModelSpec(applications={"app": AppSpec(charm="c")}, platform="kubernetes")
 
     def test_implicit_legacy_defaults_do_not_warn(self) -> None:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", DeprecationWarning)
             spec = ModelSpec(applications={"app": AppSpec(charm="c")})
-            assert (spec.effective_platform, spec.effective_arch, spec.effective_juju) == (
-                "kubernetes",
-                "amd64",
-                "3/stable",
-            )
+            assert (spec.effective_platform, spec.arch, spec.juju) == ("kubernetes", "amd64", "3/stable")
         assert not caught
 
     @pytest.mark.parametrize(
         "features",
         [
-            {"arch=amd64", "juju=3.6.4"},
-            {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
+            set(),
+            {"k8s-api", "lxd-api"},
+            {"k8s-api", "arch=amd64"},
             {"k8s-api", "juju=3.6.4"},
-            {"k8s-api", "arch=amd64", "juju=3/stable"},
-            {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
+            {"k8s-api", "juju"},
+            {"k8s-api", ""},
+            {"k8s-api", "  "},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:

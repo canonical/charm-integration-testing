@@ -17,7 +17,7 @@ def test_selected(target_resolved_charm: Any, charmhub_client: Any) -> None:
     assert charmhub_client.last_risk == expected["risk"]
     assert charmhub_client.last_platform == "machine"
     assert charmhub_client.last_juju_version == JujuVersion.parse("3.6.29")
-    assert charmhub_client.last_features == {"lxd-api", "arch=amd64", "juju=3.6.29", "juju", "s3-api"}
+    assert charmhub_client.last_features == {"lxd-api", "s3-api"}
 
 
 def test_restore(target_resolved_charm_for_refresh: Any) -> None:

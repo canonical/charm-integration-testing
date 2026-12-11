@@ -334,6 +334,8 @@ class CharmhubClient:
             return charm
         if features is None:
             features = _PLATFORM_FEATURES.get(platform or "", frozenset(["juju"]))
+        else:
+            features = features | {"juju"}
         if not charm.assumes.satisfied_by(juju_version, features):
             raise AssumesMismatchError(
                 request=request,
