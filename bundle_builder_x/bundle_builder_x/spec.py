@@ -114,8 +114,13 @@ class ModelSpec(BaseModel):
             )
         if self.features is None:
             return self
-        if any(not feature.strip() or "=" in feature or feature == "juju" for feature in self.features):
-            raise ValueError("features must contain only non-empty capability names, excluding juju")
+        if any(
+            not feature or feature != feature.strip() or "=" in feature or feature == "juju"
+            for feature in self.features
+        ):
+            raise ValueError(
+                "features must contain only non-empty capability names without surrounding whitespace, excluding juju"
+            )
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
