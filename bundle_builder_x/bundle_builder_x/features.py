@@ -1,38 +1,16 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-from .juju_version import JujuVersion
+"""Validation and interpretation of model capabilities."""
 
 _SUBSTRATES = frozenset({"k8s-api", "lxd-api", "o7k-api"})
 
 
-def valued_feature(key: str, value: str) -> str:
-    """Format a feature with a value."""
-    return f"{key}={value}"
-
-
-def feature_value(features: frozenset[str], key: str) -> str:
-    """Return the single non-empty value for a feature key."""
-    prefix = f"{key}="
-    values = [feature.removeprefix(prefix) for feature in features if feature.startswith(prefix)]
-    if len(values) != 1 or not values[0]:
-        raise ValueError(f"features must contain exactly one non-empty {key}= value")
-    return values[0]
-
-
-def validate_model_features(features: frozenset[str], *, allow_channel: bool = False) -> tuple[str, str, str]:
-    """Validate a role's features and return its substrate, architecture and Juju input."""
+def substrate_platform(features: frozenset[str]) -> str:
+    """Validate offered capabilities and return their substrate platform."""
+    if any(not feature.strip() or "=" in feature or feature == "juju" for feature in features):
+        raise ValueError("features must contain only non-empty capability names, excluding juju")
     substrates = features.intersection(_SUBSTRATES)
     if len(substrates) != 1:
         raise ValueError("features must contain exactly one substrate")
-    arch = feature_value(features, "arch")
-    juju = feature_value(features, "juju")
-    if not (allow_channel and "/" in juju):
-        JujuVersion.parse(juju)
-    return "kubernetes" if "k8s-api" in features else "machine", arch, juju
-
-
-def model_features(features: frozenset[str]) -> tuple[str, str, JujuVersion]:
-    """Return a role's platform, architecture and resolved Juju version."""
-    platform, arch, juju = validate_model_features(features)
-    return platform, arch, JujuVersion.parse(juju)
+    return "kubernetes" if "k8s-api" in features else "machine"

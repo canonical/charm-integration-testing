@@ -58,7 +58,8 @@ def test_purely_local_mesh_companion_is_rejected(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                         "exporter2": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
@@ -105,7 +106,8 @@ def test_matching_external_cmr_mesh_companion_is_accepted_and_shares_one_offer(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                     },

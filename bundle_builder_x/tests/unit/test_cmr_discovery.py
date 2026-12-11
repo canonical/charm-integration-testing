@@ -52,11 +52,15 @@ class TestSolverDiscoversCMR:
         domain = _make_domain(
             {
                 ModelRef(name="k8s"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    features=frozenset({"k8s-api"}),
+                    juju_version=_JUJU,
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
-                    features=frozenset({"lxd-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    features=frozenset({"lxd-api"}),
+                    juju_version=_JUJU,
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
             }
@@ -101,11 +105,15 @@ class TestSolverDiscoversCMR:
         domain = _make_domain(
             {
                 ModelRef(name="k8s"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={"proxy": DomainApplication(charm="pgbouncer")},
                 ),
                 ModelRef(name="machine"): DomainModel(
-                    features=frozenset({"lxd-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"lxd-api"}),
                     applications={"pg": DomainApplication(charm="postgresql")},
                 ),
             }
@@ -157,14 +165,18 @@ class TestSolverDiscoversCMR:
         domain = _make_domain(
             {
                 ModelRef(name="m1"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "pg": DomainApplication(charm="postgresql"),
                         "proxy": DomainApplication(charm="pgbouncer"),
                     },
                 ),
                 ModelRef(name="m2"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={"other": DomainApplication(charm="other-charm")},
                 ),
             }

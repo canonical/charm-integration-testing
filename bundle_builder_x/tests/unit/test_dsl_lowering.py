@@ -49,7 +49,9 @@ def test_reachable_set_converges_across_all_proxy_charms() -> None:
     domain = Domain(
         models={
             _MODEL: DomainModel(
-                features=frozenset({"k8s-api", "arch=amd64", f"juju={JujuVersion(major=3, minor=6, patch=0)}"}),
+                arch="amd64",
+                features=frozenset({"k8s-api"}),
+                juju_version=JujuVersion(major=3, minor=6, patch=0),
             )
         }
     )

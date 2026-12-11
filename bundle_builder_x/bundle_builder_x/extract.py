@@ -223,14 +223,9 @@ def _extract_single_model(
             )
         )
 
-    # Selected releases are pinned to this architecture and checked against this Juju version.
-    mandatory_features = frozenset(
-        valued_feature(key, feature_value(mc.offered_features, key)) for key in ("arch", "juju")
-    )
     required_features = CharmAssumesEntry(
         all_of=frozenset(application.charm.assumes for application in applications.values())
-    ).required_features(mc.juju_version, mc.offered_features, mandatory_features)
-    required_features |= mandatory_features
+    ).required_features(mc.juju_version, mc.offered_features | {"juju"}, frozenset({"juju"})) - {"juju"}
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,

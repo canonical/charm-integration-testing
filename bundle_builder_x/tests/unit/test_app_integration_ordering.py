@@ -79,7 +79,9 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "provider-app": DomainApplication(charm="my-charm"),
                         "requirer-app": DomainApplication(charm="my-charm"),
@@ -129,7 +131,9 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "hub": DomainApplication(charm="hub-charm"),
                         "leaf": DomainApplication(charm="leaf-charm"),
@@ -176,7 +180,9 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "master": DomainApplication(charm="node-k8s"),
                         "worker-a": DomainApplication(charm="node-k8s"),
@@ -245,7 +251,9 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),
                         "app-beta": DomainApplication(charm="receiver"),
@@ -305,7 +313,9 @@ class TestAppIntegrationOrderingConstraint:
         domain = _make_domain(
             {
                 ModelRef(name="m"): DomainModel(
-                    features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+                    arch="amd64",
+                    juju_version=_JUJU,
+                    features=frozenset({"k8s-api"}),
                     applications={
                         "app-alpha": DomainApplication(charm="sender"),
                         "app-beta": DomainApplication(charm="receiver"),

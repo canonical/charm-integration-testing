@@ -11,7 +11,7 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .features import validate_model_features
+from .features import substrate_platform
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -92,7 +92,9 @@ class ModelSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
-    features: frozenset[str] | None = None
+    arch: str = "amd64"
+    juju: str = "3/stable"
+    features: frozenset[str]
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -100,9 +102,7 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
-        if self.features is None:
-            return self
-        validate_model_features(self.features, allow_channel=True)
+        substrate_platform(self.features)
         return self
 
     @property

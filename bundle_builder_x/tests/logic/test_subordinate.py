@@ -221,12 +221,14 @@ class TestSubordinateCrossModelBlocked:
             models=[
                 ModelSpec(
                     name="model-a",
-                    features=frozenset({"lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
+                    features=frozenset({"lxd-api"}),
+                    juju=JUJU_VERSION,
                     applications={"ubuntu": AppSpec(charm="ubuntu")},
                 ),
                 ModelSpec(
                     name="model-b",
-                    features=frozenset({"lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
+                    features=frozenset({"lxd-api"}),
+                    juju=JUJU_VERSION,
                     applications={"nrpe": AppSpec(charm="nrpe")},
                 ),
             ],

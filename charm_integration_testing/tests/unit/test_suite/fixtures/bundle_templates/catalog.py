@@ -19,8 +19,11 @@ from bundle_builder_x import (
     SpecFile,
     UnexpectedStoreResponseError,
 )
+from bundle_builder_x import (
+    JujuVersion as BundleJujuVersion,
+)
 from bundle_builder_x.charm import CharmAssumesEntry, EndpointScope
-from bundle_builder_x.features import model_features
+from bundle_builder_x.features import substrate_platform
 
 __all__ = ["CharmChannel", "UnexpectedStoreResponseError"]
 
@@ -90,14 +93,16 @@ class Catalog(CharmhubClient):
     def charm_from_store(
         self,
         charm_name: str,
-        features: frozenset[str],
+        ubuntu_arch: str,
+        juju_version: BundleJujuVersion | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
         ubuntu_version: str | None = None,
         charm_branch: str | None = None,
     ) -> Charm:
-        platform, ubuntu_arch, juju_version = model_features(features)
+        platform = substrate_platform(features) if features is not None else None
         self.last_platform = platform
         self.last_juju_version = juju_version
         self.last_features = features
@@ -131,7 +136,9 @@ class Catalog(CharmhubClient):
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
         return sorted({c.channel for c in self.charms if c.name == charm_name})
 
-    def find_charms(self, provides: str | None = None, requires: str | None = None) -> set[str]:
+    def find_charms(
+        self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
+    ) -> set[str]:
         return set()
 
 

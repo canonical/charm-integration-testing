@@ -42,7 +42,9 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint] | None = None) ->
 SPEC_YAML = """\
 models:
   - name: k8s-model
-    features: [k8s-api, arch=amd64, juju=3.6.1]
+    arch: amd64
+    features: [k8s-api]
+    juju: "3.6.1"
     applications:
       webapp:
         charm: my-webapp
@@ -61,7 +63,9 @@ models:
         offer_name: postgresql-db-offer
 
   - name: machine-model
-    features: [lxd-api, arch=amd64, juju=3.6.1]
+    arch: amd64
+    features: [lxd-api]
+    juju: "3.6.1"
     controller: lxd-controller
     admin: admin
     applications:

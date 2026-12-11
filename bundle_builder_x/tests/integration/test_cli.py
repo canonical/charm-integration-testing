@@ -18,7 +18,8 @@ def test_cli_writes_bundle_output(tmp_path: Path) -> None:
                 "models": [
                     {
                         "name": "test-model",
-                        "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                        "juju": "3.6.29",
+                        "features": ["k8s-api", "s3-api"],
                         "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                     }
                 ]
@@ -62,7 +63,8 @@ def test_cli_writes_mermaid_output(tmp_path: Path) -> None:
                 "models": [
                     {
                         "name": "test-model",
-                        "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                        "juju": "3.6.29",
+                        "features": ["k8s-api", "s3-api"],
                         "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                     }
                 ]

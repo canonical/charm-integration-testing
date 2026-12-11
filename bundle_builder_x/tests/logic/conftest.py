@@ -46,7 +46,9 @@ class CharmhubClientStub(CharmhubClient):
     def charm_from_store(
         self,
         charm_name: str,
-        features: frozenset[str],
+        ubuntu_arch: str,
+        juju_version: JujuVersion | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
@@ -85,6 +87,7 @@ class CharmhubClientStub(CharmhubClient):
         self,
         provides: str | None = None,
         requires: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> set[str]:
         result: set[str] = set()
         for charms in self._by_name.values():
@@ -110,7 +113,9 @@ class StrictChannelCatalog(CharmhubClientStub):
     def charm_from_store(
         self,
         charm_name: str,
-        features: frozenset[str],
+        ubuntu_arch: str,
+        juju_version: JujuVersion | None = None,
+        features: frozenset[str] | None = None,
         charm_track: str | None = None,
         charm_risk: str | None = None,
         charm_revision: int | None = None,
@@ -176,9 +181,8 @@ def build_single_model(
                 name="default",
                 applications=applications,
                 integrations=integrations or [],
-                features=frozenset(
-                    {"k8s-api" if platform == "kubernetes" else "lxd-api", "arch=amd64", f"juju={JUJU_VERSION}"}
-                ),
+                juju=JUJU_VERSION,
+                features=frozenset({"k8s-api" if platform == "kubernetes" else "lxd-api"}),
             )
         ]
     )

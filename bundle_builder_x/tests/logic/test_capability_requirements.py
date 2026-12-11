@@ -264,7 +264,8 @@ class TestFeatureCoherenceCrossModelConsistency:
                     ModelSpec(
                         name="target",
                         controller="k8s",
-                        features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
+                        features=frozenset({"k8s-api"}),
+                        juju=JUJU_VERSION,
                         applications={"requirer": AppSpec(charm="requirer-app")},
                         integrations=[
                             IntegrationSpec(
@@ -281,7 +282,8 @@ class TestFeatureCoherenceCrossModelConsistency:
                     ModelSpec(
                         name="neighbor",
                         controller="k8s",
-                        features=frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"}),
+                        features=frozenset({"k8s-api"}),
+                        juju=JUJU_VERSION,
                         applications={"provider": AppSpec(charm="provider-app")},
                     ),
                 ],

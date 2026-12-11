@@ -88,10 +88,11 @@ class IstioMeshExtension(JujuExtension):
             return
         arch = self.juju.model_architecture(model)
         version = self.juju.version(model)
-        # Temporary until offered features are supplied by the run plan (#1431).
         charm = self.charmhub_client.charm_from_store(
             charm_name=ISTIO_CONTROL_PLANE_CHARM,
-            features=legacy_offered_features("kubernetes", arch, version),
+            ubuntu_arch=arch,
+            juju_version=BundleJujuVersion.parse(str(version)),
+            features=legacy_offered_features("kubernetes"),
         )
         try:
             self.juju.deploy_application(

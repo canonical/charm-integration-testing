@@ -28,7 +28,7 @@ from .charmhub_http import (
     UnparsableCharmException,
 )
 from .constraints_dsl import AnyExpr, DSLType, parse_constraint
-from .features import model_features
+from .features import substrate_platform
 from .juju_version import JujuVersion
 from .overrides import CharmEndpointOverrides, OverridesClient
 from .release_errors import (
@@ -118,6 +118,54 @@ class CharmhubClient:
             charm_revision=charm_revision,
             ubuntu_version=ubuntu_version,
             charm_branch=charm_branch,
+        )
+
+    def _charm_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        juju_version: JujuVersion,
+        features: frozenset[str],
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        return self._charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            juju_version,
+            substrate_platform(features),
+            charm_track,
+            charm_risk,
+            charm_revision,
+            ubuntu_version,
+            charm_branch,
+            features,
+        )
+
+    def charm_metadata_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+    ) -> Charm:
+        return self._charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            None,
+            None,
+            charm_track,
+            charm_risk,
+            charm_revision,
+            ubuntu_version,
+            charm_branch,
+            None,
         )
 
     def _charm_from_store(
@@ -234,8 +282,12 @@ class CharmhubClient:
             self.timeline.off(token)
         return result
 
-    def find_charms(self, provides: str | None = None, requires: str | None = None) -> set[str]:
+    def find_charms(
+        self, provides: str | None = None, requires: str | None = None, features: frozenset[str] | None = None
+    ) -> set[str]:
         """Find interface candidates; release lookup checks their assumptions later."""
+        if features is not None:
+            substrate_platform(features)
         # juju-info is implicitly provided by every machine charm and is never declared
         # explicitly in most charm metadata. The charmhub find API returns 0 results for
         # provides=juju-info because principals don't publish that endpoint.
@@ -243,7 +295,7 @@ class CharmhubClient:
         # Note: the natural optimisation would be to filter find results by subordinate=True
         # when looking for subordinates, but that field is broken in the find endpoint -
         # see LP#2140485 (default-release.revision.subordinate not returned by find).
-        if provides == JUJU_INFO_INTERFACE:
+        if provides == JUJU_INFO_INTERFACE and (features is None or "k8s-api" not in features):
             provides = None
 
         key = f"find/{provides or ''}/{requires or ''}"
@@ -333,6 +385,7 @@ class CharmhubClient:
             return charm
         if not features:
             raise ValueError("non-empty features must be supplied when checking environment compatibility")
+        features = features | {"juju"}
         if not charm.assumes.satisfied_by(juju_version, features):
             raise AssumesMismatchError(
                 request=request,

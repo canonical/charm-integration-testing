@@ -114,7 +114,11 @@ class DomainBuilder:
     Owns the full spec-to-domain translation.
     """
 
-    def __init__(self, snapstore_client: SnapstoreClient) -> None:
+    def __init__(
+        self,
+        snapstore_client: SnapstoreClient,
+        logger: logging.Logger = logging.getLogger(__name__),
+    ) -> None:
         self._snapstore = snapstore_client
 
     def build(self, spec: SpecFile) -> Domain:
@@ -135,7 +139,9 @@ class DomainBuilder:
             }
             model_features(features)
             domain.models[model_ref] = DomainModel(
-                features=features,
+                arch=model_spec.arch,
+                juju_version=self._resolve_juju_version(model_spec.juju),
+                features=model_spec.features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

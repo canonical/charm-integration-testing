@@ -84,6 +84,9 @@ from bundle_builder_x import (
     UnresolvedIntegrationDiagnostic,
     leaf_release_errors,
 )
+from bundle_builder_x import (
+    JujuVersion as BundleJujuVersion,
+)
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
 from test_suite.fixtures.run_spec import AnyRunSpec, LockedRunSpec, substrate_platform
@@ -766,7 +769,9 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
         try:
             charmhub_client.charm_from_store(
                 charm_name=target_charm,
-                features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                ubuntu_arch=target_arch,
+                juju_version=bundle_juju_version,
+                features=_legacy_offered_features(target_platform),
                 charm_track=resolved_channel.track,
                 charm_risk=resolved_channel.risk,
                 charm_branch=resolved_channel.branch or None,

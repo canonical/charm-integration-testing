@@ -26,7 +26,8 @@ def test_independent_charm_produces_minimal_bundle(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 }
             ]
@@ -57,7 +58,8 @@ def test_dependent_charm_expands_domain(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "kratos": {"charm": "kratos"},
                     },
@@ -89,7 +91,8 @@ def test_explicit_integration_appears_in_output(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "pg": {"charm": "postgresql-k8s", "channel": "14/stable"},
                         "pgbouncer": {"charm": "pgbouncer-k8s", "channel": "1/stable"},
@@ -130,12 +133,14 @@ def test_multi_model_spec_produces_separate_bundles(
             "models": [
                 {
                     "name": "model-a",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 },
                 {
                     "name": "model-b",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {"mysql": {"charm": "mysql-k8s", "channel": "8.0/stable"}},
                 },
             ]
@@ -166,7 +171,8 @@ def test_exported_yaml_is_valid(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {
                         "pg": {"charm": "postgresql-k8s", "channel": "14/stable"},
                         "pgbouncer": {"charm": "pgbouncer-k8s", "channel": "1/stable"},
@@ -213,12 +219,14 @@ def test_mermaid_export_contains_all_models(
             "models": [
                 {
                     "name": "infra",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                 },
                 {
                     "name": "app-tier",
-                    "features": ["k8s-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["k8s-api", "s3-api"],
                     "applications": {"mysql": {"charm": "mysql-k8s", "channel": "8.0/stable"}},
                 },
             ]
@@ -251,7 +259,8 @@ def test_openstack_charm_requested_directly_fails_with_clear_exception(
             "models": [
                 {
                     "name": "test-model",
-                    "features": ["lxd-api", "arch=amd64", "juju=3.6.29", "s3-api"],
+                    "juju": "3.6.29",
+                    "features": ["lxd-api", "s3-api"],
                     "applications": {"aodh": {"charm": "aodh"}},
                 }
             ]

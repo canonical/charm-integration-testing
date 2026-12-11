@@ -25,7 +25,9 @@ one. See :doc:`/reference/spec-file` for the full format. A minimal example:
 
    models:
      - name: my-app
-       features: [k8s-api, arch=amd64, juju=3.6.29, s3-api]
+       features: [k8s-api, s3-api]
+       arch: amd64
+       juju: 3.6.29
        applications:
          db:
            charm: postgresql-k8s
