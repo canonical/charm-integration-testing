@@ -5,7 +5,11 @@
 export CHARM_QA_HOME="$HOME/.local/share/charm-qa"
 export CHARM_QA_ROOT="$CHARM_QA_HOME/current"
 export PROJECT_ROOT="$CHARM_QA_ROOT"
-export UV_PROJECT_ENVIRONMENT="$CHARM_QA_ROOT/.venv"
+if [[ "$(readlink "$CHARM_QA_ROOT")" == /project ]]; then
+    export UV_PROJECT_ENVIRONMENT="$CHARM_QA_HOME/development-venv"
+else
+    export UV_PROJECT_ENVIRONMENT="$CHARM_QA_ROOT/.venv"
+fi
 export MISE_DATA_DIR="$CHARM_QA_HOME/mise"
 export MISE_CACHE_DIR="$CHARM_QA_HOME/cache/mise"
 export MISE_CONFIG_DIR="$CHARM_QA_HOME/config/mise"

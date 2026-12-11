@@ -14,17 +14,26 @@ revision="$(cat "$SDK/revision")"
 toolkit="$CHARM_QA_HOME/toolkits/$revision"
 mkdir -p "$CHARM_QA_HOME/toolkits"
 
-# Editable workspace installs need writable source, not the read-only SDK mount.
-if [[ ! -d "$toolkit" ]]; then
-    staging="$(mktemp -d "$CHARM_QA_HOME/toolkits/.prepare-XXXXXX")"
-    trap 'rm -rf -- "$staging"' EXIT
-    cp -R "$SDK/toolkit/." "$staging/"
-    mv -T "$staging" "$toolkit"
-    trap - EXIT
+if [[ "$(readlink "$CHARM_QA_HOME/current")" == /project ]]; then
+    toolkit=/project
+    [[ -f "$toolkit/mise.toml" && -x "$toolkit/mise-tasks/setup" ]] || {
+        echo "The selected development checkout is unavailable at /project." >&2
+        exit 1
+    }
+    export UV_PROJECT_ENVIRONMENT="$CHARM_QA_HOME/development-venv"
+else
+    # Editable installs need writable source, not the read-only SDK mount.
+    if [[ ! -d "$toolkit" ]]; then
+        staging="$(mktemp -d "$CHARM_QA_HOME/toolkits/.prepare-XXXXXX")"
+        trap 'rm -rf -- "$staging"' EXIT
+        cp -R "$SDK/toolkit/." "$staging/"
+        mv -T "$staging" "$toolkit"
+        trap - EXIT
+    fi
+    export UV_PROJECT_ENVIRONMENT="$toolkit/.venv"
 fi
 
 export PROJECT_ROOT="$toolkit"
-export UV_PROJECT_ENVIRONMENT="$toolkit/.venv"
 export MISE_TRUSTED_CONFIG_PATHS="$toolkit"
 cd "$toolkit"
 mise run setup -- --group development integration cloud-k8s skills
