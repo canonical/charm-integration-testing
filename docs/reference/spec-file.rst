@@ -237,7 +237,9 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api, s3-api]
+       arch: amd64
+       juju: 3.6.29
        applications:
          pg:
            charm: postgresql-k8s
