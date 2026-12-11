@@ -83,7 +83,7 @@ Model
      - ``3/stable``
      - Juju version or snap channel.
    * - ``features``
-     - yes
+     - no
      - --
      - Legacy offered Juju assumption names. Do not combine with ``platform`` or
        the capability flags. Retained for callers offering other Juju assumptions.
@@ -92,7 +92,7 @@ Model
      - --
      - Boolean capabilities offered to this model. If any flag is specified,
        exactly one substrate flag must be true. They cannot be combined with
-       ``platform`` or ``features``.
+       ``platform`` or ``features``. One substrate must be selected through flags or legacy features.
    * - ``controller``
      - no
      - --

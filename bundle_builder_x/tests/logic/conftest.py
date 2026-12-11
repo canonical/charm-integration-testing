@@ -202,7 +202,7 @@ def build_multi_model(
     spec = SpecFile(
         models=[
             model
-            if model.features is not None
+            if model.offered_features is not None
             else ModelSpec.model_validate(
                 model.model_dump(exclude={"platform", "features"})
                 | {
