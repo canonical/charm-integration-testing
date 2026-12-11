@@ -134,7 +134,7 @@ class DomainBuilder:
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.arch,
                 juju_version=self._resolve_juju_version(model_spec.juju),
-                features=model_spec.features,
+                features=model_spec.offered_features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

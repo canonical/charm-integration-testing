@@ -4,10 +4,10 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
-The Python ``Bundle.required_features`` attribute reports features required by
-selected charms, including dependencies.
-Substrate features are reported only when required by charm assumptions. Offered
-features that are not needed are omitted.
+The Python ``Bundle`` reports ``k8s_api``, ``lxd_api``, ``o7k_api``, and
+``s3_api`` when selected charms or their dependencies declare those requirements.
+A false flag means no requirement was declared, not that the service is forbidden.
+The builder cannot infer undeclared requirements.
 
 Structure
 ---------
@@ -16,7 +16,8 @@ Structure
 
    models:
      - name: my-model
-       features: [k8s-api, s3-api]
+       k8s-api: true
+       s3-api: true
        arch: amd64
        juju: 3.6.29
        controller: my-controller  # optional
@@ -78,11 +79,16 @@ Model
      - ``3/stable``
      - Juju version or snap channel.
    * - ``features``
-     - yes
+     - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``. Entries are plain capability names; ``juju``
-       and valued features are not allowed.
+     - Legacy offered Juju assumption names. Do not combine with the capability
+       flags. Retained for callers offering other Juju assumptions.
+   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
+     - no
+     - --
+     - Boolean capabilities offered to this model. If any flag is specified,
+       exactly one substrate flag must be true. They cannot be combined with
+       ``features``. One substrate must be selected through flags or legacy features.
    * - ``controller``
      - no
      - --
@@ -99,6 +105,13 @@ Model
      - no
      - ``[]``
      - List of explicit integrations.
+
+When exporting a Python ``ModelSpec``, use ``by_alias=True`` for YAML-style
+hyphenated capability names. The legacy ``Bundle.required_features`` remains
+available for callers that report other Juju assumption names.
+The former ``platform`` input is no longer accepted: replace ``kubernetes`` with
+``k8s-api: true`` and choose ``lxd-api`` or ``o7k-api`` explicitly for a machine
+model. The suite's legacy platform options continue to be adapted separately.
 
 Application
 ~~~~~~~~~~~

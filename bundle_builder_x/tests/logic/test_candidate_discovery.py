@@ -69,6 +69,29 @@ def test_required_features_minimize_across_selected_charms() -> None:
     assert bundle.required_features == frozenset({"s3-api"})
 
 
+def test_model_flags_report_only_declared_charm_requirements() -> None:
+    worker = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                juju="3.6.4",
+                applications={"worker": AppSpec(charm="worker")},
+                k8s_api=True,
+                s3_api=True,
+            )
+        ]
+    )
+
+    bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
+
+    assert bundle.s3_api is True
+    assert bundle.k8s_api is False
+    assert bundle.lxd_api is False
+    assert bundle.o7k_api is False
+    assert "s3-api" not in bundle.export()
+
+
 def test_required_features_reuses_mandatory_model_features() -> None:
     worker = make_charm("worker").model_copy(
         update={

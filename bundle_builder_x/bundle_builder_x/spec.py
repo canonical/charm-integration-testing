@@ -6,10 +6,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictBool,
+    model_serializer,
+    model_validator,
+)
 
 from .features import substrate_platform
 
@@ -89,12 +97,16 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     juju: str = "3/stable"
-    features: frozenset[str]
+    features: frozenset[str] | None = None
+    k8s_api: StrictBool | None = Field(default=None, alias="k8s-api")
+    lxd_api: StrictBool | None = Field(default=None, alias="lxd-api")
+    o7k_api: StrictBool | None = Field(default=None, alias="o7k-api")
+    s3_api: StrictBool | None = Field(default=None, alias="s3-api")
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -102,8 +114,44 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
-        substrate_platform(self.features)
+        flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
+        if self.model_fields_set & flag_fields and "features" in self.model_fields_set:
+            raise ValueError("capability flags cannot be combined with features")
+        substrate_platform(self.offered_features)
         return self
+
+    @property
+    def offered_features(self) -> frozenset[str]:
+        if self.model_fields_set & {"k8s_api", "lxd_api", "o7k_api", "s3_api"}:
+            return frozenset(
+                name
+                for name, enabled in (
+                    ("k8s-api", self.k8s_api),
+                    ("lxd-api", self.lxd_api),
+                    ("o7k-api", self.o7k_api),
+                    ("s3-api", self.s3_api),
+                )
+                if enabled
+            )
+        if self.features is None:
+            raise ValueError("model must specify capability flags or features")
+        return self.features
+
+    @model_serializer(mode="wrap")
+    def _serialize_model(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = cast(dict[str, Any], handler(self))
+        flag_fields = {"k8s_api", "lxd_api", "o7k_api", "s3_api"}
+        if self.model_fields_set & flag_fields:
+            data.pop("features", None)
+        else:
+            for name in flag_fields:
+                data.pop(name, None)
+                data.pop(name.replace("_", "-"), None)
+        return data
+
+    @property
+    def effective_platform(self) -> str:
+        return substrate_platform(self.offered_features)
 
     @property
     def key(self) -> str:
