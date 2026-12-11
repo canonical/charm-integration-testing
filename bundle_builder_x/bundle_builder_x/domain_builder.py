@@ -128,7 +128,7 @@ class DomainBuilder:
         all_models = spec.models_by_name
         domain = Domain()
         for model_spec in spec.models:
-            if model_spec.features is None:
+            if model_spec.offered_features is None:
                 raise ValueError(f"Model '{model_spec.name}' must specify offered features")
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
@@ -137,7 +137,7 @@ class DomainBuilder:
                 arch=model_spec.arch,
                 platform=model_spec.effective_platform,
                 juju_version=self._resolve_juju_version(model_spec.juju),
-                features=model_spec.features,
+                features=model_spec.offered_features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,
