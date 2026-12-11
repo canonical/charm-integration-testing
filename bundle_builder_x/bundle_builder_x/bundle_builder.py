@@ -121,7 +121,7 @@ class BundleBuilder:
         self.logger = logger
         self.timeline = (timeline if timeline is not None else NullTimeline()).child("builder")
         self.optimize_timeout = optimize_timeout
-        self._domain_builder = DomainBuilder(self.snapstore_client)
+        self._domain_builder = DomainBuilder(self.snapstore_client, logger=self.logger)
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots: dict[int, int] = {}
 
