@@ -27,6 +27,42 @@ _FIXTURES = (_TEMPLATES / "fixtures.py").read_text() + "\n"
 _CATALOG = (_TEMPLATES / "catalog.py").read_text() + "\n"
 
 
+def test_catalog_resolves_deployed_charm_without_charmhub(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(_CATALOG)
+    pytester.makepyfile("""
+        from conftest import Catalog
+        from juju import JujuApplicationInfo, JujuModelHandle
+        from juju.models import CharmChannel
+        from test_suite.fixtures.integration_spec import _resolve_deployed_charm
+
+        class JujuStub:
+            def list_applications(self, model):
+                return {
+                    "target": JujuApplicationInfo(
+                        charm="nrpe",
+                        revision=60,
+                        channel=CharmChannel(track="1", risk="stable", branch=""),
+                        base="22.04",
+                    )
+                }
+
+        def test_deployed_charm(monkeypatch):
+            catalog = Catalog(cmr=False)
+
+            def unexpected_store_lookup(*args, **kwargs):
+                raise AssertionError("Synthetic catalog must not query Charmhub")
+
+            monkeypatch.setattr(catalog, "_charm_from_store", unexpected_store_lookup)
+            charm = _resolve_deployed_charm(
+                catalog, JujuStub(), JujuModelHandle(model="test", controller="test"),
+                "target", cache={}, arch="amd64",
+            )
+            assert charm.revision == 60
+    """)
+    result = pytester.runpytest("-q")
+    result.assert_outcomes(passed=1)
+
+
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
 def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool) -> None:
     # GIVEN the default target base is incompatible with its principal
