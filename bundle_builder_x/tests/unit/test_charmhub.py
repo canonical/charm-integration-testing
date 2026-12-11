@@ -527,6 +527,8 @@ class TestCharmhubClient:
                     features=frozenset({"k8s-api"} if platform == "kubernetes" else {"lxd-api"}),
                 )
             assert exc_info.value.unmet_requirements == ("feature=unsupported-openstack",)
+            assert exc_info.value.request is not None
+            assert exc_info.value.request.platform == platform
 
         def test_charm_from_store_succeeds_without_the_sentinel_feature(self) -> None:
             # GIVEN a charm with no assumes override at all
