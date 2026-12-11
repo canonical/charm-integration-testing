@@ -31,12 +31,12 @@ continuing. Save the workspace path before running the examples:
 ```bash
 workspace="$(pwd -P)"
 mise -C "$CHARM_QA_ROOT" run test:suite -- --help
+cd "$CHARM_QA_ROOT"
 ```
 
-For the examples below, run tasks with `mise -C "$CHARM_QA_ROOT" run` and
-tools with `mise -C "$CHARM_QA_ROOT" exec --`. Resolve toolkit documentation
-from `$CHARM_QA_ROOT`, not the installed skill symlink. Replace relative
-bundle, kubeconfig and output paths with absolute workspace paths such as
+Run the examples below from the toolkit directory. Resolve toolkit documentation
+from `$CHARM_QA_ROOT`, not the installed skill symlink. Replace relative bundle,
+kubeconfig and output paths with absolute workspace paths such as
 `"$workspace/test-logs"`; tasks run from the toolkit, not the charm checkout.
 
 Use only clouds and credentials provided for this environment. Do not assume
