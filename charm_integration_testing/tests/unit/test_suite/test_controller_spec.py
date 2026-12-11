@@ -14,7 +14,7 @@ def _spec(options: dict[str, Any]) -> RunSpec:
     # Mirrors how the deprecated --same-controller and --neighbor-cloud map to a topology.
     if options.get("--same-controller"):
         return RunSpec.model_construct(topology="cross-model")
-    if options.get("--neighbor-cloud") is not None:
+    if options.get("--neighbor-cloud"):
         return RunSpec.model_construct(topology="cross-controller")
     return RunSpec.model_construct(topology="single-model")
 
@@ -319,3 +319,17 @@ def test_needs_same_controller_cloud_registration(
         )
         is expected
     )
+
+
+@pytest.mark.parametrize("options", [{}, {"--neighbor-cloud": ""}])
+def test_empty_neighbor_cloud_is_unset(options: dict[str, Any]) -> None:
+    # GIVEN the workflow forwarding an empty --neighbor-cloud (or omitting it)
+    request = _request(**options)
+    config = ConfigStub(options)
+
+    # WHEN resolving the CMR fixtures and validating the options
+    controller_spec.pytest_configure(cast(pytest.Config, config))
+
+    # THEN both are treated as a single-model run
+    assert _fixture("is_cmr_test")(request) is False
+    assert _fixture("neighbor_cloud")(request, is_cmr_test=False) is None

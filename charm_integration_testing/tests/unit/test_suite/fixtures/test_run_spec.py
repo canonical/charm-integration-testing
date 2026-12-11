@@ -256,6 +256,14 @@ def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:
     }
 
 
+def test_empty_neighbor_cloud_builds_a_single_model_spec(pytester: pytest.Pytester) -> None:
+    probed = _probe(
+        pytester, "--target-charm", "a", "--neighbor-cloud", "", "-W", "ignore::pytest.PytestDeprecationWarning"
+    )
+
+    assert probed["topology"] == "single-model"
+
+
 def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
     probed = _probe(
         pytester,
@@ -280,7 +288,9 @@ def test_deprecated_options_build_a_run_spec(pytester: pytest.Pytester) -> None:
     }
 
 
-@pytest.mark.parametrize("unset", [(), ("--target-channel", ""), ("--target-revision", "default")])
+@pytest.mark.parametrize(
+    "unset", [(), ("--target-channel", ""), ("--target-revision", "default"), ("--neighbor-cloud", "")]
+)
 def test_spec_selects_only_its_tests(tmp_path: Path, unset: tuple[str, ...]) -> None:
     result = _collect(tmp_path, *unset)
 
@@ -301,6 +311,13 @@ def test_spec_selects_only_its_tests(tmp_path: Path, unset: tuple[str, ...]) -> 
         ),
         pytest.param((), "single-model", "test_missing", "unknown tests: test_missing", id="unknown-test"),
         pytest.param((), "cross-model", "test_deploy", "requires --neighbor-cloud", id="cmr-without-neighbor-cloud"),
+        pytest.param(
+            ("--neighbor-cloud", ""),
+            "cross-model",
+            "test_deploy",
+            "requires --neighbor-cloud",
+            id="cmr-with-empty-neighbor-cloud",
+        ),
         pytest.param(
             ("--neighbor-cloud", "n"),
             "single-model",

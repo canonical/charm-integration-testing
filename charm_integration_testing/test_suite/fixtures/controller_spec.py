@@ -9,7 +9,7 @@ from juju import JujuModelHandle
 from pydantic import TypeAdapter, ValidationError
 from utils import generate_juju_name
 
-from test_suite.fixtures.run_spec import RUN_SPEC_KEY, AnyRunSpec
+from test_suite.fixtures.run_spec import RUN_SPEC_KEY, AnyRunSpec, option_or_none
 from test_suite.scheduler.states import STATES_WITHOUT_EXISTING_CONTROLLER, STATES_WITHOUT_EXISTING_MODEL, State
 
 
@@ -131,14 +131,14 @@ def _validate_current_state_options(
             current_state = State(raw_state)
         except ValueError:
             return  # Invalid value handled by scheduler plugin.
-        if current_state not in STATES_WITHOUT_EXISTING_CONTROLLER and not config.getoption(
-            "--target-controller", default=None
+        if current_state not in STATES_WITHOUT_EXISTING_CONTROLLER and not option_or_none(
+            config, "--target-controller"
         ):
             pytest.exit(
                 f"--target-controller is required when --current-state={current_state.value}.",
                 returncode=4,
             )
-        if current_state not in STATES_WITHOUT_EXISTING_MODEL and not config.getoption("--target-model", default=None):
+        if current_state not in STATES_WITHOUT_EXISTING_MODEL and not option_or_none(config, "--target-model"):
             pytest.exit(
                 f"--target-model is required when --current-state={current_state.value}.",
                 returncode=4,
@@ -161,11 +161,11 @@ def _validate_current_state_options(
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    target_controller = config.getoption("--target-controller", default=None)
-    target_model = config.getoption("--target-model", default=None)
-    neighbor_cloud = config.getoption("--neighbor-cloud", default=None)
-    neighbor_controller = config.getoption("--neighbor-controller", default=None)
-    neighbor_model = config.getoption("--neighbor-model", default=None)
+    target_controller = option_or_none(config, "--target-controller")
+    target_model = option_or_none(config, "--target-model")
+    neighbor_cloud = option_or_none(config, "--neighbor-cloud")
+    neighbor_controller = option_or_none(config, "--neighbor-controller")
+    neighbor_model = option_or_none(config, "--neighbor-model")
     same_controller = config.stash[RUN_SPEC_KEY].topology == "cross-model"
     is_cmr = neighbor_cloud is not None
 
@@ -414,7 +414,7 @@ def is_cmr_test(request: pytest.FixtureRequest) -> bool:
     (on the target controller instead of a new one); it never enables CMR by itself
     (enforced by ``pytest_configure``).
     """
-    return bool(request.config.getoption("--neighbor-cloud"))
+    return option_or_none(request.config, "--neighbor-cloud") is not None
 
 
 @pytest.fixture(scope="session")
