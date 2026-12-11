@@ -80,14 +80,34 @@ def test_default_channel_reuses_store_resolution(override: str | None) -> None:
     assert captured[0].base.channel == "24.04"
 
 
-def test_missing_published_release_requires_channel() -> None:
+@pytest.mark.parametrize("revision", [None, 42])
+def test_unknown_charm_name_defaults_to_latest_stable(tmp_path: Path, revision: int | None) -> None:
     class Store:
         def refresh(self, action: RefreshAction) -> RefreshResponse:
-            return _error_response("unpublished", "charm-not-found", "No such charm")
+            return _error_response("local-test", "name-not-found", "Name not found in the Store")
+
+    client = CharmhubClient(http_client=cast(CharmhubHttpClient, Store()), overrides_client=_StubOverridesClient({}))
+    artifact = _artifact(tmp_path / "local.charm")
+    local = client.charm_from_local(artifact, "local-test", "amd64", revision=revision)
+    assert str(local.channel) == "latest/stable"
+    assert local.revision == (revision if revision is not None else 0)
+    assert local.source_path == artifact
+
+
+@pytest.mark.parametrize("code", ["charm-not-found", "access-denied", "internal-server-error", "revision-not-found"])
+def test_other_store_errors_do_not_use_fallback(code: str) -> None:
+    class Store:
+        def refresh(self, action: RefreshAction) -> RefreshResponse:
+            return _error_response(
+                "example",
+                code,
+                "Cannot resolve release",
+                extra=RefreshResponse.Error.Extra(releases=[]) if code == "revision-not-found" else None,
+            )
 
     client = CharmhubClient(http_client=cast(CharmhubHttpClient, Store()), overrides_client=_StubOverridesClient({}))
     with pytest.raises(ValueError, match="specify --target-channel"):
-        client.resolve_local_release_context("unpublished", "amd64", "24.04")
+        client.resolve_local_release_context("example", "arm64", "24.04")
 
 
 @pytest.mark.parametrize("status", [404, 403, 503])

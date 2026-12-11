@@ -266,6 +266,9 @@ class CharmhubClient:
                 charm_name, CharmhubBase(channel=ubuntu_version, architecture=ubuntu_arch)
             )
         except ReleaseUnavailableError as exc:
+            if exc.error_code == "name-not-found":
+                # Compatibility context only; this does not identify a store release.
+                return CharmChannel.model_validate("latest/stable"), revision
             raise ValueError(message) from exc
         except HTTPError as exc:
             if exc.response is None or exc.response.status_code != 404:

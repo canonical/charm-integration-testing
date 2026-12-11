@@ -16,9 +16,34 @@ pytest_plugins = ["pytester"]
 _TEMPLATES = Path(__file__).parent / "bundle_templates"
 
 
-@pytest.mark.parametrize("damage", [None, "context", "artifact", "architecture"])
-def test_local_bundle_resume_preserves_context(pytester: pytest.Pytester, damage: str | None) -> None:
-    pytester.makeconftest(_FIXTURES + _CATALOG)
+@pytest.mark.parametrize(
+    ("damage", "omit_channel"),
+    [(None, False), ("context", False), ("artifact", False), ("architecture", False), (None, True)],
+)
+def test_local_bundle_resume_preserves_context(
+    pytester: pytest.Pytester, damage: str | None, omit_channel: bool
+) -> None:
+    conftest = (
+        _FIXTURES
+        + _CATALOG
+        + dedent("""
+        from bundle_builder_x.charmhub_http import RefreshResponse
+        from unittest.mock import Mock
+
+        @pytest.fixture(scope="session", autouse=True)
+        def configure_store(charmhub_client, request):
+            charmhub_client.http_client = Mock()
+            charmhub_client.http_client.refresh.return_value = RefreshResponse(
+                name="nrpe",
+                error=RefreshResponse.Error(code="name-not-found", message="Name not found"),
+            )
+            if request.config.getoption("--current-state") == "deployed":
+                blocked = Mock(side_effect=AssertionError("Resume must not query Charmhub"))
+                charmhub_client.charm_from_store = blocked
+                charmhub_client.http_client.refresh = blocked
+    """)
+    )
+    pytester.makeconftest(conftest)
     artifact = pytester.path / "nrpe.charm"
     with ZipFile(artifact, "w") as archive:
         archive.writestr(
@@ -26,15 +51,20 @@ def test_local_bundle_resume_preserves_context(pytester: pytest.Pytester, damage
             "name: nrpe\nrequires:\n  general-info:\n    interface: juju-info\nresources:\n  test-file:\n    type: file\n",
         )
         archive.writestr("manifest.yaml", "bases:\n- name: ubuntu\n  channel: '22.04'\n  architectures: [amd64]\n")
-    test_file = pytester.makepyfile("from test_suite.test_build_bundle import test_build_bundle")
+    test_file = pytester.makepyfile(
+        f"""
+        from test_suite.test_build_bundle import test_build_bundle
+        def test_comparison(target_downgrade_revision):
+            assert target_downgrade_revision == {None if omit_channel else 200}
+        """
+    )
     bundle = pytester.path / "saved.yaml"
     result = pytester.runpytest(
         "--target-charm",
         "nrpe",
         "--target-charm-file",
         str(artifact),
-        "--target-channel",
-        "1/stable",
+        *([] if omit_channel else ["--target-channel", "1/stable"]),
         "--target-revision",
         "42",
         "--target-resource",
@@ -61,7 +91,7 @@ def test_local_bundle_resume_preserves_context(pytester: pytest.Pytester, damage
         str(pytester.path / "bundle.mmd"),
         "-q",
     )
-    result.assert_outcomes(passed=1)
+    result.assert_outcomes(passed=2)
     context = bundle.with_suffix(".local-charm.json")
     original = bundle.read_text()
     if damage == "context":
@@ -76,23 +106,14 @@ def test_local_bundle_resume_preserves_context(pytester: pytest.Pytester, damage
             assert target.revision == 42
             assert str(target.channel) == "1/stable"
             assert target.resources["test-file"] == ["/tmp/test-data"]
-    """)
+    """).replace("1/stable", "latest/stable" if omit_channel else "1/stable")
     )
     pytester.makeconftest(
-        _FIXTURES
-        + _CATALOG
+        conftest
         + dedent("""
         @pytest.fixture(scope="session")
         def bundle_solution():
             pytest.fail("Resume must not rebuild the bundle")
-
-        @pytest.fixture(scope="session")
-        def charmhub_client(is_cmr_test):
-            client = Catalog(is_cmr_test)
-            def unexpected_lookup(*args, **kwargs):
-                pytest.fail("Resume must not look up local metadata or defaults in Charmhub")
-            client.charm_from_store = unexpected_lookup
-            return client
     """)
     )
     result = pytester.runpytest(

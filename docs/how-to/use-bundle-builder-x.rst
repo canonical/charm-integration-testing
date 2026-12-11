@@ -144,14 +144,21 @@ from the archive. For example:
 Use the name from ``metadata.yaml`` in the artifact for ``charm``. The channel
 and revision supply compatibility context for overrides and solver constraints;
 they do not identify a published version of the artifact. An omitted revision
-defaults to ``0``. An omitted channel uses the existing published-release default
-selection for the requested base and architecture. If no default can be resolved,
-specify a channel explicitly.
+defaults to ``0``. An omitted channel uses the configured override default, or
+the existing published-release default selection for the requested base and
+architecture. If Charmhub reports that the charm name is not found, the channel
+defaults to ``latest/stable`` for compatibility rules only; this does not imply
+that a published release exists. Other release-selection failures still require
+an explicit channel, and HTTP authentication or server errors are not ignored.
 
 The exported application uses the absolute path to the artifact and omits channel and
 revision. Keep the artifact available at that path. Required resources must have
 values from ``local_resources`` or the applicable overrides. The solver cannot
 replace the local artifact with a published release to satisfy a constraint.
+Use ``./``, ``../``, ``~/`` or an absolute path for file resources. These paths
+are saved as absolute paths when exporting the bundle, so changing the working
+directory when resuming does not select a different file. Image references and
+published resource revision values are preserved.
 
 Existing revision-equality constraints still apply. For example, MongoDB's
 sharding and config-server integrations require matching peer revisions as well

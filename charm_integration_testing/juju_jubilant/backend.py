@@ -15,6 +15,7 @@ import time
 import warnings
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Callable
@@ -811,7 +812,33 @@ class JubilantBackend(JujuBackend):
     ) -> None:
         if not pathlib.Path(bundle).is_file():
             raise ValueError(f"Bundle file '{bundle}' not found.")
-        self.client.model(model).deploy(charm=pathlib.Path(bundle).resolve(), trust=trust, force=force)
+        client = self.client.model(model)
+        path = pathlib.Path(bundle).resolve()
+        with ExitStack() as staging:
+            if client._juju_is_snap:
+                # Jubilant stages the YAML itself, but not the paths embedded in it.
+                documents = list(yaml.safe_load_all(path.read_text()))
+                applications = (
+                    application
+                    for document in documents
+                    for application in (document or {}).get("applications", {}).values()
+                )
+                for application in applications:
+                    local_resources = {
+                        name: value
+                        for name, value in application.get("resources", {}).items()
+                        if isinstance(value, str) and value.startswith((".", "/"))
+                    }
+                    charm, resources = staging.enter_context(
+                        client._deploy_tempdir(application.get("charm"), local_resources)
+                    )
+                    if charm is not None:
+                        application["charm"] = charm
+                    if resources:
+                        application["resources"].update(resources)
+                path = pathlib.Path(staging.enter_context(client._path_for_juju(path)))
+                path.write_text(yaml.safe_dump_all(documents))
+            client.deploy(charm=path, trust=trust, force=force)
 
         self.wait(model, lambda status: bundle_applications_integrations_exist(status, bundle), timeout=timeout)
 

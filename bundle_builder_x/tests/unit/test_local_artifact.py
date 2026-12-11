@@ -64,6 +64,8 @@ def _spec(apps: dict[str, AppSpec], integrations: list[IntegrationSpec] | None =
 def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     artifact = _artifact(Path("local.charm"), resources=True)
+    resource = tmp_path / "payload.txt"
+    resource.write_text("original resource")
     solution = BundleBuilder(_client(tmp_path)).build(
         _spec(
             {
@@ -71,7 +73,7 @@ def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, mo
                     charm="local-test",
                     local_charm=artifact,
                     channel="8.4/stable",
-                    local_resources={"data-file": "/tmp/data"},
+                    local_resources={"data-file": "./payload.txt"},
                 )
             }
         )
@@ -84,8 +86,15 @@ def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, mo
     app = yaml.safe_load(bundle.export())["applications"]["target"]
     assert app["charm"] == str(artifact.resolve())
     assert app["base"] == "ubuntu@24.04"
-    assert app["resources"] == {"data-file": "/tmp/data"}
+    assert app["resources"] == {"data-file": str(resource)}
     assert "channel" not in app and "revision" not in app
+    # Saved bundles must retain the same file when resumed from another directory.
+    resume_dir = tmp_path / "resume"
+    resume_dir.mkdir()
+    (resume_dir / "payload.txt").write_text("different resource")
+    monkeypatch.chdir(resume_dir)
+    assert Path(app["resources"]["data-file"]).read_text() == "original resource"
+    assert bundle.applications["target"].resources == {"data-file": "./payload.txt"}
 
 
 def test_resources_do_not_leak_between_local_applications(tmp_path: Path) -> None:
