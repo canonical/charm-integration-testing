@@ -21,6 +21,7 @@ from bundle_builder_x.charm import (
 )
 from bundle_builder_x.charmhub import CharmhubClient
 from bundle_builder_x.constraints_dsl import parse_constraint
+from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
 JUJU_VERSION = "3.6.0"
@@ -195,12 +196,5 @@ def build_multi_model(
     models: list[ModelSpec],
 ) -> Solution:
     """Build a multi-model bundle for testing."""
-    spec = SpecFile(
-        models=[
-            model
-            if model.features is not None
-            else model.model_copy(update={"features": frozenset({"k8s-api", "arch=amd64", f"juju={JUJU_VERSION}"})})
-            for model in models
-        ]
-    )
+    spec = SpecFile(models=models)
     return builder.build(spec)

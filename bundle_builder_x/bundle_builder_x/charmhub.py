@@ -78,51 +78,6 @@ class CharmhubClient:
     def charm_from_store(
         self,
         charm_name: str,
-        features: frozenset[str],
-        charm_track: str | None = None,
-        charm_risk: str | None = None,
-        charm_revision: int | None = None,
-        ubuntu_version: str | None = None,
-        charm_branch: str | None = None,
-    ) -> Charm:
-        platform, ubuntu_arch, juju_version = model_features(features)
-        return self._charm_from_store(
-            charm_name,
-            ubuntu_arch,
-            juju_version,
-            platform,
-            charm_track,
-            charm_risk,
-            charm_revision,
-            ubuntu_version,
-            charm_branch,
-            features | {"juju"},
-        )
-
-    def charm_metadata_from_store(
-        self,
-        charm_name: str,
-        ubuntu_arch: str,
-        charm_track: str | None = None,
-        charm_risk: str | None = None,
-        charm_revision: int | None = None,
-        ubuntu_version: str | None = None,
-        charm_branch: str | None = None,
-    ) -> Charm:
-        """Fetch charm metadata without checking environment compatibility."""
-        return self._charm_from_store(
-            charm_name,
-            ubuntu_arch,
-            charm_track=charm_track,
-            charm_risk=charm_risk,
-            charm_revision=charm_revision,
-            ubuntu_version=ubuntu_version,
-            charm_branch=charm_branch,
-        )
-
-    def _charm_from_store(
-        self,
-        charm_name: str,
         ubuntu_arch: str,
         juju_version: JujuVersion,
         features: frozenset[str],

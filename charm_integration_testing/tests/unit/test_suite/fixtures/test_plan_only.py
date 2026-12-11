@@ -131,6 +131,8 @@ class _CharmStore:
     def charm_from_store(
         self,
         charm_name: str,
+        ubuntu_arch: str,
+        juju_version: Any,
         features: frozenset[str],
         charm_track: str | None = None,
         charm_risk: str | None = None,
@@ -291,19 +293,19 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     (project.path / "environment.yaml").write_text(
         f"host: {{arch: amd64}}\ntarget: {hosted_slot}\nneighbor: {hosted_slot}\n"
     )
-    seen_models: dict[str, frozenset[str]] = {}
+    seen_models: dict[str, tuple[str, str, frozenset[str]]] = {}
 
     class Solver(_Solver):
         def build(self, spec: Any) -> Any:
             for model in spec.models:
-                seen_models[model.name] = model.features
+                seen_models[model.name] = (model.arch, model.juju, model.features)
             return super().build(spec)
 
     result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
 
     assert result.ret == 0
-    assert seen_models["target"] == frozenset({"k8s-api", "s3-api", "arch=amd64", "juju=3.6.4"})
-    assert seen_models["neighbor"] == frozenset({"lxd-api", "s3-api", "arch=amd64", "juju=3.6.4"})
+    assert seen_models["target"] == ("amd64", "3.6.4", frozenset({"k8s-api", "s3-api"}))
+    assert seen_models["neighbor"] == ("amd64", "3.6.4", frozenset({"lxd-api", "s3-api"}))
     plan = _load(output)
     assert plan.target.features == ["k8s-api"]
     assert plan.neighbor is not None and plan.neighbor.features == ["lxd-api"]

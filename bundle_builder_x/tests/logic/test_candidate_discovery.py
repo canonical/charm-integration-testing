@@ -9,7 +9,6 @@ from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleEr
 from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
 from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
-from bundle_builder_x.features import model_features
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile

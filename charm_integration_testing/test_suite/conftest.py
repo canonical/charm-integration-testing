@@ -768,6 +768,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
 
     target_base = target.ubuntu_version
     resolved_channel = target.channel
+    bundle_juju_version = BundleJujuVersion.parse(str(juju_cli_version))
 
     def supports_target_environment(revision: int) -> bool:
         try:

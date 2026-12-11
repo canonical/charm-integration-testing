@@ -74,7 +74,7 @@ class CharmhubStub:
             channel=CharmChannel.model_validate(self.channel),
             revision=1,
             ubuntu_version="24.04",
-            ubuntu_arch=next(f.removeprefix("arch=") for f in kwargs["features"] if f.startswith("arch=")),
+            ubuntu_arch=kwargs["ubuntu_arch"],
             endpoints={},
         )
 

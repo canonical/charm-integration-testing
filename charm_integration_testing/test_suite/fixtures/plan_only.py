@@ -170,6 +170,8 @@ class CharmStore(Protocol):
     def charm_from_store(
         self,
         charm_name: str,
+        ubuntu_arch: str,
+        juju_version: JujuVersion,
         features: frozenset[str],
         charm_track: str | None = None,
         charm_risk: str | None = None,
@@ -310,17 +312,18 @@ def _resolve_juju(spec: RunSpec, environment: EnvironmentSpec, releases: JujuRel
     return _JujuResolution(channel, host, target, neighbor)
 
 
-def _model_features(environment_role: RoleEnvironmentSpec, substrate: str, juju_version: str) -> frozenset[str]:
-    return frozenset(
-        {substrate, f"arch={environment_role.arch}", f"juju={juju_version}"}
-        | (set(environment_role.features) - SUBSTRATE_FEATURES)
-    )
+def _model_features(environment_role: RoleEnvironmentSpec, substrate: str) -> frozenset[str]:
+    return frozenset({substrate} | (set(environment_role.features) - SUBSTRATE_FEATURES))
 
 
 def _bundle_spec(
     spec: RunSpec,
     target_features: frozenset[str],
     neighbor_features: frozenset[str] | None,
+    target_arch: str,
+    target_juju: str,
+    neighbor_arch: str | None,
+    neighbor_juju: str | None,
 ) -> SpecFile:
     target, neighbor = spec.target, spec.neighbor
     target_name = spec.target_application or target.charm
@@ -329,7 +332,17 @@ def _bundle_spec(
         target_name: AppSpec(charm=target.charm, channel=target.channel, revision=target.revision, base=base)
     }
     if neighbor is None:
-        return SpecFile(models=[ModelSpec(name="target", features=target_features, applications=applications)])
+        return SpecFile(
+            models=[
+                ModelSpec(
+                    name="target",
+                    arch=target_arch,
+                    juju=target_juju,
+                    features=target_features,
+                    applications=applications,
+                )
+            ]
+        )
 
     neighbor_name = spec.neighbor_application or neighbor.charm
     neighbor_app = AppSpec(charm=neighbor.charm, channel=neighbor.channel, revision=neighbor.revision)
@@ -345,6 +358,8 @@ def _bundle_spec(
             models=[
                 ModelSpec(
                     name="target",
+                    arch=target_arch,
+                    juju=target_juju,
                     features=target_features,
                     applications={**applications, neighbor_name: neighbor_app},
                     integrations=[IntegrationSpec(**integration)] if has_integration else [],
@@ -353,6 +368,7 @@ def _bundle_spec(
         )
 
     assert neighbor_features is not None
+    assert neighbor_arch is not None and neighbor_juju is not None
     target_controller, neighbor_controller = (
         ("controller", "controller") if spec.topology == "cross-model" else ("target-controller", "neighbor-controller")
     )
@@ -361,6 +377,8 @@ def _bundle_spec(
             ModelSpec(
                 name="target",
                 controller=target_controller,
+                arch=target_arch,
+                juju=target_juju,
                 features=target_features,
                 applications=applications,
                 integrations=[
@@ -370,6 +388,8 @@ def _bundle_spec(
             ModelSpec(
                 name="neighbor",
                 controller=neighbor_controller,
+                arch=neighbor_arch,
+                juju=neighbor_juju,
                 features=neighbor_features,
                 applications={neighbor_name: neighbor_app},
             ),
@@ -463,7 +483,12 @@ def _test_observer_api(config: pytest.Config) -> str | None:
 
 
 def _resolve_downgrade_revision(
-    config: pytest.Config, deps: PlanDependencies, target_charm: Charm, model_features: frozenset[str]
+    config: pytest.Config,
+    deps: PlanDependencies,
+    target_charm: Charm,
+    model_arch: str,
+    juju_version: JujuVersion,
+    model_features: frozenset[str],
 ) -> int | None:
     channel = target_charm.channel
     api_url = _test_observer_api(config)
@@ -482,6 +507,8 @@ def _resolve_downgrade_revision(
         try:
             deps.charm_store.charm_from_store(
                 charm_name=target_charm.name,
+                ubuntu_arch=model_arch,
+                juju_version=juju_version,
                 features=model_features,
                 charm_track=channel.track,
                 charm_risk=channel.risk,
@@ -532,12 +559,23 @@ def build_plan(
         )
 
     juju = _resolve_juju(spec, environment, deps.juju_releases)
-    target_features = _model_features(environment.target, target_substrate, juju.target.version)
+    target_features = _model_features(environment.target, target_substrate)
     neighbor_features = None
     if neighbor_environment is not None and neighbor_substrate is not None and juju.neighbor is not None:
-        neighbor_features = _model_features(neighbor_environment, neighbor_substrate, juju.neighbor.version)
+        neighbor_features = _model_features(neighbor_environment, neighbor_substrate)
 
-    solution = _build_bundles(deps.bundle_solver, _bundle_spec(spec, target_features, neighbor_features))
+    solution = _build_bundles(
+        deps.bundle_solver,
+        _bundle_spec(
+            spec,
+            target_features,
+            neighbor_features,
+            target_arch=environment.target.arch,
+            target_juju=juju.target.version,
+            neighbor_arch=neighbor_environment.arch if neighbor_environment else None,
+            neighbor_juju=juju.neighbor.version if juju.neighbor else None,
+        ),
+    )
     target_bundle = _bundle_for(solution, "target")
     neighbor_bundle = _bundle_for(solution, "neighbor") if cross_model else None
     target_name = spec.target_application or spec.target.charm
@@ -568,7 +606,9 @@ def build_plan(
         target_role, interface = _endpoint_role(target_charm, spec.target.endpoint, target_name)
         _check_pins(spec, target_role, interface)
 
-    downgrade_revision = _resolve_downgrade_revision(config, deps, target_charm, target_features)
+    downgrade_revision = _resolve_downgrade_revision(
+        config, deps, target_charm, environment.target.arch, JujuVersion.parse(juju.target.version), target_features
+    )
 
     locked_neighbor = None
     if spec.neighbor is not None and neighbor_charm is not None and juju.neighbor is not None:

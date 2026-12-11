@@ -884,6 +884,7 @@ class BundleBuilder:
         app = model.applications[application]
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,
+            ubuntu_arch=model.arch,
             charm_track=app.channel.track if app.channel else None,
             charm_risk=app.channel.risk if app.channel else None,
             charm_revision=app.revision,

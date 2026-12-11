@@ -6,6 +6,7 @@
 This module bridges the spec (user input) and domain (solver) layers.
 """
 
+import logging
 from typing import cast
 
 from .domain import (
@@ -16,7 +17,7 @@ from .domain import (
     DomainModel,
     ModelRef,
 )
-from .features import feature_value, model_features, valued_feature
+from .juju_version import JujuVersion
 from .snapstore import SnapstoreClient
 from .spec import ModelSpec, SpecFile
 
@@ -120,24 +121,16 @@ class DomainBuilder:
         logger: logging.Logger = logging.getLogger(__name__),
     ) -> None:
         self._snapstore = snapstore_client
+        self._logger = logger
 
     def build(self, spec: SpecFile) -> Domain:
         """Convert a spec file into an initialized Z3 domain."""
         all_models = spec.models_by_name
         domain = Domain()
         for model_spec in spec.models:
-            if model_spec.features is None:
-                raise ValueError(f"Model '{model_spec.name}' must specify offered features, including juju=<version>")
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
-            juju = feature_value(model_spec.features, "juju")
-            resolved = self._snapstore.resolve_snap_version("juju", juju) if "/" in juju else juju
-            features = (model_spec.features - {valued_feature("juju", juju)}) | {
-                valued_feature("juju", resolved),
-                "juju",
-            }
-            model_features(features)
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.arch,
                 juju_version=self._resolve_juju_version(model_spec.juju),
@@ -148,3 +141,10 @@ class DomainBuilder:
                 application_integrations=integration_constraints,
             )
         return domain
+
+    def _resolve_juju_version(self, juju_str: str) -> JujuVersion:
+        if "/" in juju_str:
+            resolved = self._snapstore.resolve_snap_version("juju", juju_str)
+            self._logger.debug(f"Resolved Juju version {resolved} from channel reference '{juju_str}'")
+            return JujuVersion.parse(resolved)
+        return JujuVersion.parse(juju_str)

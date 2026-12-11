@@ -12,7 +12,7 @@ from juju import JujuModelHandle, JujuVersion
 from test_suite.conftest import istio_mesh_extension
 
 from bundle_builder_x import Charm, CharmChannel, CharmhubClient
-from bundle_builder_x.features import model_features
+from bundle_builder_x import JujuVersion as BundleJujuVersion
 
 from ..extensions.shared import JujuStub as JujuStubBase
 
@@ -28,7 +28,7 @@ class CharmhubStub:
             channel=CharmChannel.model_validate("test-track/candidate"),
             revision=1,
             ubuntu_version="24.04",
-            ubuntu_arch=model_features(kwargs["features"])[1],
+            ubuntu_arch=kwargs["ubuntu_arch"],
             endpoints={},
         )
 

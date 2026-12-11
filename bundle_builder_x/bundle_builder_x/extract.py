@@ -8,7 +8,6 @@ import z3  # type: ignore[import-untyped]
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
 from .charm import CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
-from .features import feature_value, valued_feature
 
 
 def _active_charm_integration_for_app_int(

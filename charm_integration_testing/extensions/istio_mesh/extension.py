@@ -9,6 +9,7 @@ from juju import JujuApplicationInfo, JujuBackend, JujuExtension, JujuModelHandl
 from utils.legacy_features import legacy_offered_features
 
 from bundle_builder_x import CharmhubClient
+from bundle_builder_x import JujuVersion as BundleJujuVersion
 
 # Charms that need a reconciling istio-k8s control plane to reach "active", with no Juju
 # relation to express the dependency.

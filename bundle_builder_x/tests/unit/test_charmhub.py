@@ -310,6 +310,7 @@ class TestCharmhubClient:
             with pytest.raises(CharmReleaseNotFoundException):
                 client.charm_from_store(
                     charm_name="ceph-mon",
+                    ubuntu_arch="amd64",
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk="stable",
@@ -373,6 +374,7 @@ class TestCharmhubClient:
             # WHEN fetching the charm with the branch included
             charm = client.charm_from_store(
                 charm_name="ceph-mon",
+                ubuntu_arch="amd64",
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk="stable",
@@ -391,6 +393,7 @@ class TestCharmhubClient:
             # WHEN fetching the charm with only risk and branch
             charm = client.charm_from_store(
                 charm_name="ceph-mon",
+                ubuntu_arch="amd64",
                 ubuntu_version="22.04",
                 charm_risk="stable",
                 charm_branch="feature",
@@ -411,6 +414,7 @@ class TestCharmhubClient:
             # WHEN validating the revision against that exact channel and base
             charm = client.charm_from_store(
                 charm_name="ceph-mon",
+                ubuntu_arch="amd64",
                 charm_track=None,
                 charm_risk="stable",
                 charm_branch="feature",
@@ -481,6 +485,7 @@ class TestCharmhubClient:
             with pytest.raises(CharmReleaseNotFoundException):
                 client.charm_from_store(
                     charm_name="aodh",
+                    ubuntu_arch="amd64",
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk=risk,
@@ -490,6 +495,7 @@ class TestCharmhubClient:
 
             charm = client.charm_from_store(
                 charm_name="aodh",
+                ubuntu_arch="amd64",
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk=risk,
@@ -513,6 +519,7 @@ class TestCharmhubClient:
             with pytest.raises(AssumesMismatchError, match="assumes constraints") as exc_info:
                 client.charm_from_store(
                     charm_name="aodh",
+                    ubuntu_arch="amd64",
                     ubuntu_version="22.04",
                     charm_track="latest",
                     charm_risk="stable",
@@ -528,6 +535,7 @@ class TestCharmhubClient:
             # WHEN fetching the charm for the machine platform
             charm = client.charm_from_store(
                 charm_name="aodh",
+                ubuntu_arch="amd64",
                 ubuntu_version="22.04",
                 charm_track="latest",
                 charm_risk="stable",

@@ -226,15 +226,6 @@ def test_build_uses_each_models_features() -> None:
     }
 
 
-def test_build_rejects_models_without_offered_features() -> None:
-    client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
-    spec = SpecFile(models=[ModelSpec(name="target", applications={"app": AppSpec(charm="app")})])
-
-    with pytest.raises(ValueError, match="must specify offered features"):
-        BundleBuilder(client).build(spec)
-    assert not client.charm_from_store_calls
-
-
 def _domain_with_base_mismatch() -> Domain:
     domain = Domain()
     domain.models[ModelRef(name="m")] = DomainModel(
@@ -1387,9 +1378,9 @@ class TestHandlePeerChannelMismatch:
         )
         assert domain.charms[peer_variant_id].model == peer_model_ref
 
-        # AND the charm was looked up using the peer's own model's arch (the only
-        # attribute that differs between the two models in this test)
-        assert fake.charm_from_store_calls[0]["features"] == frozenset({"k8s-api", "arch=arm64", "juju=3.6.0"})
+        # AND the charm was looked up using the peer's own model's arch and capabilities
+        assert fake.charm_from_store_calls[0]["ubuntu_arch"] == "arm64"
+        assert fake.charm_from_store_calls[0]["features"] == frozenset({"k8s-api"})
 
 
 def _domain_for_unresolved_diagnostics() -> Domain:

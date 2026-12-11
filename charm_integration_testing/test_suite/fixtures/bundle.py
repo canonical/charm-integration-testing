@@ -23,6 +23,9 @@ from bundle_builder_x import (
     SpecFile,
     UnsatisfiableBundleError,
 )
+from bundle_builder_x import (
+    JujuVersion as BundleJujuVersion,
+)
 
 from ..scheduler.states import State
 

@@ -237,17 +237,6 @@ class TestModelSpec:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
 
-    @pytest.mark.parametrize("legacy_field", ["platform", "arch", "juju"])
-    def test_rejects_legacy_role_fields(self, legacy_field: str) -> None:
-        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
-            ModelSpec.model_validate(
-                {
-                    "applications": {"app": {"charm": "c"}},
-                    "features": {"k8s-api", "arch=amd64", "juju=3.6.4"},
-                    legacy_field: "legacy",
-                }
-            )
-
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
         spec = ModelSpec(features=frozenset({"k8s-api"}), applications={"my-app": AppSpec(charm="my-charm")})
