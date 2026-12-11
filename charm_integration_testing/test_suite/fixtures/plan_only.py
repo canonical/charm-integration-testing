@@ -719,13 +719,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--target-offered-features",
         type=str,
         default=None,
-        help="Comma-separated target capabilities, including arch=<architecture>.",
+        help="Comma-separated target environment offer: arch=<architecture> plus registered capability names.",
     )
     parser.addoption(
         "--neighbor-offered-features",
         type=str,
         default=None,
-        help="Comma-separated neighbor capabilities, including arch=<architecture>.",
+        help="Comma-separated neighbor environment offer: arch=<architecture> plus registered capability names.",
     )
     parser.addoption(
         "--juju-channel",
