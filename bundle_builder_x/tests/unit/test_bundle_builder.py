@@ -844,7 +844,9 @@ def test_optimizer_omits_unneeded_optional_configs(use_descent: bool) -> None:
     domain = Domain()
     model_ref = ModelRef(name="m")
     domain.models[model_ref] = DomainModel(
-        features=frozenset({"k8s-api", "arch=amd64", f"juju={_JUJU}"}),
+        arch="amd64",
+        juju_version=_JUJU,
+        features=frozenset({"k8s-api"}),
         applications={"app": DomainApplication(charm="app")},
     )
     charm = _make_charm("app", {}).model_copy(
