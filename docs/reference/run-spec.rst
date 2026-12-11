@@ -54,8 +54,9 @@ stores it in the run logs as ``run-spec.yaml``.
 
 The suite currently consumes the target and neighbor charm, application and
 endpoint, ``topology`` and ``tests``. ``--locked`` validates a plan against its
-``origin`` but does not yet deploy its ``deployment`` bundles, and neighbor
-``channel``, ``revision`` and ``features`` and the ``--environment``
+``origin`` but does not yet deploy its ``deployment`` bundles. The ``juju`` and
+``juju_version`` fields (the suite uses the installed Juju client), neighbor
+``channel``, ``revision`` and ``features``, and the ``--environment``
 architecture and features are validated but not yet used to resolve the run;
 these are left to the planner and bundle builder work that follows ADR 0004.
 
