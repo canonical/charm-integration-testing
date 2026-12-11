@@ -181,12 +181,15 @@ or `test_plan` over 200 characters with exit `2`:
     (`"source:external"` when `--env` is omitted).
 
 **`RunSpec` extraction (`TO -> RunSpec`).** `charm-test-reporter spec --execution-id ID`
-reconstructs `RunSpec` from `charm_qa:spec:*` in `execution_metadata` when present. For pre-cutover
-SQA `integration/...` executions without `charm_qa:spec:*`, it reconstructs `RunSpec` losslessly
-from `(artefact, artefact_build, environment, test_plan)` (`environment.architecture` supplies
+reconstructs `RunSpec` from `charm_qa:spec:*` in `execution_metadata` when present. As a temporary
+fallback for pre-cutover SQA `integration/...` executions without `charm_qa:spec:*` (which were all
+created by the legacy scheduler with default application names, full-suite `tests=None`, unpinned
+neighbor release, and substrate-only features), it reconstructs that default-valued `RunSpec` from
+`(artefact, artefact_build, environment, test_plan)` (`environment.architecture` supplies
 `target.arch`, substrate tokens map back to `k8s-api` / `lxd-api` / `o7k-api`, and on
 self-integrations where `provider.charm == requirer.charm`, `target` takes the `provider` side
-deterministically). Non-CIT executions exit `2`.
+deterministically). External (`source:`), non-`integration/`, or unparseable executions without
+`charm_qa:spec:*` exit `2`.
 
 ### Unified `run-spec.yaml`, `--environment`, and `run-plan.yaml`
 
@@ -409,13 +412,17 @@ Inputs and producer workflows:
 ### Behaviour
 
 - **Execution reuse per CI attempt.** TO's `start-test` reuses an execution by `ci_link`. For
-  reporter-created executions, the default `ci_link` is the CI job attempt URL (for example GitHub's
-  `.../runs/<id>/attempts/<n>`) plus `#to-<hash12>` over
-  `(role, artefact_build, environment.name, test_plan)` (enforcing TO's 200-character limit).
-  Matrix legs in one workflow run therefore get distinct executions, retrying the reporter within
-  the same attempt reuses its execution, and a new CI attempt creates a new execution. After
-  `start-test`, the reporter verifies the returned execution's artefact, environment, test plan,
-  and any stored `charm_qa:spec:*` match the request and exits 2 on any mismatch.
+  reporter-created executions, whenever `--ci-link` (explicit or auto-detected, such as GitHub's
+  `.../runs/<id>/attempts/<n>`) has no `#` fragment, `charm-test-reporter` appends `#to-<hash12>`
+  computed over `(role, artefact_build, environment.name, test_plan, canonical_charm_qa_spec)`
+  (where `canonical_charm_qa_spec` is the sorted `(key, values)` tuple of `charm_qa:spec:*` for CIT
+  runs and empty for non-CIT runs), enforcing TO's 200-character limit. Matrix legs in one workflow
+  run or CI job (including CIT specs that share projected TO v1 columns while differing in `tests`,
+  `s3-api`, `neighbor.{channel, revision}`, or `application`) therefore get distinct executions,
+  retrying the reporter within the same attempt reuses its execution, and a new CI attempt creates a
+  new execution. After `start-test`, the reporter verifies the returned execution's artefact,
+  environment, test plan, and any stored `charm_qa:spec:*` match the request and exits 2 on any
+  mismatch.
 - **Realm validation on upload.** On `upload` and `report`, if the target execution or JUnit is a
   CIT run (`charm_qa:test_suite=charm-integration-testing` or `integration/...` test plan),
   `charm-test-reporter` validates `charm_qa:spec:*` when present in JUnit and verifies it matches
