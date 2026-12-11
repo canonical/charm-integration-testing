@@ -45,6 +45,7 @@ from bundle_builder_x import (
     UncompletableBundleError,
     UnexpectedStoreResponseError,
 )
+from bundle_builder_x.charmhub_http import UnparsableCharmException
 from bundle_builder_x.snapstore_http import DEFAULT_SNAPCRAFT_API_URL
 from test_suite.fixtures.run_spec import (
     REGISTERED_CAPABILITY_FEATURES,
@@ -436,6 +437,8 @@ def _build_bundles(solver: BundleSolver, spec: SpecFile) -> Solution:
         raise PlanRejectedError("build_bundle", str(exc), diagnostics=diagnostics) from exc
     except CharmReleaseNotFoundException as exc:
         raise PlanRejectedError("build_bundle", str(exc)) from exc
+    except UnparsableCharmException as exc:
+        raise PlanInfrastructureError(f"Charmhub metadata could not be parsed: {exc}") from exc
     except UnexpectedStoreResponseError as exc:
         if exc.error_code == "name-not-found":
             raise PlanRejectedError("build_bundle", str(exc)) from exc

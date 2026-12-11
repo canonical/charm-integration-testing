@@ -23,6 +23,7 @@ from bundle_builder_x import (
     ReleaseRequest,
     UnexpectedStoreResponseError,
 )
+from bundle_builder_x.charmhub_http import UnparsableCharmException
 
 pytest_plugins = ["pytester"]
 
@@ -491,6 +492,22 @@ def test_charmhub_network_failure_is_an_infrastructure_error(
     assert result.ret == 7
     assert _properties(root, "charm_qa:planning:failure:") == {
         "charm_qa:planning:failure:message": ["Charmhub query failed: down"]
+    }
+    assert root is not None and not list(root.iter("testcase"))
+
+
+def test_unparsable_charm_metadata_is_an_infrastructure_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project)
+    solver = _Solver(error=UnparsableCharmException("invalid charm metadata"))
+
+    result, output, root = _plan(project, monkeypatch, _dependencies(solver=solver))
+
+    assert result.ret == 7
+    assert not output.exists()
+    assert _properties(root, "charm_qa:planning:failure:") == {
+        "charm_qa:planning:failure:message": ["Charmhub metadata could not be parsed: invalid charm metadata"]
     }
     assert root is not None and not list(root.iter("testcase"))
 
