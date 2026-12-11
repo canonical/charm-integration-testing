@@ -105,7 +105,7 @@ Model
      - ``[]``
      - List of explicit integrations.
 
-When serializing a Python ``ModelSpec``, an implicit ``platform`` is omitted
+When exporting a Python ``ModelSpec``, an implicit ``platform`` is omitted
 if ``features`` was supplied; otherwise implicit ``features`` is omitted.
 These fields remain omitted even when explicitly included in the output.
 
