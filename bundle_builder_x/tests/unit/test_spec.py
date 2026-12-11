@@ -229,6 +229,8 @@ class TestModelSpec:
             {"k8s-api", "juju"},
             {"k8s-api", ""},
             {"k8s-api", "  "},
+            {"k8s-api", " s3-api"},
+            {"k8s-api", "s3-api "},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:
