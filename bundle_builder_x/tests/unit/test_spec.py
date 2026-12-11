@@ -159,15 +159,59 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    def test_features_cannot_be_combined_with_platform(self) -> None:
+    @pytest.mark.parametrize("features", [{"k8s-api"}, None])
+    def test_features_cannot_be_combined_with_platform(self, features: set[str] | None) -> None:
         with pytest.raises(ValueError, match="features cannot be combined"):
             ModelSpec.model_validate(
                 {
                     "applications": {"app": {"charm": "c"}},
-                    "features": {"k8s-api"},
+                    "features": features,
                     "platform": "kubernetes",
                 }
             )
+
+    @pytest.mark.parametrize("features", [frozenset({"k8s-api"}), None])
+    def test_features_serialization_round_trip(self, features: frozenset[str] | None) -> None:
+        spec = ModelSpec(applications={"app": AppSpec(charm="c")}, features=features)
+
+        assert "platform" not in spec.model_dump()
+        assert ModelSpec.model_validate(spec.model_dump()) == spec
+        assert ModelSpec.model_validate_json(spec.model_dump_json()) == spec
+
+    @pytest.mark.parametrize("platform", [None, "machine"])
+    def test_legacy_serialization_round_trip(self, platform: str | None) -> None:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            spec = (
+                ModelSpec(applications={"app": AppSpec(charm="c")}, platform=platform)
+                if platform is not None
+                else ModelSpec(applications={"app": AppSpec(charm="c")})
+            )
+            dumped = spec.model_dump()
+            assert dumped["platform"] == (platform or "kubernetes")
+            assert "features" not in dumped
+            assert ModelSpec.model_validate(dumped) == spec
+            assert ModelSpec.model_validate_json(spec.model_dump_json()) == spec
+
+    def test_serialization_respects_include_and_exclude(self) -> None:
+        spec = ModelSpec(applications={}, features=frozenset({"k8s-api"}))
+        assert spec.model_dump(include={"platform", "features"}) == {"features": frozenset({"k8s-api"})}
+        assert spec.model_dump(mode="json", include={"platform", "features"}) == {"features": ["k8s-api"]}
+        assert spec.model_dump(include={"platform"}) == {}
+        assert spec.model_dump(exclude={"features", "applications"})["arch"] == "amd64"
+        assert "platform" not in spec.model_dump(exclude={"features"})
+        assert ModelSpec.model_validate(spec.model_dump(exclude_unset=True)) == spec
+
+        legacy = ModelSpec(applications={})
+        assert legacy.model_dump(include={"platform", "features"}) == {"platform": "kubernetes"}
+        assert "platform" not in legacy.model_dump(exclude={"platform"})
+
+    def test_nested_model_serialization_round_trip(self) -> None:
+        spec = SpecFile(
+            models=[ModelSpec(name="model", applications={"app": AppSpec(charm="c")}, features=frozenset({"k8s-api"}))]
+        )
+        assert SpecFile.model_validate(spec.model_dump()) == spec
+        assert SpecFile.model_validate_json(spec.model_dump_json()) == spec
 
     def test_explicit_platform_warns(self) -> None:
         with pytest.warns(DeprecationWarning, match="k8s-api"):
