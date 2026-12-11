@@ -1,4 +1,4 @@
 neighbor:
   charm: {charm}
-  endpoint: {endpoint}
+{endpoint}
 {features}

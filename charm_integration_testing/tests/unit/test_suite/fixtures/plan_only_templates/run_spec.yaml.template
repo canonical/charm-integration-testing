@@ -7,9 +7,7 @@ target:
   juju: 3/stable
   base: ubuntu@22.04
   features: [k8s-api]
-  endpoint: database
-  role: provider
-  interface: postgresql_client
+{target_endpoints}
 {neighbor}
 tests:
   - test_deploy

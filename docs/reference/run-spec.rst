@@ -10,8 +10,10 @@ one of:
 * ``cross-model``: separate models share a controller.
 * ``cross-controller``: separate models use separate controllers.
 
-Both multi-model values require a neighbor and both endpoints. The suite
-currently calls either value CMR.
+Both multi-model values require a neighbor and both endpoints. In a
+single-model spec, both endpoints for a neighbor may be omitted to deploy both
+applications without an integration. If one endpoint is set, both are required.
+The suite currently calls either multi-model topology CMR.
 
 .. literalinclude:: run-spec.example.yaml
    :language: yaml
@@ -32,8 +34,9 @@ Options
 
 ``--spec FILE --locked``
    Treat the file as a resolved ``LockedRunSpec`` plan. It has the same fields
-   as a spec, all of them populated, plus ``origin``: the unresolved spec it was
-   resolved from. A plan is rejected if it does not fulfill its ``origin``.
+   as a spec, with resolved fields populated and absent optional endpoint
+   metadata left absent, plus ``origin``: the unresolved spec it was resolved
+   from. A plan is rejected if it does not fulfill its ``origin``.
    ``target.downgrade_revision`` must be present, and may be an explicit
    ``null``.
 
@@ -46,7 +49,7 @@ Options
    Resolve ``--spec`` into a ``LockedRunSpec`` written to ``FILE``, then exit
    without running tests. Exclusive with ``--locked``. ``--plan-only`` and
    ``--plan-output`` require each other. It requires ``--target-offered-features``
-   and, for multi-model topologies, ``--neighbor-offered-features``.
+   and, for multi-model specs, ``--neighbor-offered-features``.
 
 ``--target-offered-features FEATURES``
    Comma-separated target feature names and exactly one ``arch=<architecture>``,
@@ -114,11 +117,14 @@ fields filled in:
 * ``host``: local ``arch``, the ``--juju-channel`` client snap channel,
   ``juju_version`` and ``juju_revision`` resolved from the Snap Store.
 * ``target`` and ``neighbor``: the resolved ``channel``, ``revision``,
-  ``base``, role Juju channel and ``juju_version``, ``role``, ``interface``,
-  and required capability ``features`` (including bundle requirements such as
-  ``s3-api``). Each role's ``deployment`` contains a ``format: juju-bundle``
-  mapping with inline offers. The neighbor of a ``single-model`` plan has no
-  separate ``features`` or ``deployment``.
+  ``base``, role Juju channel and ``juju_version``, and required capability
+  ``features`` (including bundle requirements such as ``s3-api``). When an
+  integration is specified, ``endpoint``, ``role``, and ``interface`` are
+  resolved and checked for compatibility. A single-model neighbor without
+  endpoints has none of that metadata and is deployed without an integration.
+  Each role's ``deployment`` contains a ``format: juju-bundle`` mapping with
+  inline offers. The neighbor of a ``single-model`` plan has no separate
+  ``features`` or ``deployment``.
 * ``target.downgrade_revision``: the newest earlier revision with a passing
   deploy in Test Observer that is compatible with the environment, or an
   explicit ``null`` when Test Observer is not configured, the channel has a

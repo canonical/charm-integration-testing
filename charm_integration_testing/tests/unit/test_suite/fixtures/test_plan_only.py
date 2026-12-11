@@ -166,12 +166,20 @@ def _write_spec(
     topology: str = "single-model",
     neighbor: str | None = "data-integrator",
     neighbor_features: bool = False,
+    endpoints: bool = True,
 ) -> None:
     neighbor_yaml = ""
+    target_endpoints = ""
+    if endpoints:
+        target_endpoints = "  endpoint: database\n  role: provider\n  interface: postgresql_client"
     if neighbor is not None:
         features = "  features: [k8s-api]" if neighbor_features else ""
-        neighbor_yaml = _NEIGHBOR_TEMPLATE.format(charm=neighbor, endpoint="postgresql", features=features)
-    pytester.makefile(".yaml", spec=_RUN_SPEC_TEMPLATE.format(topology=topology, neighbor=neighbor_yaml))
+        endpoint = "  endpoint: postgresql" if endpoints else ""
+        neighbor_yaml = _NEIGHBOR_TEMPLATE.format(charm=neighbor, endpoint=endpoint, features=features)
+    pytester.makefile(
+        ".yaml",
+        spec=_RUN_SPEC_TEMPLATE.format(topology=topology, target_endpoints=target_endpoints, neighbor=neighbor_yaml),
+    )
 
 
 def _plan(
@@ -239,7 +247,49 @@ def test_single_model_plan_round_trips(
     assert plan.target.deployment["format"] == "juju-bundle"
     assert plan.target.deployment["bundle"]["applications"]["postgresql"] == {"charm": "postgresql-k8s"}
     assert plan.neighbor is None or plan.neighbor.deployment is None
+    if neighbor is not None:
+        assert plan.target.endpoint == "database"
+        assert plan.neighbor is not None
+        assert plan.neighbor.endpoint == "postgresql"
+        assert plan.target.role == "provider"
+        assert plan.neighbor.role == "requirer"
+        assert plan.target.interface == plan.neighbor.interface == "postgresql_client"
+        assert plan.fulfills(plan.origin)
     assert root is not None and not list(root.iter("testcase"))
+
+
+def test_single_model_neighbor_without_endpoints_is_planned_without_integration(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project, endpoints=False)
+
+    class Solver(_Solver):
+        def build(self, spec: Any) -> Any:
+            assert len(spec.models) == 1
+            model = spec.models[0]
+            assert set(model.applications) == {"postgresql", "data-integrator"}
+            assert model.integrations == []
+            assert model.integration_mode == "none"
+            return super().build(spec)
+
+    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
+
+    assert result.ret == 0
+    plan = _load(output)
+    assert plan.neighbor is not None
+    assert plan.target.endpoint is None
+    assert plan.target.role is None
+    assert plan.target.interface is None
+    assert plan.neighbor.endpoint is None
+    assert plan.neighbor.role is None
+    assert plan.neighbor.interface is None
+    assert plan.fulfills(plan.origin)
+    serialized = yaml.safe_load(output.read_text())
+    assert not {"endpoint", "role", "interface"} & serialized["target"].keys()
+    assert not {"endpoint", "role", "interface"} & serialized["neighbor"].keys()
+    bundle = serialized["target"]["deployment"]["bundle"]
+    assert set(bundle["applications"]) == {"postgresql", "data-integrator"}
+    assert "relations" not in bundle
 
 
 def test_self_relation_neighbor_is_renamed(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,15 +313,27 @@ def test_cross_model_plan_locks_neighbor_deployment(project: pytest.Pytester, mo
     assert plan.neighbor is not None and plan.neighbor.deployment is not None
     assert plan.neighbor.features == ["k8s-api"]
     assert plan.neighbor.role == "requirer"
+    assert plan.target.endpoint == "database"
+    assert plan.neighbor.endpoint == "postgresql"
+    assert plan.target.role == "provider"
+    assert plan.target.interface == plan.neighbor.interface == "postgresql_client"
+    assert plan.fulfills(plan.origin)
 
 
 def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     neighbor = _NEIGHBOR_TEMPLATE.format(
-        charm="data-integrator", endpoint="postgresql", features="  features: [lxd-api]"
+        charm="data-integrator", endpoint="  endpoint: postgresql", features="  features: [lxd-api]"
     )
-    project.makefile(".yaml", spec=_RUN_SPEC_TEMPLATE.format(topology="cross-model", neighbor=neighbor))
+    project.makefile(
+        ".yaml",
+        spec=_RUN_SPEC_TEMPLATE.format(
+            topology="cross-model",
+            target_endpoints="  endpoint: database\n  role: provider\n  interface: postgresql_client",
+            neighbor=neighbor,
+        ),
+    )
     seen_models: dict[str, tuple[str, str, frozenset[str]]] = {}
 
     class Solver(_Solver):

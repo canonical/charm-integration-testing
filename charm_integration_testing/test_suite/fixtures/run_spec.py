@@ -384,9 +384,9 @@ class LockedNeighborAppSpec(BaseModel):
     juju_version: Token
     base: Base
     features: SubstrateFeatures | None = None
-    endpoint: Token
-    role: Role
-    interface: Token
+    endpoint: Token | None = None
+    role: Role | None = None
+    interface: Token | None = None
     deployment: Deployment | None = None
 
 
@@ -436,9 +436,21 @@ class LockedRunSpec(BaseRunSpec):
                 unmet.append(f"neighbor.{field} differs from the pinned {pinned!r}")
         if self.neighbor.application != origin.neighbor_application:
             unmet.append("neighbor.application differs")
-        if self.neighbor.role == self.target.role:
+        if pinned_neighbor.endpoint is None:
+            if any(
+                (
+                    self.target.endpoint,
+                    self.target.role,
+                    self.target.interface,
+                    self.neighbor.endpoint,
+                    self.neighbor.role,
+                    self.neighbor.interface,
+                )
+            ):
+                unmet.append("endpoint metadata must be absent when origin has no endpoints")
+        elif self.neighbor.role == self.target.role:
             unmet.append("neighbor.role must differ from target.role")
-        if self.neighbor.interface != self.target.interface:
+        if self.neighbor.interface is not None and self.neighbor.interface != self.target.interface:
             unmet.append("neighbor.interface must equal target.interface")
         if self.neighbor.arch != self.target.arch:
             unmet.append("host, target and neighbor architectures must match")
@@ -454,10 +466,14 @@ class LockedRunSpec(BaseRunSpec):
 
     @model_validator(mode="after")
     def _check_plan(self) -> "LockedRunSpec":
-        if self.neighbor is not None and (
-            self.target.endpoint is None or self.target.role is None or self.target.interface is None
-        ):
-            raise ValueError("target.endpoint, target.role and target.interface are required when neighbor is set")
+        for name, app in (("target", self.target), ("neighbor", self.neighbor)):
+            if app is None:
+                continue
+            endpoint_metadata = (app.endpoint, app.role, app.interface)
+            if any(value is not None for value in endpoint_metadata) and not all(
+                value is not None for value in endpoint_metadata
+            ):
+                raise ValueError(f"{name}.endpoint, {name}.role and {name}.interface must be set together")
         if self.topology == "single-model":
             if self.neighbor is not None and (
                 self.neighbor.features is not None or self.neighbor.deployment is not None
@@ -465,8 +481,15 @@ class LockedRunSpec(BaseRunSpec):
                 raise ValueError("neighbor.features and neighbor.deployment must be null in single-model topology")
             if self.neighbor is not None and self.target.application == self.neighbor.application:
                 raise ValueError("target and neighbor applications must differ in a single model")
-        elif self.neighbor is None or self.neighbor.features is None or self.neighbor.deployment is None:
-            raise ValueError(f"topology {self.topology!r} requires neighbor, neighbor.features and neighbor.deployment")
+            if self.neighbor is not None and (self.target.endpoint is None) != (self.neighbor.endpoint is None):
+                raise ValueError("target and neighbor endpoints must be set together")
+        else:
+            if self.neighbor is None or self.neighbor.features is None or self.neighbor.deployment is None:
+                raise ValueError(
+                    f"topology {self.topology!r} requires neighbor, neighbor.features and neighbor.deployment"
+                )
+            if self.target.endpoint is None or self.neighbor.endpoint is None:
+                raise ValueError(f"topology {self.topology!r} requires target and neighbor endpoints")
         if unmet := self._unmet(self.origin):
             raise ValueError(f"plan does not fulfill its origin: {'; '.join(unmet)}")
         return self

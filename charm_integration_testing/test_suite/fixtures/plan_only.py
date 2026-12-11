@@ -391,6 +391,7 @@ def _bundle_spec(
                     features=target_features,
                     applications={**applications, neighbor_name: neighbor_app},
                     integrations=[IntegrationSpec(**integration)] if has_integration else [],
+                    integration_mode="none" if not has_integration else "automatic",
                 )
             ]
         )
@@ -643,7 +644,7 @@ def build_plan(
         )
 
     target_role = interface = neighbor_role = None
-    if neighbor_charm is not None:
+    if neighbor_charm is not None and spec.target.endpoint is not None:
         target_role, interface, neighbor_role = _resolve_endpoints(spec, target_charm, neighbor_charm)
     elif spec.target.endpoint is not None:
         target_role, interface = _endpoint_role(target_charm, spec.target.endpoint, target_name)
@@ -655,7 +656,6 @@ def build_plan(
 
     locked_neighbor = None
     if spec.neighbor is not None and neighbor_charm is not None and juju.neighbor is not None:
-        assert neighbor_role is not None and interface is not None and spec.neighbor.endpoint is not None
         locked_neighbor = LockedNeighborAppSpec(
             charm=spec.neighbor.charm,
             application=spec.neighbor_application or spec.neighbor.charm,

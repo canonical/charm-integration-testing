@@ -220,6 +220,13 @@ def test_invalid_spec_is_rejected(data: dict[str, object]) -> None:
         RunSpec.model_validate(data)
 
 
+def test_single_model_neighbor_without_endpoints_is_valid() -> None:
+    spec = RunSpec.model_validate({"target": {"charm": "a"}, "neighbor": {"charm": "b"}})
+
+    assert spec.target.endpoint is None
+    assert spec.neighbor is not None and spec.neighbor.endpoint is None
+
+
 _PROBE = """
 import inspect
 import json
@@ -433,6 +440,11 @@ def _without(key: str) -> dict[str, object]:
             id="same-role",
         ),
         pytest.param(
+            _plan(neighbor={**cast(dict[str, object], _plan()["neighbor"]), "interface": "other"}),
+            "neighbor.interface must equal",
+            id="different-interface",
+        ),
+        pytest.param(
             _plan(origin={**cast(dict[str, object], _plan()["origin"]), "tests": ["test_deploy"]}),
             "tests differ",
             id="unfulfilled-origin",
@@ -480,6 +492,57 @@ def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
     assert plan.neighbor is None
     assert plan.neighbor_application is None
     assert plan.fulfills(plan.origin)
+
+
+def test_locked_single_model_neighbor_without_endpoints_round_trips() -> None:
+    data = _plan()
+    origin = cast(dict[str, object], data["origin"])
+    origin_target = cast(dict[str, object], origin["target"])
+    origin_neighbor = cast(dict[str, object], origin["neighbor"])
+    target = cast(dict[str, object], data["target"])
+    neighbor = cast(dict[str, object], data["neighbor"])
+    for field in ("endpoint", "role", "interface"):
+        origin_target.pop(field)
+    origin_neighbor.pop("endpoint")
+    for app in (target, neighbor):
+        for field in ("endpoint", "role", "interface"):
+            app.pop(field)
+
+    plan = LockedRunSpec.model_validate(data)
+
+    assert plan.neighbor is not None
+    assert plan.target.endpoint is None and plan.target.role is None and plan.target.interface is None
+    assert plan.neighbor.endpoint is None and plan.neighbor.role is None and plan.neighbor.interface is None
+    assert plan.fulfills(plan.origin)
+    serialized = plan.model_dump(mode="json", exclude_none=True)
+    cast(dict[str, object], serialized["target"])["downgrade_revision"] = None
+    assert LockedRunSpec.model_validate(serialized) == plan
+
+
+def test_locked_single_model_neighbor_cannot_add_unpinned_integration() -> None:
+    data = _plan()
+    origin = cast(dict[str, object], data["origin"])
+    for spec in (cast(dict[str, object], origin["target"]), cast(dict[str, object], origin["neighbor"])):
+        spec.pop("endpoint")
+
+    with pytest.raises(ValidationError, match="endpoint metadata must be absent"):
+        LockedRunSpec.model_validate(data)
+
+
+def test_locked_cross_model_still_requires_endpoint_metadata() -> None:
+    data = _plan()
+    data["topology"] = "cross-model"
+    origin = cast(dict[str, object], data["origin"])
+    origin["topology"] = "cross-model"
+    neighbor = cast(dict[str, object], data["neighbor"])
+    neighbor["features"] = ["k8s-api"]
+    neighbor["deployment"] = {"applications": {"data-integrator": {"charm": "data-integrator"}}}
+    for app in (cast(dict[str, object], data["target"]), neighbor):
+        for field in ("endpoint", "role", "interface"):
+            app.pop(field)
+
+    with pytest.raises(ValidationError, match="requires target and neighbor endpoints"):
+        LockedRunSpec.model_validate(data)
 
 
 def _write(tmp_path: Path, name: str, content: object) -> Path:

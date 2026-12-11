@@ -1,6 +1,8 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+from typing import Literal
+
 import z3  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -105,6 +107,7 @@ class DomainModel(BaseModel):
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)
     application_integrations: list[DomainApplicationIntegration] = Field(default_factory=list)
+    integration_mode: Literal["automatic", "none"] = "automatic"
 
     @property
     def offered_features(self) -> frozenset[str]:
@@ -642,6 +645,8 @@ def pair_charms_in_domain(domain: Domain, charm_a_id: int, charm_b_id: int) -> b
     charm_b = domain.charms[charm_b_id]
     model_a = charm_a.model
     model_b = charm_b.model
+    if domain.models[model_a].integration_mode == "none" or domain.models[model_b].integration_mode == "none":
+        return False
     same_model = model_a == model_b
 
     created_any = False
