@@ -29,10 +29,8 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Set up yq
-      uses: ./.github/actions/setup-mise
-      with:
-        tools: aqua:mikefarah/yq
+    # Uses the runner's system python3 and PyYAML so the proxy-dependent setup
+    # that follows is not preceded by a network bootstrap.
     - name: Pick compatible runner
       id: pick
       shell: bash
@@ -41,32 +39,47 @@ runs:
         NEIGHBOR_ENV: ${{ inputs.neighbor_environment }}
         WORKSPACE: ${{ github.workspace }}
       run: |-
-        envs="${WORKSPACE}/static/environments.yaml"
-        runners="${WORKSPACE}/static/github-runners.yaml"
-        lookup_runner_type() {
-          local env_name="$1"
-          local runner_type
-          runner_type=$(yq ".environments[\"${env_name}\"][\"github-runner\"]" "${envs}")
-          if [[ "${runner_type}" == "null" ]]; then
-            echo "::error::Unknown environment '${env_name}'. Add it to static/environments.yaml."
-            exit 1
-          fi
-          echo "${runner_type}"
+        /usr/bin/python3 - <<'PY'
+        import json
+        import os
+        import pathlib
+        import sys
+        import yaml
+        workspace = pathlib.Path(os.environ["WORKSPACE"])
+        environments = yaml.safe_load((workspace / "static/environments.yaml").read_text())["environments"]
+        runners = yaml.safe_load((workspace / "static/github-runners.yaml").read_text())["github-runners"]
+        def fail(message):
+            print(f"::error::{message}")
+            sys.exit(1)
+        def lookup_runner_type(env_name):
+            runner_type = (environments.get(env_name) or {}).get("github-runner")
+            if runner_type is None:
+                fail(f"Unknown environment '{env_name}'. Add it to static/environments.yaml.")
+            return runner_type
+        target_env = os.environ["TARGET_ENV"]
+        neighbor_env = os.environ["NEIGHBOR_ENV"]
+        target_runner = lookup_runner_type(target_env)
+        if neighbor_env:
+            neighbor_runner = lookup_runner_type(neighbor_env)
+            # Both environments must use the same runner type so the job lands on a
+            # runner that has network access to both clouds.
+            if target_runner != neighbor_runner:
+                fail(
+                    f"Runner type mismatch: '{target_env}' uses '{target_runner}' but "
+                    f"'{neighbor_env}' uses '{neighbor_runner}'. "
+                    "Cross-runner-type tests are not supported."
+                )
+        runner = runners.get(target_runner)
+        if runner is None or not runner.get("labels"):
+            fail(f"Runner type '{target_runner}' has no labels in static/github-runners.yaml.")
+        outputs = {
+            "runner-labels": json.dumps(runner["labels"], separators=(",", ":")),
+            "debug-mode": runner.get("debug-mode") or "",
+            "pip-proxy": runner.get("pip-proxy") or "",
         }
-        target_runner=$(lookup_runner_type "${TARGET_ENV}")
-        if [[ -n "${NEIGHBOR_ENV}" ]]; then
-          neighbor_runner=$(lookup_runner_type "${NEIGHBOR_ENV}")
-          # Both environments must use the same runner type so the job lands on a
-          # runner that has network access to both clouds.
-          if [[ "${target_runner}" != "${neighbor_runner}" ]]; then
-            echo "::error::Runner type mismatch: '${TARGET_ENV}' uses '${target_runner}' but '${NEIGHBOR_ENV}' uses '${neighbor_runner}'. Cross-runner-type tests are not supported."
-            exit 1
-          fi
-        fi
-        runner_labels=$(yq -o=json -I=0 ".[\"github-runners\"][\"${target_runner}\"].labels" "${runners}")
-        debug_mode=$(yq ".[\"github-runners\"][\"${target_runner}\"][\"debug-mode\"]" "${runners}")
-        pip_proxy=$(yq ".[\"github-runners\"][\"${target_runner}\"][\"pip-proxy\"]" "${runners}")
-        if [[ "${pip_proxy}" == "null" ]]; then pip_proxy=""; fi
-        echo "runner-labels=${runner_labels}" >> "${GITHUB_OUTPUT}"
-        echo "debug-mode=${debug_mode}" >> "${GITHUB_OUTPUT}"
-        echo "pip-proxy=${pip_proxy}" >> "${GITHUB_OUTPUT}"
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output_file:
+            for key, value in outputs.items():
+                if "\n" in value or "\r" in value:
+                    fail(f"Runner output '{key}' must be a single line.")
+                output_file.write(f"{key}={value}\n")
+        PY
