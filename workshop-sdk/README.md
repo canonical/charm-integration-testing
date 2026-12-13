@@ -42,6 +42,12 @@ Authenticate using that SDK's documented mechanism, then run `copilot` from
 the project directory. Remove Copilot from the definition for tools-only usage
 or compose another agent SDK. The example's `agent` action does not use `--yolo`.
 
+To use [OMP](https://github.com/PietroPasotti/omp-workshop-sdk) instead, replace
+the Copilot SDK entry with `omp` and run `omp` inside the Workshop. OMP discovers
+the registered skills from `~/.agents/skills`; configure its authentication
+separately. The example's `agent` action is specific to Copilot and should be
+removed or changed when replacing it.
+
 The SDK is not published to the Store. After registration and release,
 consumers would select `charm-qa` instead of `try-charm-qa`.
 
@@ -124,6 +130,12 @@ Persistent mounts cover source copies, Python environments, Mise/uv data,
 Juju state, `~/.kube`, Juju channel preferences and the skill-registration source.
 Do not mount host credential directories onto these paths. User skill directories
 are not mounted by this SDK.
+
+Workshop-managed mounts survive stop, start and refresh, but are removed with
+the Workshop. Back up state that must outlive removal; a recreated Workshop
+gets new managed mounts. OMP separately mounts its skill directory, so its
+contents persist through refresh too. Toolkit links in that directory refer to
+paths inside the Workshop and are not usable on the host.
 
 Setup switches the active toolkit after dependency installation succeeds.
 Previous source revisions remain; no live infrastructure is automatically
