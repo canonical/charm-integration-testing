@@ -14,10 +14,12 @@ revision="$(cat "$SDK/revision")"
 toolkit="$CHARM_QA_HOME/toolkits/$revision"
 mkdir -p "$CHARM_QA_HOME/toolkits"
 
-if [[ "$(readlink "$CHARM_QA_HOME/current")" == /project ]]; then
-    toolkit=/project
-    [[ -f "$toolkit/mise.toml" && -x "$toolkit/mise-tasks/setup" ]] || {
-        echo "The selected development checkout is unavailable at /project." >&2
+selected="$(readlink "$CHARM_QA_HOME/current" 2>/dev/null || true)"
+if [[ "$selected" == /project || "$selected" == /project/* ]]; then
+    toolkit="$selected"
+    [[ -f "$toolkit/mise.toml" && -x "$toolkit/mise-tasks/setup" \
+       && -d "$toolkit/charm_integration_testing" && "$(realpath -e "$toolkit")" == "$toolkit" ]] || {
+        echo "The selected development checkout is unavailable or invalid: $toolkit" >&2
         exit 1
     }
     export UV_PROJECT_ENVIRONMENT="$CHARM_QA_HOME/development-venv"
