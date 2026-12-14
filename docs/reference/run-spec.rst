@@ -47,12 +47,12 @@ without them is valid, but the run fails when it requires them. Endpoint-free
 and single-charm runs are left to the planner work.
 
 The suite currently consumes the target and neighbor charm, application and
-endpoint, ``topology`` and ``tests``, and for the target ``channel``,
-``revision``, ``base``, ``arch`` and the substrate flag (``k8s-api`` selects the
-Kubernetes platform, ``lxd-api`` and ``o7k-api`` the machine platform). ``s3-api`` and the
-neighbor ``channel``, ``revision`` and capability flags are validated and recorded but
-not yet used to resolve the run; that is left to the planner and bundle builder
-work that follows the run spec design.
+endpoint, ``topology``, ``tests`` and each role's substrate flag, and for the
+target ``channel``, ``revision``, ``base`` and ``arch``. The legacy execution
+adapter converts substrate flags to model platforms and assumes S3 is
+available. ``s3-api`` and the neighbor ``channel`` and ``revision`` are
+validated and recorded but not yet used to resolve the run; that is left to
+the planner and bundle builder work that follows the run spec design.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
 <https://github.com/canonical/charm-integration-testing/issues/1386>`_).

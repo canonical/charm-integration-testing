@@ -30,9 +30,7 @@ Role = Literal["provider", "requirer"]
 
 STRICT = ConfigDict(extra="forbid", frozen=True, strict=True, validate_by_name=True, validate_by_alias=True)
 
-# The platform each substrate capability runs the model on; OpenStack models are machine models.
-_PLATFORMS = {"k8s_api": "kubernetes", "lxd_api": "machine", "o7k_api": "machine"}
-_SUBSTRATES = tuple(_PLATFORMS)
+_SUBSTRATES = ("k8s_api", "lxd_api", "o7k_api")
 _CAPABILITIES = (*_SUBSTRATES, "s3_api")
 
 
@@ -77,12 +75,6 @@ def requested_capabilities(role: "TargetAppSpec | NeighborAppSpec") -> frozenset
 
 def requested_substrates(role: "TargetAppSpec | NeighborAppSpec") -> frozenset[str]:
     return requested_capabilities(role) & frozenset(_SUBSTRATES)
-
-
-def substrate_platform(role: "TargetAppSpec | NeighborAppSpec | None") -> str | None:
-    """The platform (``kubernetes`` or ``machine``) of a role's requested substrate, if it names one."""
-    substrates = requested_substrates(role) if role is not None else frozenset()
-    return _PLATFORMS[next(iter(substrates))] if len(substrates) == 1 else None
 
 
 def _check_single_substrate(role: "TargetAppSpec | NeighborAppSpec") -> None:
