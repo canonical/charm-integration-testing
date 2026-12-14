@@ -9,18 +9,29 @@ sdks:
 actions:
   prepare: |
     set -euo pipefail
-    if [[ ! -w /project || ! -f /project/mise.toml || ! -x /project/mise-tasks/setup || \
-          ! -d /project/charm_integration_testing ]]; then
-      echo "Mount a writable charm-integration-testing checkout as the project." >&2
+    if (( $# > 1 )); then
+      echo "Usage: prepare [checkout-path]" >&2
+      exit 1
+    fi
+    checkout="$(realpath -e -- "${1:-/project}")"
+    case "$checkout" in
+      /project|/project/*) ;;
+      *) echo "The checkout must be inside /project." >&2; exit 1 ;;
+    esac
+    if [[ ! -w "$checkout" || ! -f "$checkout/mise.toml" || \
+          ! -x "$checkout/mise-tasks/setup" || ! -d "$checkout/charm_integration_testing" ]]; then
+      echo "Select a writable charm-integration-testing checkout inside /project." >&2
       exit 1
     fi
     export UV_PROJECT_ENVIRONMENT="$CHARM_QA_HOME/development-venv"
-    export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}/project"
-    mise -C /project run setup -- --group development integration cloud-k8s skills
-    ln -sfnT /project "$CHARM_QA_ROOT"
+    export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$checkout"
+    mise -C "$checkout" run setup -- --group development integration cloud-k8s skills
+    ln -sfnT "$checkout" "$CHARM_QA_ROOT"
     echo "Development checkout selected. Open a new Workshop shell or run agent."
   agent: |-
-    if [[ "$(readlink "$CHARM_QA_ROOT")" != /project ]]; then
+    checkout="$(readlink "$CHARM_QA_ROOT")"
+    if [[ "$checkout" != /project && "$checkout" != /project/* ]] || \
+       [[ ! -f "$checkout/mise.toml" || "$(realpath -e "$checkout")" != "$checkout" ]]; then
       echo "Run the prepare action before starting the development agent." >&2
       exit 1
     fi

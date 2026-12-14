@@ -79,12 +79,26 @@ workshop shell charm-qa-development
 ```
 
 The explicit `prepare` action installs dependencies and registers skills from
-`/project`, then selects that checkout as the toolkit. The development agent
+`/project` by default, then selects that checkout as the toolkit. The development agent
 action refuses to start until it is selected. Open a new shell after selection;
 Mise tasks and skills then use the writable checkout. The development Python
 environment lives in the SDK's persistent state, not the mounted checkout.
 Selection persists across refresh; a missing checkout is an error, not a reason
 to silently fall back to the packaged copy.
+
+For a multi-repository Workshop, use the parent directory as the Workshop
+project and copy `development.yaml` into that directory's `.workshop/`. For
+example, if the CIT checkout is `charm-integration-testing/` alongside other
+repositories, select it explicitly:
+
+```bash
+workshop launch charm-qa-development
+workshop run charm-qa-development -- prepare /project/charm-integration-testing
+workshop shell charm-qa-development
+```
+
+The path must resolve inside `/project`; it can also be relative to `/project`.
+The selection and registered skills are shared by all agents in that Workshop.
 
 Charm development uses the same tasks against the packaged toolkit and a
 separate workspace. Selecting a development commit or a future release tag
