@@ -22,7 +22,9 @@ Only ``target.charm`` is required. Unknown fields are rejected. ``base`` is
 most one substrate. Omit a flag when the role does not care; ``false`` is
 rejected. The neighbor flags are only allowed across models.
 ``application`` defaults to the charm name (``<charm>-neighbor`` when the
-neighbor is the target charm in a single model).
+neighbor is the target charm in a single model). ``target.role`` and
+``target.interface`` require ``target.endpoint``; with an endpoint they may be
+omitted.
 
 Options
 -------

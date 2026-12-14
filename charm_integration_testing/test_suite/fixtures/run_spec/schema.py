@@ -114,6 +114,8 @@ class TargetAppSpec(BaseModel):
     @model_validator(mode="after")
     def _check_substrates(self) -> "TargetAppSpec":
         _check_single_substrate(self)
+        if self.endpoint is None and (self.role is not None or self.interface is not None):
+            raise ValueError("target role and interface require an endpoint")
         return self
 
 

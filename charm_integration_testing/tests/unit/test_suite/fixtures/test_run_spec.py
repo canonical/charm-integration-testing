@@ -190,6 +190,8 @@ def test_invalid_extras_are_rejected(extras: dict[str, list[str]], message: str)
         pytest.param({"target": {"charm": "a", "downgrade_revision": 1}}, id="plan-only-target-field"),
         pytest.param({"target": {"charm": "a"}, "neighbor": {"charm": "b", "arch": "amd64"}}, id="plan-only-neighbor"),
         pytest.param({"target": {"charm": "a", "endpoint": "e"}}, id="target-endpoint-without-neighbor"),
+        pytest.param({"target": {"charm": "a", "role": "provider"}}, id="role-without-endpoint"),
+        pytest.param({"target": {"charm": "a", "interface": "i"}}, id="interface-without-endpoint"),
         pytest.param({"model_topology": "single-model", "target": {"charm": "a"}}, id="renamed-field"),
         pytest.param(
             {"topology": "cross-model", "target": {"charm": "a", "endpoint": "e"}}, id="cross-model-without-neighbor"
