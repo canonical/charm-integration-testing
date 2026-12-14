@@ -12,7 +12,7 @@ import pytest
 import test_suite
 import yaml
 from pydantic import ValidationError
-from test_suite.fixtures.run_spec import RunSpec, from_extras, to_extras
+from test_suite.fixtures.run_spec import RunSpec, TargetAppSpec, from_extras, substrate_platform, to_extras
 from test_suite.fixtures.run_spec.extras import TEST_SUITE_NAME, TEST_SUITE_PROPERTY
 
 pytest_plugins = ["pytester"]
@@ -66,6 +66,12 @@ def test_documented_example_is_valid() -> None:
 
     assert spec.target.charm == "postgresql-k8s"
     assert from_extras(to_extras(spec)) == spec
+
+
+def test_substrate_platform_does_not_claim_openstack() -> None:
+    assert substrate_platform(TargetAppSpec(charm="a", **{"k8s-api": True})) == "kubernetes"
+    assert substrate_platform(TargetAppSpec(charm="a", **{"lxd-api": True})) == "machine"
+    assert substrate_platform(TargetAppSpec(charm="a", **{"o7k-api": True})) is None
 
 
 def test_application_defaults() -> None:
@@ -183,6 +189,7 @@ def test_invalid_extras_are_rejected(extras: dict[str, list[str]], message: str)
         pytest.param({"target": {"charm": "a"}, "suite_commit": "abcdef1"}, id="plan-only-field"),
         pytest.param({"target": {"charm": "a", "downgrade_revision": 1}}, id="plan-only-target-field"),
         pytest.param({"target": {"charm": "a"}, "neighbor": {"charm": "b", "arch": "amd64"}}, id="plan-only-neighbor"),
+        pytest.param({"target": {"charm": "a", "endpoint": "e"}}, id="target-endpoint-without-neighbor"),
         pytest.param({"model_topology": "single-model", "target": {"charm": "a"}}, id="renamed-field"),
         pytest.param(
             {"topology": "cross-model", "target": {"charm": "a", "endpoint": "e"}}, id="cross-model-without-neighbor"
