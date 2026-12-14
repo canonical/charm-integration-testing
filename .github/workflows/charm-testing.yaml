@@ -145,7 +145,7 @@ jobs:
           # TODO(#1386): Remove with the legacy inputs.
           if [[ -n "${RUN_SPEC}" ]]; then
             for name in CHARM_UNDER_TEST CHARM_ENDPOINT NEIGHBOR NEIGHBOR_ENDPOINT REVISION DOWNGRADE_REVISION CHANNEL SERIES; do
-              if [[ -n "${!name}" ]]; then
+              if [[ -n "${!name}" && "${!name}" != "default" ]]; then
                 echo "${name,,} cannot be combined with run_spec." >&2
                 exit 1
               fi
