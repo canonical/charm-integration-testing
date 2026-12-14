@@ -138,7 +138,7 @@ class Bundle(BaseModel):
                 # Persist file paths independently of the working directory on resume.
                 app_dict["resources"] = {
                     name: str(Path(value).expanduser().resolve())
-                    if info.charm.source_path is not None and value.startswith((".", "/", "~/"))
+                    if info.charm.source_path is not None and info.charm.resource_types.get(name) == "file"
                     else value
                     for name, value in info.resources.items()
                 }

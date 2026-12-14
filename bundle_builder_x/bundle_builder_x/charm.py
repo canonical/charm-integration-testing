@@ -176,6 +176,7 @@ class Charm(BaseModel):
     configs: dict[str, list[CharmConfigValue]] = Field(default_factory=dict)
     config_defaults: dict[str, CharmConfigValue] = Field(default_factory=dict)
     resources: dict[str, list[CharmResourceValue]] = Field(default_factory=dict)
+    resource_types: dict[str, str] = Field(default_factory=dict)
     assumes: CharmAssumesEntry = Field(default_factory=CharmAssumesEntry)
     constraints: list[AnyExpr] = Field(default_factory=list)
     ha_units: PositiveInt = 3

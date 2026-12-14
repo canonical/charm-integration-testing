@@ -12,6 +12,10 @@ from pydantic import BaseModel
 from .charmhub_http import CharmConfigSchema, CharmMetadata
 
 
+class LocalBaseNotFoundError(ValueError):
+    """The artifact has no runtime base for the requested architecture and base."""
+
+
 class _Base(BaseModel):
     name: str
     channel: str
@@ -53,7 +57,7 @@ def read_local_charm(
         None,
     )
     if selected is None:
-        raise ValueError(f"Local charm {path} has no runtime base matching {architecture}, {base!r}")
+        raise LocalBaseNotFoundError(f"Local charm {path} has no runtime base matching {architecture}, {base!r}")
     return (
         CharmMetadata.model_validate(metadata),
         CharmConfigSchema.model_validate(config if config is not None else {}),

@@ -17,11 +17,17 @@ from bundle_builder_x.domain import DomainApplication
 
 
 def _artifact(
-    path: Path, *, bases: list[dict[str, Any]] | None = None, resources: bool = False, name: str = "local-test"
+    path: Path,
+    *,
+    bases: list[dict[str, Any]] | None = None,
+    resources: bool = False,
+    name: str = "local-test",
+    metadata_extra: dict[str, Any] | None = None,
 ) -> Path:
     metadata = {"name": name, "provides": {"data": {"interface": "test-data", "optional": True}}}
     if resources:
         metadata["resources"] = {"data-file": {"type": "file"}}
+    metadata.update(metadata_extra or {})
     with ZipFile(path, "w") as archive:
         archive.writestr("metadata.yaml", yaml.safe_dump(metadata))
         archive.writestr("config.yaml", "options:\n  greeting:\n    type: string\n    default: hello\n")
@@ -61,7 +67,10 @@ def _spec(apps: dict[str, AppSpec], integrations: list[IntegrationSpec] | None =
     )
 
 
-def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("base", [None, "24.04", "ubuntu@24.04"])
+def test_local_bundle_uses_artifact_metadata_and_exports_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str | None
+) -> None:
     monkeypatch.chdir(tmp_path)
     artifact = _artifact(Path("local.charm"), resources=True)
     resource = tmp_path / "payload.txt"
@@ -73,6 +82,7 @@ def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, mo
                     charm="local-test",
                     local_charm=artifact,
                     channel="8.4/stable",
+                    base=base,
                     local_resources={"data-file": "./payload.txt"},
                 )
             }
@@ -88,13 +98,49 @@ def test_local_bundle_uses_artifact_metadata_and_exports_path(tmp_path: Path, mo
     assert app["base"] == "ubuntu@24.04"
     assert app["resources"] == {"data-file": str(resource)}
     assert "channel" not in app and "revision" not in app
-    # Saved bundles must retain the same file when resumed from another directory.
-    resume_dir = tmp_path / "resume"
-    resume_dir.mkdir()
-    (resume_dir / "payload.txt").write_text("different resource")
-    monkeypatch.chdir(resume_dir)
-    assert Path(app["resources"]["data-file"]).read_text() == "original resource"
     assert bundle.applications["target"].resources == {"data-file": "./payload.txt"}
+
+
+@pytest.mark.parametrize("base", ["22.04", "ubuntu@22.04"])
+def test_local_bundle_rejects_unsupported_base(tmp_path: Path, base: str) -> None:
+    artifact = _artifact(tmp_path / "local.charm")
+    with pytest.raises(ValueError, match="no runtime base"):
+        BundleBuilder(_client(tmp_path)).build(
+            _spec({"target": AppSpec(charm="local-test", local_charm=artifact, channel="8/stable", base=base)})
+        )
+
+
+@pytest.mark.parametrize(
+    "required,features,accepted",
+    [
+        ("s3-api", frozenset({"lxd-api", "arch=amd64", "juju=3.6.30", "s3-api"}), True),
+        ("s3-api", frozenset({"lxd-api", "arch=amd64", "juju=3.6.30"}), False),
+        ("s3-api", None, False),
+        ("juju", None, True),
+    ],
+)
+def test_local_bundle_checks_model_features(
+    tmp_path: Path, required: str, features: frozenset[str] | None, accepted: bool
+) -> None:
+    artifact = _artifact(tmp_path / "local.charm", metadata_extra={"assumes": [required]})
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="test",
+                platform="machine",
+                juju="3.6.30",
+                features=features,
+                applications={"target": AppSpec(charm="local-test", local_charm=artifact, channel="8/stable")},
+            )
+        ]
+    )
+    builder = BundleBuilder(_client(tmp_path))
+    if accepted:
+        bundle = builder.build(spec).bundles[0]
+        assert bundle.applications["target"].charm.source_path == artifact
+    else:
+        with pytest.raises(UncompletableBundleError, match="assumes"):
+            builder.build(spec)
 
 
 def test_resources_do_not_leak_between_local_applications(tmp_path: Path) -> None:
@@ -185,6 +231,55 @@ def test_resource_errors_are_reported_before_build(tmp_path: Path, resources: di
         )
 
 
+@pytest.mark.parametrize(
+    "values,explicit,constraint,expected",
+    [
+        ([None, "./override.txt"], False, None, "optional"),
+        (["./override.txt"], False, None, "selected"),
+        ([None, "./override.txt"], True, None, "selected"),
+        ([None], False, None, "error"),
+        ([], False, None, "error"),
+        ([None, "./override.txt"], False, "set(resource[data-file])", "selected"),
+        ([None, "./override.txt"], False, "not set(resource[data-file])", "omitted"),
+    ],
+)
+def test_local_override_resource_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    values: list[str | None],
+    explicit: bool,
+    constraint: str | None,
+    expected: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    client = _client(tmp_path)
+    override = {"resources": {"data-file": values}, "constraints": [constraint] if constraint else []}
+    (tmp_path / "overrides" / "local-test.yaml").write_text(yaml.safe_dump({"overrides": [override]}))
+    artifact = _artifact(tmp_path / "local.charm", resources=True)
+    for name in ("override.txt", "explicit.txt"):
+        (tmp_path / name).write_text(name)
+    resources = {"data-file": "./explicit.txt"} if explicit else {}
+    spec = _spec(
+        {"target": AppSpec(charm="local-test", local_charm=artifact, channel="8/stable", local_resources=resources)}
+    )
+    if expected == "error":
+        with pytest.raises(ValueError, match="explicit values"):
+            BundleBuilder(client).build(spec)
+        return
+
+    bundle = BundleBuilder(client).build(spec).bundles[0]
+    assert bundle.applications["target"].charm.resources["data-file"] == (["./explicit.txt"] if explicit else values)
+    exported = yaml.safe_load(bundle.export())["applications"]["target"].get("resources", {})
+    selected_path = tmp_path / ("explicit.txt" if explicit else "override.txt")
+    selected = {"data-file": str(selected_path)}
+    if expected == "optional":
+        assert exported in ({}, selected)
+    else:
+        assert exported == (selected if expected == "selected" else {})
+    if exported:
+        assert Path(exported["data-file"]).read_text() == selected_path.name
+
+
 def test_invalid_artifact_and_name(tmp_path: Path) -> None:
     client = _client(tmp_path)
     path = tmp_path / "local.charm"
@@ -194,3 +289,112 @@ def test_invalid_artifact_and_name(tmp_path: Path) -> None:
     _artifact(path, name="different")
     with pytest.raises(ValueError, match="metadata name"):
         client.charm_from_local(path, "local-test", "amd64")
+
+
+@pytest.mark.parametrize(
+    "versions,pin,accepted",
+    [
+        (["22.04", "24.04"], None, True),
+        (["24.04", "22.04"], None, True),
+        (["22.04", "24.04"], "24.04", True),
+        (["22.04", "24.04"], "ubuntu@24.04", True),
+        (["22.04", "24.04"], "22.04", False),
+        (["22.04", "24.04"], "ubuntu@22.04", False),
+        (["22.04"], None, False),
+    ],
+)
+def test_local_base_discovery(tmp_path: Path, versions: list[str], pin: str | None, accepted: bool) -> None:
+    principal = _artifact(tmp_path / "principal.charm", name="principal")
+    subordinate = _artifact(
+        tmp_path / "sub.charm",
+        name="sub",
+        bases=[{"name": "ubuntu", "channel": version, "architectures": ["amd64"]} for version in versions],
+        resources=True,
+        metadata_extra={
+            "assumes": ["s3-api"],
+            "subordinate": True,
+            "provides": {},
+            "requires": {"host": {"interface": "test-data", "scope": "container"}},
+        },
+    )
+    resource = tmp_path / "payload.txt"
+    resource.write_text("local resource")
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="test",
+                features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.30", "s3-api"}),
+                applications={
+                    "principal": AppSpec(charm="principal", local_charm=principal, channel="8/stable"),
+                    "sub": AppSpec(
+                        charm="sub",
+                        local_charm=subordinate,
+                        channel="8/stable",
+                        revision=7,
+                        base=pin,
+                        local_resources={"data-file": str(resource)},
+                    ),
+                },
+                integrations=[
+                    IntegrationSpec(
+                        application="sub", endpoint="host", remote_application="principal", remote_endpoint="data"
+                    )
+                ],
+            )
+        ]
+    )
+    builder = BundleBuilder(_client(tmp_path))
+    if not accepted:
+        with pytest.raises(UncompletableBundleError, match="cannot attach"):
+            builder.build(spec)
+        return
+    bundle = builder.build(spec).bundles[0]
+    charm = bundle.applications["sub"].charm
+    assert charm.ubuntu_version == "24.04"
+    assert charm.revision == 7
+    assert str(charm.channel) == "8/stable"
+    exported = yaml.safe_load(bundle.export())["applications"]["sub"]
+    assert exported["charm"] == str(subordinate)
+    assert exported["resources"] == {"data-file": str(resource)}
+
+
+@pytest.mark.parametrize("path_form", ["bare", "dot", "parent", "absolute"])
+def test_local_file_resources_use_metadata_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_form: str
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    resource = tmp_path / "payload.txt" if path_form == "parent" else work / "payload.txt"
+    resource.write_text("original payload")
+    value = {
+        "bare": "payload.txt",
+        "dot": "./payload.txt",
+        "parent": "../payload.txt",
+        "absolute": str(resource),
+    }[path_form]
+    artifact = _artifact(
+        tmp_path / "local.charm",
+        metadata_extra={"resources": {"data-file": {"type": "file"}, "image": {"type": "oci-image"}}},
+    )
+    resources = {"data-file": value, "image": "localhost:5000/team/image:latest"}
+    bundle = (
+        BundleBuilder(_client(tmp_path))
+        .build(
+            _spec(
+                {
+                    "target": AppSpec(
+                        charm="local-test", local_charm=artifact, channel="8/stable", local_resources=resources
+                    )
+                }
+            )
+        )
+        .bundles[0]
+    )
+    exported = yaml.safe_load(bundle.export())["applications"]["target"]["resources"]
+    assert exported == {"data-file": str(resource), "image": resources["image"]}
+    resume_dir = tmp_path / "resume"
+    resume_dir.mkdir()
+    (resume_dir / "payload.txt").write_text("different payload")
+    monkeypatch.chdir(resume_dir)
+    assert Path(exported["data-file"]).read_text() == "original payload"

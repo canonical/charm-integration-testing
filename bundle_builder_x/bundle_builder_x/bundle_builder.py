@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 from typing import cast
 
 import z3  # type: ignore[import-untyped]
@@ -42,12 +43,15 @@ from .charmhub import CharmhubClient
 from .constraints import add_constraints
 from .domain import (
     Domain,
+    DomainApplication,
+    DomainModel,
     ModelRef,
     add_charm_to_domain,
     pair_charms_in_domain,
 )
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
+from .local_charm import LocalBaseNotFoundError
 from .release_errors import CharmReleaseNotFoundException
 from .snapstore import SnapstoreClient
 from .spec import SpecFile
@@ -773,8 +777,6 @@ class BundleBuilder:
         widen: bool,
     ) -> bool:
         target = domain.charms[target_id]
-        if target.spec.source_path is not None:
-            return False
         root_id = self._variant_roots.get(target_id, target_id)
         model = domain.models[target.model]
         applications = [app for app in model.applications.values() if root_id in app.charm_ids]
@@ -797,7 +799,12 @@ class BundleBuilder:
                 counterpart_ids.add(integration.provides_charm_id)
             if integration.provides_charm_id in (root_id, target_id):
                 counterpart_ids.add(integration.requires_charm_id)
-        for charm in self._discovery.candidates(alternative, model, target.spec, required, pins, widen=widen):
+        candidates = (
+            self._local_base_variants(applications, model, required)
+            if target.spec.source_path is not None
+            else self._discovery.candidates(alternative, model, target.spec, required, pins, widen=widen)
+        )
+        for charm in candidates:
             if applications and not any(app.matches_charm(charm) for app in applications):
                 continue
             existing_ids = [root_id, *domain.charms[root_id].charms_added]
@@ -882,22 +889,40 @@ class BundleBuilder:
             widen=widen,
         )
 
+    def _local_base_variants(
+        self, applications: list[DomainApplication], model: DomainModel, required: ReleaseRequirements
+    ) -> Iterable[Charm]:
+        """Discover other runtime bases of local artifacts without consulting Charmhub."""
+        if required.base is None:
+            return
+        for app in applications:
+            if app.local_charm is None or app.base not in (None, required.base):
+                continue
+            try:
+                yield self._local_charm(app, app.local_charm, model, required.base)
+            except LocalBaseNotFoundError:
+                continue
+
+    def _local_charm(self, app: DomainApplication, charm_path: Path, model: DomainModel, base: str | None) -> Charm:
+        return self.charmhub_client.charm_from_local(
+            charm_path=charm_path,
+            charm_name=app.charm,
+            ubuntu_arch=model.arch,
+            ubuntu_version=base,
+            channel=app.channel,
+            revision=app.revision,
+            resources=app.local_resources,
+            juju_version=model.juju_version,
+            platform=model.platform,
+            features=model.features,
+        )
+
     def _get_charm_for_application(self, application: str, domain: Domain, model_ref: ModelRef) -> Charm:
         # Get the charm matching the application constraints
         model = domain.models[model_ref]
         app = model.applications[application]
         if app.local_charm is not None:
-            return self.charmhub_client.charm_from_local(
-                charm_path=app.local_charm,
-                charm_name=app.charm,
-                ubuntu_arch=model.arch,
-                ubuntu_version=app.base,
-                channel=app.channel,
-                revision=app.revision,
-                resources=app.local_resources,
-                juju_version=model.juju_version,
-                platform=model.platform,
-            )
+            return self._local_charm(app, app.local_charm, model, app.base)
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,
             ubuntu_arch=model.arch,

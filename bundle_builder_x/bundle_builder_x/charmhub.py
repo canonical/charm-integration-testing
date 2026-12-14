@@ -209,6 +209,7 @@ class CharmhubClient:
         resources: dict[str, str] | None = None,
         juju_version: JujuVersion | None = None,
         platform: str | None = None,
+        features: frozenset[str] | None = None,
     ) -> Charm:
         """Build a solver candidate from a packed local artifact and existing overrides."""
         path = charm_path.expanduser().resolve(strict=True)
@@ -216,6 +217,7 @@ class CharmhubClient:
         channel, revision = self.resolve_local_release_context(charm_name, ubuntu_arch, base, channel, revision)
         charm = self._build_charm(charm_name, channel, revision, base, ubuntu_arch, metadata, config)
         charm.source_path = path
+        charm.resource_types = {name: resource.type for name, resource in metadata.resources.items()}
         for name, value in (resources or {}).items():
             if name not in metadata.resources:
                 raise ValueError(f"Unknown local charm resource: {name}")
@@ -223,13 +225,11 @@ class CharmhubClient:
                 raise ValueError(f"Local charm resource {name!r} needs a nonempty value")
             charm.resources[name] = [value]
         missing = sorted(
-            name
-            for name in metadata.resources
-            if not charm.resources.get(name) or any(v is None for v in charm.resources[name])
+            name for name in metadata.resources if not any(v is not None for v in charm.resources.get(name, []))
         )
         if missing:
             raise ValueError(f"Local charm resources need explicit values: {', '.join(missing)}")
-        return self._ensure_compatibility(charm, juju_version, platform)
+        return self._ensure_compatibility(charm, juju_version, platform, features=features)
 
     def resolve_local_release_context(
         self,
