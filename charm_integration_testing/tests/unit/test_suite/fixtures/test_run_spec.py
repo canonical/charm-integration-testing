@@ -1,7 +1,6 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import inspect
 import json
 import subprocess
 import sys
@@ -13,8 +12,8 @@ import pytest
 import test_suite
 import yaml
 from pydantic import ValidationError
-from test_suite import conftest
-from test_suite.fixtures.run_spec import CIT_TEST_SUITE, TEST_SUITE_PROPERTY, EnvironmentSpec, LockedRunSpec, RunSpec
+from test_suite.fixtures.run_spec import RunSpec, from_extras, to_extras
+from test_suite.fixtures.run_spec.extras import TEST_SUITE_NAME, TEST_SUITE_PROPERTY
 
 pytest_plugins = ["pytester"]
 
@@ -66,11 +65,7 @@ def test_documented_example_is_valid() -> None:
     spec = RunSpec.from_file(_EXAMPLE)
 
     assert spec.target.charm == "postgresql-k8s"
-    reconstructed = RunSpec.from_junit_properties(spec.to_junit_properties())
-    assert reconstructed == spec.model_copy(
-        update={"neighbor": spec.neighbor.model_copy(update={"application": None}) if spec.neighbor else None}
-    )
-    assert reconstructed.neighbor_application == spec.neighbor_application
+    assert from_extras(to_extras(spec)) == spec
 
 
 def test_application_defaults() -> None:
@@ -79,16 +74,19 @@ def test_application_defaults() -> None:
     assert (spec.target_application, spec.neighbor_application) == ("a", "a-neighbor")
 
 
-def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
+def test_extras_round_trip_a_minimal_spec() -> None:
     minimal = RunSpec.model_validate({"target": {"charm": "postgresql-k8s"}})
-    assert minimal.to_junit_properties() == [
-        (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-        ("charm_qa:spec:topology", "single-model"),
-        ("charm_qa:spec:target.charm", "postgresql-k8s"),
-    ]
-    assert RunSpec.from_junit_properties(minimal.to_junit_properties()) == minimal
 
-    cross_model = RunSpec.model_validate(
+    assert to_extras(minimal) == {
+        TEST_SUITE_PROPERTY: [TEST_SUITE_NAME],
+        "charm_qa:spec:topology": ["single-model"],
+        "charm_qa:spec:target.charm": ["postgresql-k8s"],
+    }
+    assert from_extras(to_extras(minimal)) == minimal
+
+
+def test_extras_round_trip_a_full_spec() -> None:
+    full = RunSpec.model_validate(
         {
             "topology": "cross-model",
             "target": {
@@ -116,105 +114,67 @@ def test_junit_properties_round_trip_partial_and_multi_value_specs() -> None:
             "tests": ["test_deploy", "test_backup"],
         }
     )
-    props = cross_model.to_junit_properties()
-    assert [(k, v) for k, v in props if k.endswith("-api")] == [
-        ("charm_qa:spec:target.k8s-api", "true"),
-        ("charm_qa:spec:target.s3-api", "true"),
-        ("charm_qa:spec:neighbor.lxd-api", "true"),
-    ]
-    assert cross_model.to_extras()["charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
-    assert RunSpec.from_extras(cross_model.to_extras()) == cross_model.model_copy(
-        update={"tests": ["test_backup", "test_deploy"]}
-    )
-    assert [v for k, v in props if k == "charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
-    reconstructed = RunSpec.from_junit_properties(
-        [*props, ("charm_qa:failure:charm:postgresql-k8s:status", "blocked"), props[0]]
-    )
-    assert reconstructed == cross_model.model_copy(update={"tests": ["test_backup", "test_deploy"]})
+
+    extras = to_extras(full)
+
+    assert {key: value for key, value in extras.items() if key.endswith("-api")} == {
+        "charm_qa:spec:target.k8s-api": ["true"],
+        "charm_qa:spec:target.s3-api": ["true"],
+        "charm_qa:spec:neighbor.lxd-api": ["true"],
+    }
+    assert extras["charm_qa:spec:target.application"] == ["pg-primary"]
+    assert extras["charm_qa:spec:neighbor.revision"] == ["41"]
+    assert extras["charm_qa:spec:tests"] == ["test_backup", "test_deploy"]
+    # Identical repeats and unrelated reporter keys are ignored.
+    noisy = {**extras, "charm_qa:failure:charm:postgresql-k8s:status": ["blocked"]}
+    noisy["charm_qa:spec:target.charm"] = ["postgresql-k8s", "postgresql-k8s"]
+    assert from_extras(noisy) == full.model_copy(update={"tests": ["test_backup", "test_deploy"]})
 
 
 def test_unset_capabilities_stay_dont_care_through_extras() -> None:
-    spec = RunSpec.model_validate({"target": {"charm": "a", "k8s-api": True}})
+    spec = RunSpec.model_validate({"target": {"charm": "a", "k8s-api": True, "s3-api": None}})
 
-    extras = spec.to_extras()
-    reconstructed = RunSpec.from_extras(extras)
+    extras = to_extras(spec)
+    reconstructed = from_extras(extras)
 
     assert "charm_qa:spec:target.s3-api" not in extras
     assert reconstructed.target.s3_api is None and reconstructed.target.k8s_api is True
     assert reconstructed == spec
 
 
+def _extras(**extra: list[str]) -> dict[str, list[str]]:
+    return {
+        TEST_SUITE_PROPERTY: [TEST_SUITE_NAME],
+        "charm_qa:spec:topology": ["single-model"],
+        "charm_qa:spec:target.charm": ["a"],
+        **{f"charm_qa:spec:{key.replace('__', '.').replace('_', '-')}": value for key, value in extra.items()},
+    }
+
+
 @pytest.mark.parametrize(
-    ("properties", "message"),
+    ("extras", "message"),
     [
-        pytest.param([], "charm_qa:test_suite must equal", id="missing-test-suite"),
-        pytest.param([(TEST_SUITE_PROPERTY, "charmcraft-spread")], "charm_qa:test_suite must equal", id="wrong-suite"),
+        pytest.param({}, "charm_qa:test_suite must equal", id="missing-test-suite"),
+        pytest.param({TEST_SUITE_PROPERTY: ["charmcraft-spread"]}, "charm_qa:test_suite must equal", id="wrong-suite"),
+        pytest.param({**_extras(), "charm_qa:spec:unknown": ["x"]}, "unknown charm_qa:spec:", id="unknown-property"),
         pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:unknown", "x"),
-            ],
-            "unknown charm_qa:spec:",
-            id="unknown-property",
+            {**_extras(), "charm_qa:spec:target.charm.extra": ["x"]}, "unknown charm_qa:spec:", id="path-below-a-field"
         ),
+        pytest.param({**_extras(), "charm_qa:spec:target": ["x"]}, "unknown charm_qa:spec:", id="role-as-a-value"),
+        pytest.param({**_extras(), "charm_qa:spec:version": ["1"]}, "unknown charm_qa:spec:", id="unrecorded-version"),
+        pytest.param(_extras(target__charm=["a", "b"]), "single value", id="conflicting-scalar"),
+        pytest.param(_extras(target__k8s_api=["false"]), "must be 'true'", id="false-flag"),
+        pytest.param(_extras(target__k8s_api=["true", "false"]), "single value", id="conflicting-flag"),
+        pytest.param(_extras(target__features=["k8s-api"]), "unknown charm_qa:spec:", id="legacy-features-list"),
+        pytest.param(_extras(target__revision=["0"]), "positive integer", id="non-positive-revision"),
         pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:target.charm", "b"),
-            ],
-            "single value",
-            id="conflicting-scalar",
-        ),
-        pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:target.k8s-api", "false"),
-            ],
-            "must be 'true'",
-            id="false-flag",
-        ),
-        pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:target.k8s-api", "true"),
-                ("charm_qa:spec:target.k8s-api", "false"),
-            ],
-            "must be 'true'|single value",
-            id="conflicting-flag",
-        ),
-        pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:target.features", "k8s-api"),
-            ],
-            "unknown charm_qa:spec:",
-            id="legacy-features-list",
-        ),
-        pytest.param(
-            [
-                (TEST_SUITE_PROPERTY, CIT_TEST_SUITE),
-                ("charm_qa:spec:topology", "single-model"),
-                ("charm_qa:spec:target.charm", "a"),
-                ("charm_qa:spec:target.revision", "0"),
-            ],
-            "positive integer",
-            id="non-positive-revision",
+            {k: v for k, v in _extras().items() if k != "charm_qa:spec:topology"}, "missing required", id="no-topology"
         ),
     ],
 )
-def test_invalid_junit_properties_are_rejected(properties: list[tuple[str, str]], message: str) -> None:
+def test_invalid_extras_are_rejected(extras: dict[str, list[str]], message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        RunSpec.from_junit_properties(properties)
+        from_extras(extras)
 
 
 @pytest.mark.parametrize(
@@ -244,7 +204,6 @@ def test_invalid_junit_properties_are_rejected(properties: list[tuple[str, str]]
         pytest.param({"target": {"charm": "a", "k8s-api": True, "lxd-api": True}}, id="two-substrates"),
         pytest.param({"target": {"charm": "a", "k8s-api": False}}, id="false-flag"),
         pytest.param({"target": {"charm": "a", "features": ["k8s-api"]}}, id="legacy-features-list"),
-        pytest.param({"target": {"charm": "a", "arch": "x86"}}, id="unknown-arch"),
         pytest.param({"target": {"charm": "a", "juju": "stable"}}, id="juju-without-track"),
         pytest.param({"target": {"charm": "a"}, "tests": ["t", "t"]}, id="duplicate-tests"),
         pytest.param({"target": {"charm": "a", "revision": 0}}, id="zero-revision"),
@@ -278,7 +237,7 @@ def _probe(pytester: pytest.Pytester, *args: str) -> dict[str, object]:
         """
         from test_suite.conftest import pytest_addoption, target_charm, target_application, target_revision
 
-        pytest_plugins = ["test_suite.fixtures.controller_spec", "test_suite.fixtures.run_spec"]
+        pytest_plugins = ["test_suite.fixtures.controller_spec", "test_suite.fixtures.run_spec.plugin"]
         """
     )
     pytester.makepyfile(test_probe=_PROBE)
@@ -393,177 +352,23 @@ def test_non_utf8_spec_exits(tmp_path: Path) -> None:
     assert "Invalid run spec" in result.stdout + result.stderr
 
 
-def _plan(**overrides: object) -> dict[str, object]:
-    origin = yaml.safe_load(_EXAMPLE.read_text(encoding="utf-8"))
-    plan: dict[str, object] = {
-        "suite_commit": "abcdef1",
-        "origin": origin,
-        "tests": origin["tests"],
-        "host": {"arch": "amd64", "juju": "3/stable", "juju_version": "3.6.1", "juju_revision": 7},
-        "target": {
-            **origin["target"],
-            "downgrade_revision": None,
-            "juju_version": "3.6.1",
-            "deployment": {"applications": {}},
-        },
-        "neighbor": {
-            **origin["neighbor"],
-            "channel": "latest/stable",
-            "revision": 3,
-            "arch": "amd64",
-            "juju": "3/stable",
-            "juju_version": "3.6.1",
-            "base": "ubuntu@22.04",
-            "role": "requirer",
-            "interface": "postgresql_client",
-        },
-    }
-    return {**plan, **overrides}
-
-
-def test_locked_plan_resolves_a_full_suite_origin() -> None:
-    origin = {key: value for key, value in cast(dict[str, object], _plan()["origin"]).items() if key != "tests"}
-
-    plan = LockedRunSpec.model_validate(_plan(origin=origin))
-
-    assert plan.origin.tests is None
-
-
-def test_locked_plan_downgrade_revision_skips_legacy_resolution() -> None:
-    data = _plan()
-    data["target"] = {**cast(dict[str, object], data["target"]), "downgrade_revision": 41}
-    plan = LockedRunSpec.model_validate(data)
-
-    class Request:
-        def getfixturevalue(self, name: str) -> object:
-            assert name == "run_spec", f"unexpected fixture {name}"
-            return plan
-
-    downgrade = inspect.unwrap(conftest.target_downgrade_revision)
-
-    assert downgrade(Request()) == 41
-
-
-def test_locked_plan_fulfills_its_origin() -> None:
-    plan = LockedRunSpec.model_validate(_plan())
-
-    assert plan.fulfills(plan.origin)
-    assert not plan.fulfills(plan.origin.model_copy(update={"topology": "cross-model"}))
-
-
-def _without(key: str) -> dict[str, object]:
-    target = cast(dict[str, object], _plan()["target"])
-    return _plan(target={name: value for name, value in target.items() if name != key})
-
-
-@pytest.mark.parametrize(
-    ("data", "message"),
-    [
-        pytest.param(_without("downgrade_revision"), "downgrade_revision", id="omitted-downgrade-revision"),
-        pytest.param(_without("deployment"), "deployment", id="missing-deployment"),
-        pytest.param(_plan(suite_commit="main"), "suite_commit", id="suite-commit-not-a-sha"),
-        pytest.param(
-            _plan(neighbor={**cast(dict[str, object], _plan()["neighbor"]), "role": "provider"}),
-            "neighbor.role must differ",
-            id="same-role",
-        ),
-        pytest.param(
-            _plan(origin={**cast(dict[str, object], _plan()["origin"]), "tests": ["test_deploy"]}),
-            "tests differ",
-            id="unfulfilled-origin",
-        ),
-        pytest.param(
-            _plan(neighbor={**cast(dict[str, object], _plan()["neighbor"]), "k8s-api": True}),
-            "neighbor capabilities and neighbor.deployment must be null",
-            id="single-model-neighbor-capability",
-        ),
-        pytest.param(
-            _plan(target={**cast(dict[str, object], _plan()["target"]), "lxd-api": True}),
-            "at most one substrate",
-            id="two-target-substrates",
-        ),
-        pytest.param(
-            _plan(target={**cast(dict[str, object], _plan()["target"]), "k8s-api": False}),
-            "k8s-api",
-            id="false-flag",
-        ),
-        pytest.param(
-            _plan(
-                target={
-                    **{k: v for k, v in cast(dict[str, object], _plan()["target"]).items() if k != "k8s-api"},
-                    "lxd-api": True,
-                }
-            ),
-            "lack requested capabilities",
-            id="requested-capability-dropped",
-        ),
-    ],
-)
-def test_invalid_locked_plan_is_rejected(data: dict[str, object], message: str) -> None:
-    with pytest.raises(ValidationError, match=message):
-        LockedRunSpec.model_validate(data)
-
-
-def test_explicit_null_downgrade_revision_is_valid() -> None:
-    assert LockedRunSpec.model_validate(_plan()).target.downgrade_revision is None
-
-
-def test_single_charm_locked_plan_without_neighbor_is_valid() -> None:
-    origin = {"target": {"charm": "postgresql-k8s"}, "tests": ["test_deploy"]}
-    plan = LockedRunSpec.model_validate(
-        {
-            "suite_commit": "abcdef1",
-            "origin": origin,
-            "tests": ["test_deploy"],
-            "host": {"arch": "amd64", "juju": "3/stable", "juju_version": "3.6.1", "juju_revision": 7},
-            "target": {
-                "charm": "postgresql-k8s",
-                "application": "postgresql-k8s",
-                "channel": "14/stable",
-                "revision": 468,
-                "downgrade_revision": None,
-                "arch": "amd64",
-                "juju": "3/stable",
-                "juju_version": "3.6.1",
-                "base": "ubuntu@22.04",
-                "k8s-api": True,
-                "deployment": {"applications": {}},
-            },
-        }
-    )
-
-    assert plan.neighbor is None
-    assert plan.neighbor_application is None
-    assert plan.fulfills(plan.origin)
-
-
 def _write(tmp_path: Path, name: str, content: object) -> Path:
     path = tmp_path / name
     path.write_text(yaml.safe_dump(content), encoding="utf-8")
     return path
 
 
-def test_junit_records_the_unresolved_origin_spec(tmp_path: Path) -> None:
-    raw_plan = _plan()
-    target_plan = cast(dict[str, object], raw_plan["target"])
-    target_plan["s3-api"] = True
-    plan = _write(tmp_path, "plan.yaml", raw_plan)
+def test_junit_records_the_spec(tmp_path: Path) -> None:
+    spec_path = _write(tmp_path, "spec.yaml", yaml.safe_load(_EXAMPLE.read_text(encoding="utf-8")))
     junit = tmp_path / "junit.xml"
 
-    result = _collect_args(tmp_path, "--spec", str(plan), "--locked", "--junitxml", str(junit))
+    result = _collect_args(tmp_path, "--spec", str(spec_path), "--junitxml", str(junit))
 
     assert result.returncode == 0, result.stdout + result.stderr
-    properties = [
-        (element.get("name", ""), element.get("value", "")) for element in ElementTree.parse(junit).iter("property")
-    ]
-    # Resolved plan-only additions (s3-api, neighbor channel/revision) must not leak into charm_qa:spec:*.
-    reconstructed = RunSpec.from_junit_properties(properties)
-    expected = RunSpec.from_file(_EXAMPLE)
-    assert reconstructed.target.capabilities == {"k8s-api", "s3-api"}
-    assert reconstructed.neighbor is not None and reconstructed.neighbor.revision is None
-    assert reconstructed == expected.model_copy(
-        update={"neighbor": expected.neighbor.model_copy(update={"application": None}) if expected.neighbor else None}
-    )
+    properties: dict[str, list[str]] = {}
+    for element in ElementTree.parse(junit).iter("property"):
+        properties.setdefault(element.get("name", ""), []).append(element.get("value", ""))
+    assert from_extras(properties) == RunSpec.from_file(_EXAMPLE)
 
 
 def test_deprecated_options_do_not_emit_spec_properties(tmp_path: Path) -> None:
@@ -582,55 +387,3 @@ def test_deprecated_options_do_not_emit_spec_properties(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     names = [element.get("name", "") for element in ElementTree.parse(junit).iter("property")]
     assert not [name for name in names if name.startswith("charm_qa:")]
-
-
-def test_locked_requires_a_spec(tmp_path: Path) -> None:
-    result = _collect_args(tmp_path, "--locked")
-
-    assert result.returncode == 4, result.stdout + result.stderr
-    assert "--locked requires --spec" in result.stdout + result.stderr
-
-
-def test_unresolved_spec_is_rejected_as_locked(tmp_path: Path) -> None:
-    result = _collect(tmp_path, "--locked")
-
-    assert result.returncode == 4, result.stdout + result.stderr
-    assert "Invalid run spec" in result.stdout + result.stderr
-
-
-def test_environment_must_match_topology(tmp_path: Path) -> None:
-    environment = _write(
-        tmp_path,
-        "environment.yaml",
-        {"host": {"arch": "amd64"}, "target": {"arch": "amd64", "k8s-api": True, "s3-api": True}},
-    )
-
-    result = _collect(tmp_path, "--environment", str(environment), "--neighbor-cloud", "n", topology="cross-model")
-
-    assert result.returncode == 4, result.stdout + result.stderr
-    assert "neighbor must be set only when the topology is not single-model" in result.stdout + result.stderr
-
-
-@pytest.mark.parametrize(
-    "target",
-    [
-        {"arch": "amd64"},
-        {"arch": "amd64", "s3-api": True},
-        {"arch": "arm", "k8s-api": True},
-        {"arch": "amd64"},
-    ],
-)
-def test_invalid_environment_is_rejected(target: dict[str, object]) -> None:
-    with pytest.raises(ValidationError):
-        EnvironmentSpec.model_validate({"host": {"arch": "amd64"}, "target": target})
-
-
-def test_environment_accepts_multi_substrate_slot() -> None:
-    hosted_slot = {"arch": "amd64", "k8s-api": True, "lxd-api": True, "s3-api": True}
-    environment = EnvironmentSpec.model_validate(
-        {"host": {"arch": "amd64"}, "target": hosted_slot, "neighbor": hosted_slot}
-    )
-
-    assert environment.target.capabilities == {"k8s-api", "lxd-api", "s3-api"}
-    assert environment.neighbor is not None
-    assert environment.neighbor.capabilities == {"k8s-api", "lxd-api", "s3-api"}

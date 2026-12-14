@@ -7,7 +7,8 @@ from typing import Any, cast
 
 import pytest
 from test_suite.fixtures import controller_spec
-from test_suite.fixtures.run_spec import RUN_SPEC_KEY, RunSpec
+from test_suite.fixtures.run_spec import RunSpec
+from test_suite.fixtures.run_spec.plugin import RUN_SPEC_KEY
 
 
 def _spec(options: dict[str, Any]) -> RunSpec:
