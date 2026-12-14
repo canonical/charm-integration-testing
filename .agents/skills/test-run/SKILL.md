@@ -24,20 +24,17 @@ substrates and logging tools. Run inside the prepared target environment,
 not from an external host managing it. The test suite creates controllers
 according to `--current-state`.
 
-`CHARM_QA_ROOT` identifies the toolkit checkout, which may differ from the
-charm checkout. If it is unset, ask the user to select the toolkit before
-continuing. Save the workspace path before running the examples:
+If `CHARM_QA_ROOT` is unset, ask the user to select the toolkit. Save the
+workspace path and run the examples from the toolkit:
 
 ```bash
 workspace="$(pwd -P)"
-mise -C "$CHARM_QA_ROOT" run test:suite -- --help
 cd "$CHARM_QA_ROOT"
 ```
 
-Run the examples below from the toolkit directory. Resolve toolkit documentation
-from `$CHARM_QA_ROOT`, not the installed skill symlink. Replace relative bundle,
-kubeconfig and output paths with absolute workspace paths such as
-`"$workspace/test-logs"`; tasks run from the toolkit, not the charm checkout.
+Use absolute workspace paths for inputs and outputs, such as
+`"$workspace/test-logs"`. See `$CHARM_QA_ROOT/CONTRIBUTING.md` (Agent tools and
+skills) for shared setup.
 
 Use only clouds and credentials provided for this environment. Do not assume
 that `localhost` or `local-k8s` exists, or provision local substrates without

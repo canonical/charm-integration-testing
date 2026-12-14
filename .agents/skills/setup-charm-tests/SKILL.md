@@ -12,26 +12,15 @@ available regardless of substrate.
 
 ## Setup
 
-Run this skill inside the prepared target environment, not from an external
-host managing it. If you are outside it or it has not been prepared, stop and
-ask the user to prepare or enter it before continuing.
+Work inside the prepared environment, not from an external host managing it.
+If `CHARM_QA_ROOT` is unset, ask the user to select the toolkit. Run the
+examples from that directory; see `$CHARM_QA_ROOT/CONTRIBUTING.md` (Agent tools
+and skills) for shared setup.
 
-`CHARM_QA_ROOT` identifies the toolkit checkout, which may differ from the
-charm checkout. If it is unset, ask the user to select the toolkit before
-continuing. Run tasks with `mise -C "$CHARM_QA_ROOT" run` and tools with
-`mise -C "$CHARM_QA_ROOT" exec --`. Resolve toolkit documentation from
-`$CHARM_QA_ROOT`, not the installed skill symlink.
-
-Inspect available test clouds with `mise -C "$CHARM_QA_ROOT" exec -- juju clouds --client`.
-Use only clouds and credentials explicitly provided for this test environment.
-If the required clouds already exist, skip local substrate provisioning.
-If they are missing, provision only when the user has authorized local setup
-and the environment supports it. Otherwise stop and report what is missing.
-Do not change a shared host's firewall, snaps or LXD configuration.
-
-Run the remaining examples from `$CHARM_QA_ROOT`, using absolute paths for
-workspace inputs and outputs. Preserve the environment's
-`UV_PROJECT_ENVIRONMENT` setting; it may keep dependencies outside the checkout.
+Check `mise exec -- juju clouds --client` and use provided clouds and credentials.
+Skip provisioning if the required clouds exist. Otherwise provision only with
+user authorization in a supported environment; do not change a shared host's
+firewall, snaps or LXD configuration.
 
 To reproduce another Juju client version, follow
 [persistent channel selection](../../../CONTRIBUTING.md#selecting-the-juju-client)

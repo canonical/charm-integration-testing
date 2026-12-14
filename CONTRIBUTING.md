@@ -66,6 +66,10 @@ An agent started separately must inherit `CHARM_QA_ROOT`, as exported above.
 Preserve any environment-specific `UV_PROJECT_ENVIRONMENT`. No global Mise
 configuration or charm files are modified.
 
+Run skills inside the prepared environment, not from a host managing it.
+Tasks run from the toolkit; use absolute paths for workspace inputs and
+outputs. Resolve toolkit documentation from `CHARM_QA_ROOT`, not a skill link.
+
 ### Project dependencies
 
 Workspace packages are installed editably in both runtime and development setup,
