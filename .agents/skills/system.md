@@ -32,6 +32,9 @@ Note: This applies to your chat output, not to repository documentation or skill
 - Setup explicitly prepares named groups from one catalogue; no mise
   profile is required. Do not edit tool pins or add ad hoc installers when a tool is missing.
 
+Before proposing or adding repository install or run commands, follow
+[task discovery and setup conventions](../../CONTRIBUTING.md#mise-tasks).
+
 To change the Juju client, follow
 [persistent channel selection](../../CONTRIBUTING.md#selecting-the-juju-client)
 before provisioning.

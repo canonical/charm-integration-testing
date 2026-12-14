@@ -97,7 +97,8 @@ CI runs the same lint checks.
 File tasks own their `#MISE` metadata. `mise-tasks/` contains
 shared setup and package operations.
 
-List available tasks, descriptions and aliases directly from that metadata:
+Before recommending or adding install or run commands for this checkout or
+repository-owned CI, list available tasks, descriptions and aliases:
 
 ```bash
 mise tasks --extended
@@ -105,6 +106,20 @@ mise tasks --extended
 
 Use `mise tasks info <task>` to inspect an individual task.
 File-name task names and the existing longer aliases remain supported.
+
+Check [setup groups](#setup-groups) with `mise run setup -- --help`, then inspect
+`mise-tasks/setup` and `mise.toml` for the required dependencies before proposing
+ad hoc installation. When a task exists, use `mise run <task> -- <arguments>`
+instead of bypassing its setup and behavior with a separate installer or runner.
+If none fits, assess whether to add a repository task or document standalone
+consumer usage.
+For new tooling, follow [tool ownership](#what-goes-where).
+
+This is not a blanket ban on pip, uv or external installation. Tasks use uv for
+workspace operations, and direct uv commands remain appropriate for dependency
+maintenance such as `uv lock`. Instructions for consumers installing standalone
+Python libraries should describe their supported installation methods; those
+consumers need not adopt this repository's mise setup.
 
 ### CI checks
 
