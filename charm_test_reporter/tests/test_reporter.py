@@ -54,6 +54,7 @@ class FakeTransport:
         self.search_rows_before = 0
         self.force_search_row = False
         self.fail_after_link = False
+        self.artefact_stage: str | None = None
 
     def request(self, method: str, path: str, body: bytes | None = None, content_type: str = "") -> Any:
         payload = json.loads(body) if body is not None and content_type == "application/json" else body
@@ -93,7 +94,7 @@ class FakeTransport:
                     "name": self.body["name"],
                     "version": self.body["version"],
                     "track": self.body["track"],
-                    "stage": self.body["execution_stage"],
+                    "stage": self.artefact_stage or self.body["execution_stage"],
                     "branch": self.body["branch"],
                 },
                 "artefact_build": {"revision": self.body["revision"], "architecture": self.body["arch"]},
@@ -207,6 +208,40 @@ def test_same_ci_context_reuses_execution_and_searches_all_pages(context: Execut
     assert transport.calls[-1][2] == {"status": "COMPLETED"}
 
 
+@pytest.mark.parametrize("operation", ["create", "reuse", "resume"])
+def test_shared_artefact_stage_does_not_identify_execution_risk(context: ExecutionContext, operation: str) -> None:
+    stable_context = replace(context, channel="1/stable")
+    existing = stable_context.request(external=False) | {"ci_link": "https://ci/1"}
+    transport = FakeTransport(existing=existing if operation != "create" else None)
+    transport.artefact_stage = "edge"
+    result = Reporter(transport).report(
+        stable_context,
+        b"<x/>",
+        links=(Link("CI", "https://ci/1"),),
+        execution_id=42 if operation == "resume" else None,
+    )
+    assert result.execution_id == 42
+    if operation != "resume":
+        assert transport.calls[1][2]["execution_stage"] == "stable"
+    assert transport.calls[-1][2] == {"status": "COMPLETED"}
+
+
+def test_resume_requires_exact_stored_ci_link(context: ExecutionContext) -> None:
+    existing = context.request(external=False) | {"ci_link": "https://ci/"}
+    transport = FakeTransport(existing=existing)
+    with pytest.raises(ReportError, match="CI link does not match"):
+        Reporter(transport).report(context, b"<x/>", links=(Link("CI", "https://ci"),), execution_id=42)
+    assert all(method != "PATCH" and not path.endswith("/junit") for method, path, _, _ in transport.calls)
+
+
+@pytest.mark.parametrize("ci_link", ["https://CI.example", "https://ci.example/a/../b", "https://ci.example/café"])
+def test_report_accepts_verbatim_stored_ci_link(context: ExecutionContext, ci_link: str) -> None:
+    transport = FakeTransport()
+    result = Reporter(transport).report(context, b"<x/>", links=(Link("CI", ci_link),))
+    assert result.execution_id == 42
+    assert transport.body is not None and transport.body["ci_link"] == ci_link
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -214,7 +249,6 @@ def test_same_ci_context_reuses_execution_and_searches_all_pages(context: Execut
         ("version", "different-version"),
         ("track", "different-track"),
         ("branch", "different-branch"),
-        ("execution_stage", "stable"),
         ("revision", 999),
         ("arch", "arm64"),
         ("environment", "different"),

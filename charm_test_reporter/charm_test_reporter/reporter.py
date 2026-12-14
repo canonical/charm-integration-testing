@@ -238,7 +238,7 @@ class Reporter:
             raise ValueError("execution environment, architecture or test plan does not match")
         if ci_link is not None:
             actual_ci = execution.get("ci_link")
-            if not isinstance(actual_ci, str) or _url_key(actual_ci) != _url_key(ci_link):
+            if actual_ci != ci_link:
                 raise ValueError("execution CI link does not match")
 
         params = {
@@ -282,7 +282,6 @@ class Reporter:
                                 ("version", "version"),
                                 ("track", "track"),
                                 ("branch", "branch"),
-                                ("stage", "execution_stage"),
                             )
                         )
                         or build.get("revision") != expected["revision"]

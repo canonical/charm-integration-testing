@@ -68,11 +68,14 @@ necessary. External environments may still appear in artefact-level views.
 With a CI link, start-test creates an execution or reuses the execution with
 that link, globally, regardless of artefact. Before writing results, the
 reporter verifies the returned execution's artefact, build, environment and
-test plan via TO's execution and paginated contextual search APIs. A mismatch
-fails closed. Use a distinct CI URL for every matrix leg and artefact:
+test plan via TO's execution and paginated contextual search APIs. CI links
+are compared exactly as stored by TO. A mismatch fails closed. Use a distinct
+CI URL for every matrix leg and artefact:
 different runs with the same link and identical visible context cannot be
-distinguished. TO's artefact stage is mutable and is checked as its current
-value, not as proof of the original execution's channel.
+distinguished. TO's shared artefact stage does not identify an execution's
+risk and is not checked. Distinct risk attempts with otherwise identical
+identity cannot be distinguished without separate trusted metadata or TO
+server support.
 
 Verification is not atomic with start-test or later writes. Start-test can
 create artefact, build, environment and review records and delete a matching
