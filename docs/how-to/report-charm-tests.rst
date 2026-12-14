@@ -7,11 +7,11 @@ Juju or the charm test suite.
 Install and authenticate
 ------------------------
 
-From a checkout, install the reporter:
+With ``uv`` installed, run this from a checkout to install the CLI:
 
 .. code-block:: shell
 
-   python -m pip install ./charm_test_reporter
+   uv tool install ./charm_test_reporter
 
 Set ``TEST_OBSERVER_API`` to the TO API URL and ``TEST_OBSERVER_TOKEN`` to an
 application token with ``view_test`` and ``change_test`` permissions.
@@ -49,7 +49,9 @@ Useful options:
 Use from Python
 ---------------
 
-Pass the same context and XML bytes to the Python API:
+Add ``charm_test_reporter`` from the checkout to your project's dependencies
+with ``uv add /path/to/checkout/charm_test_reporter``, then pass the same
+context and XML bytes to the Python API:
 
 .. code-block:: python
 
