@@ -12,7 +12,7 @@ import pytest
 import test_suite
 import yaml
 from pydantic import ValidationError
-from test_suite.fixtures.run_spec import RunSpec, TargetAppSpec, from_extras, substrate_platform, to_extras
+from test_suite.fixtures.run_spec import RunSpec, from_extras, to_extras
 from test_suite.fixtures.run_spec.extras import TEST_SUITE_NAME, TEST_SUITE_PROPERTY
 
 pytest_plugins = ["pytester"]
@@ -66,12 +66,6 @@ def test_documented_example_is_valid() -> None:
 
     assert spec.target.charm == "postgresql-k8s"
     assert from_extras(to_extras(spec)) == spec
-
-
-def test_substrate_platform_matches_the_model_type() -> None:
-    assert substrate_platform(TargetAppSpec(charm="a", **{"k8s-api": True})) == "kubernetes"
-    assert substrate_platform(TargetAppSpec(charm="a", **{"lxd-api": True})) == "machine"
-    assert substrate_platform(TargetAppSpec(charm="a", **{"o7k-api": True})) == "machine"
 
 
 def test_application_defaults() -> None:
@@ -272,6 +266,59 @@ def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:
         "revision": 468,
         "same_controller": True,
     }
+
+
+@pytest.mark.parametrize(
+    ("target", "neighbor", "expected_target", "expected_neighbor"),
+    [
+        ("k8s-api", "o7k-api", "kubernetes", "machine"),
+        ("o7k-api", "k8s-api", "machine", "kubernetes"),
+        ("lxd-api", "lxd-api", "machine", "machine"),
+        (None, None, "machine", "kubernetes"),
+    ],
+)
+def test_legacy_platform_fixtures_use_each_roles_substrate(
+    pytester: pytest.Pytester, target: str | None, neighbor: str | None, expected_target: str, expected_neighbor: str
+) -> None:
+    spec = pytester.path / "spec.yaml"
+    spec.write_text(
+        yaml.safe_dump(
+            {
+                "topology": "cross-controller",
+                "target": {"charm": "a", "endpoint": "e", **({target: True} if target else {})},
+                "neighbor": {"charm": "b", "endpoint": "e", **({neighbor: True} if neighbor else {})},
+            }
+        ),
+        encoding="utf-8",
+    )
+    pytester.makeconftest(
+        """
+        from test_suite.conftest import pytest_addoption, target_platform, neighbor_platform
+
+        pytest_plugins = ["test_suite.fixtures.controller_spec", "test_suite.fixtures.run_spec.plugin"]
+        """
+    )
+    pytester.makepyfile(
+        f"""
+        def test_platforms(target_platform, neighbor_platform):
+            assert target_platform == {expected_target!r}
+            assert neighbor_platform == {expected_neighbor!r}
+        """
+    )
+
+    result = pytester.runpytest_subprocess(
+        "-q",
+        "--spec",
+        str(spec),
+        "--neighbor-cloud",
+        "n",
+        "--target-platform",
+        "machine",
+        "--neighbor-platform",
+        "kubernetes",
+    )
+
+    result.assert_outcomes(passed=1)
 
 
 def test_empty_neighbor_cloud_builds_a_single_model_spec(pytester: pytest.Pytester) -> None:

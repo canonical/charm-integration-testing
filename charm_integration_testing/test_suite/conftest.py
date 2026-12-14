@@ -87,10 +87,10 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
-from test_suite.fixtures.bundle import _legacy_offered_features
 from test_suite.fixtures.controller_spec import needs_same_controller_cloud_registration
 from test_suite.fixtures.juju import get_juju_client_for_registered_models
-from test_suite.fixtures.run_spec import RunSpec, substrate_platform
+from test_suite.fixtures.run_spec import RunSpec
+from test_suite.fixtures.run_spec.legacy import legacy_offered_features, legacy_platform
 from test_suite.remote_logging import (
     build_remote_logging_endpoints_by_controller,
     remote_logging_existing_state_warning,
@@ -754,6 +754,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
     target_platform: str = request.getfixturevalue("target_platform")
     juju_cli_version: JujuVersion = request.getfixturevalue("juju_cli_version")
     charmhub_client: CharmhubClient = request.getfixturevalue("charmhub_client")
+    run_spec: RunSpec = request.getfixturevalue("run_spec")
 
     target_base = target.ubuntu_version
     resolved_channel = target.channel
@@ -766,7 +767,7 @@ def target_downgrade_revision(request: pytest.FixtureRequest) -> int | None:
                 ubuntu_arch=target_arch,
                 platform=target_platform,
                 juju_version=bundle_juju_version,
-                features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                features=legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target),
                 charm_track=resolved_channel.track,
                 charm_risk=resolved_channel.risk,
                 charm_branch=resolved_channel.branch or None,
@@ -817,7 +818,7 @@ def target_series(run_spec: RunSpec) -> str | None:
 @pytest.fixture(scope="session")
 def target_platform(request: pytest.FixtureRequest, run_spec: RunSpec) -> str:
     """Platform of the target: the spec's substrate feature, else ``--target-platform``."""
-    if (spec_platform := substrate_platform(run_spec.target)) is not None:
+    if (spec_platform := legacy_platform(run_spec.target)) is not None:
         return spec_platform
     value = request.config.getoption("--target-platform")
     if not value:
@@ -963,8 +964,10 @@ def bundle_builder(charmhub_client: CharmhubClient, logger: logging.Logger) -> B
 
 
 @pytest.fixture(scope="session")
-def neighbor_platform(request: pytest.FixtureRequest, target_platform: str) -> str:
-    """Platform for the neighbor model in CMR tests. Falls back to --target-platform."""
+def neighbor_platform(request: pytest.FixtureRequest, target_platform: str, run_spec: RunSpec) -> str:
+    """Platform for the neighbor model in CMR tests."""
+    if (spec_platform := legacy_platform(run_spec.neighbor)) is not None:
+        return spec_platform
     value = request.config.getoption("--neighbor-platform")
     if not value:
         return target_platform
