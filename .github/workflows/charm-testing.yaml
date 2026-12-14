@@ -128,6 +128,40 @@ jobs:
       debug-mode: ${{ steps.pick.outputs.debug-mode }}
       pip-proxy: ${{ steps.pick.outputs.pip-proxy }}
     steps:
+      - name: Validate run inputs
+        env:
+          RUN_SPEC: ${{ inputs.run_spec }}
+          CHARM_UNDER_TEST: ${{ inputs.charm_under_test }}
+          CHARM_ENDPOINT: ${{ inputs.charm_endpoint }}
+          NEIGHBOR: ${{ inputs.neighbor }}
+          NEIGHBOR_ENDPOINT: ${{ inputs.neighbor_endpoint }}
+          REVISION: ${{ inputs.revision }}
+          DOWNGRADE_REVISION: ${{ inputs.downgrade_revision }}
+          CHANNEL: ${{ inputs.channel }}
+          SERIES: ${{ inputs.series }}
+          SAME_CONTROLLER: ${{ inputs.same_controller }}
+        shell: bash
+        run: |
+          # TODO(#1386): Remove with the legacy inputs.
+          if [[ -n "${RUN_SPEC}" ]]; then
+            for name in CHARM_UNDER_TEST CHARM_ENDPOINT NEIGHBOR NEIGHBOR_ENDPOINT REVISION DOWNGRADE_REVISION CHANNEL SERIES; do
+              if [[ -n "${!name}" ]]; then
+                echo "${name,,} cannot be combined with run_spec." >&2
+                exit 1
+              fi
+            done
+            if [[ "${SAME_CONTROLLER}" == "true" ]]; then
+              echo "same_controller cannot be combined with run_spec." >&2
+              exit 1
+            fi
+          else
+            for name in CHARM_UNDER_TEST CHARM_ENDPOINT NEIGHBOR NEIGHBOR_ENDPOINT; do
+              if [[ -z "${!name}" ]]; then
+                echo "${name,,} is required unless run_spec is set." >&2
+                exit 1
+              fi
+            done
+          fi
       - name: Clone Repo
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
