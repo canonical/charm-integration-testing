@@ -110,21 +110,11 @@ working on a charm, open a writable checkout using the development definition.
 
 ## Setup and agents
 
-Launch calls `mise run setup -- --group development integration cloud-k8s skills`.
-Skill registration is owned by the shared `setup-skills` task, not the SDK.
-See [agent setup](../CONTRIBUTING.md#agent-tools-and-skills) for using it on a
-prepared host, in a sandbox or on a runner.
-
-The task registers symlinks in the environment user's `~/.agents/skills` and
-`~/.claude/skills`. It rejects conflicting content, leaves unrelated skills
-alone and updates only its own links. Registering another checkout explicitly
-selects that checkout's skills for this user. `system.md` is not registered.
-
-Agent installation is independent: compose an agent SDK, or explicitly run
-`mise -C "$CHARM_QA_ROOT" run setup -- --group agent skills` inside a prepared
-environment to install the repository's Copilot tool and skills.
-The existing `mise run agent` launcher is for trusted framework development,
-supplies framework-specific context and uses `--yolo`; it is not the default.
+Launch prepares the `development`, `integration`, `cloud-k8s` and `skills`
+groups. See [agent setup](../CONTRIBUTING.md#agent-tools-and-skills) for skill
+registration and optional agent installation. The existing `mise run agent`
+launcher is for trusted framework development and uses `--yolo`; it is not the
+Workshop default.
 
 These registrations are inside Workshop, not on the external host. Do not mount
 the host's agent settings or skill directories into it. Additional user skills
