@@ -3,6 +3,7 @@
 
 """Report arbitrary charm test results to Test Observer."""
 
-from .reporter import ExecutionContext, Link, Reporter, ReportError, ReportResult
+from .models import ExecutionContext, Link, ReportError, ReportResult
+from .reporter import Reporter
 
 __all__ = ["ExecutionContext", "Link", "ReportError", "Reporter", "ReportResult"]

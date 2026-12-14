@@ -1,100 +1,107 @@
 Report charm tests
 ==================
 
-Install the standalone reporter from a checkout. It has no Juju or test-suite
-dependencies:
+Use the reporter to upload a JUnit file to Test Observer (TO). It does not need
+Juju or the charm test suite.
+
+Install and authenticate
+------------------------
+
+From a checkout, install the reporter:
 
 .. code-block:: shell
 
    python -m pip install ./charm_test_reporter
 
-Set ``TEST_OBSERVER_API`` to the Test Observer API URL and
-``TEST_OBSERVER_TOKEN`` to an application token. For example:
+Set ``TEST_OBSERVER_API`` to the TO API URL and ``TEST_OBSERVER_TOKEN`` to an
+application token with ``view_test`` and ``change_test`` permissions.
+
+Upload a report
+---------------
+
+For example, report a charm's unit tests from CI:
 
 .. code-block:: shell
 
    charm-test-reporter report \
      --charm postgresql-k8s --revision 495 --channel 16/edge \
      --arch amd64 --test-plan unit --test-source my-ci \
-     --env python=3.12 --junit junit.xml \
-     --metadata 'suite=unit' --link "CI=$CI_JOB_URL" \
-     --link "Logs=$LOG_URL"
+     --junit junit.xml --link "CI=$CI_JOB_URL"
 
-The command prints the execution ID on success. A ``CI`` link populates
-``ci_link``; all other labels create relevant links. Link URLs must be HTTP(S).
-Repeat ``--metadata KEY=VALUE`` for multiple values. JUnit is uploaded as raw
-XML; Test Observer extracts tests and suite properties. Warnings and truncation
-counts returned by Test Observer are printed to standard error; a successful
-upload is completed even if it has warnings.
+The command prints the execution ID. TO receives the XML unchanged and
+extracts test results and suite properties. Upload warnings and truncation
+counts appear on standard error; a successful upload is still completed.
 
-``--juju``, ``--base`` (such as ``ubuntu@24.04``), and ``--topology`` are
-optional. Topology is an opaque legacy token, for example
-``cmr/kubernetes/lxd``. The name is composed from source, Juju, base, topology
-and sorted ``--env`` keys. The ``solutions-qa`` application uses no source
-prefix; other applications must provide ``--test-source`` and receive a
-``source:<value>`` prefix. Tokens cannot contain spaces or colons, and
-``source``, ``juju`` and the base OS are reserved environment keys.
+Useful options:
 
-The Python API accepts the same caller-owned context and metadata:
+* Add ``--link "Logs=$LOG_URL"`` for another relevant link. ``CI`` is the
+  special label for the CI link in TO. Links must be HTTP(S).
+* Repeat ``--metadata KEY=VALUE`` to attach caller-owned metadata. TO merges
+  values and removes duplicates.
+* Add ``--juju 3/stable``, ``--base ubuntu@24.04``, a legacy
+  ``--topology cmr/kubernetes/lxd`` token, or ``--env python=3.12`` to
+  describe the environment. Environment keys are sorted; tokens cannot
+  contain spaces or colons. ``source``, ``juju`` and the base OS are reserved
+  environment keys.
+* External applications must provide ``--test-source``. The ``solutions-qa``
+  application must omit it to preserve the existing SQA environment name.
+
+Use from Python
+---------------
+
+Pass the same context and XML bytes to the Python API:
 
 .. code-block:: python
 
    from charm_test_reporter import ExecutionContext, Link, Reporter
 
-   reporter = Reporter.connect(api_url, token)
-   result = reporter.report(
+   result = Reporter.connect(api_url, token).report(
        ExecutionContext(
            charm="postgresql-k8s", revision=495, channel="16/edge",
            architecture="amd64", test_plan="unit", test_source="my-ci",
            metadata={"suite": ["unit", "smoke"]},
        ),
        junit_xml_bytes,
-       links=(Link("CI", ci_url), Link("Logs", logs_url)),
+       links=(Link("CI", ci_url),),
    )
 
-The result contains ``execution_id``, ``warnings`` and ``truncated``. Metadata
-is passed unchanged to Test Observer, which merges values and removes duplicates.
+``result`` contains the ``execution_id``, ``warnings`` and ``truncated`` count.
+The metadata is sent unchanged.
 
-Recovery and isolation
-----------------------
+Resume after an error
+---------------------
 
-The reporter looks up the authenticated application and refuses to proceed if
-it is unavailable. The application needs TO's ``view_test`` and
-``change_test`` permissions. The source prefix is a client-side grouping guard, not a
-security boundary: Test Observer currently does not restrict a token's writes
-to its own source. Token distribution and server-side authorisation remain
-necessary. External environments may still appear in artefact-level views.
+1. Inspect the execution in TO. An error after creation includes its ID, but
+   a failed request may already have written metadata, results, links or
+   status.
+2. To resume, run the same report with the same context and XML and add
+   ``--execution-id ID``. In Python, pass ``execution_id=ID`` to ``report``.
+3. Check TO and any warnings again. Existing matching links are skipped, and
+   TO merges metadata and updates results by test case. Different XML can
+   replace results; concurrent writes or differently formatted URLs can still
+   produce duplicate links.
 
-With a CI link, start-test creates an execution or reuses the execution with
-that link, globally, regardless of artefact. Before writing results, the
-reporter verifies the returned execution's artefact, build, environment and
-test plan via TO's execution and paginated contextual search APIs. CI links
-are compared exactly as stored by TO. A mismatch fails closed. Use a distinct
-CI URL for every matrix leg and artefact:
-different runs with the same link and identical visible context cannot be
-distinguished. TO's shared artefact stage does not identify an execution's
-risk and is not checked. Distinct risk attempts with otherwise identical
-identity cannot be distinguished without separate trusted metadata or TO
-server support.
+If start fails without returning an ID, it may still have created an execution.
+Inspect TO before retrying. Without a CI link, each start creates a new
+execution and there is no unique key for finding it; do not blindly retry.
 
-Verification is not atomic with start-test or later writes. Start-test can
-create artefact, build, environment and review records and delete a matching
-rerun request even when it reuses an unrelated execution that is later
-rejected. Concurrent changes can also shift search pages, causing verification
-to fail closed. Only server-side atomic identity validation can close these
-races.
+Choose a unique CI link
+-----------------------
 
-Errors after creation include the execution ID. Inspect the execution first:
-metadata, JUnit, links or even the final status might already have been
-written. To resume, rerun the report with the same context and XML and
-``--execution-id ID``; the Python API accepts ``execution_id=ID``. Existing
-matching links are skipped, metadata is merged, and TO updates or creates JUnit
-results by test case. Review warnings and TO's state before resuming; resubmitting
-different XML can replace results. Concurrent writers can still duplicate
-links or change state between verification and writes; differently formatted
-equivalent URLs may also defeat link matching.
+Use a distinct CI URL for every matrix leg, artefact and risk. TO matches
+``ci_link`` globally, so the reporter checks the returned execution's
+artefact, build, environment and test plan before uploading. It compares CI
+links exactly as stored by TO.
 
-If start fails before returning an ID, creation may have succeeded. With a CI
-link, inspect TO and reuse that link only after checking its execution. Without
-a CI link every start creates a new execution, and there is no unique server
-key for finding one; do not blindly retry.
+Two attempts with the same link and visible context cannot be distinguished.
+In particular, the shared artefact stage in TO does not identify an execution's
+risk. Distinguishing such attempts requires trusted metadata or TO support.
+
+These checks are not atomic. Start-test can create records or delete a rerun
+request before a mismatch is detected; concurrent changes can also cause
+verification to fail or duplicate writes. Only server-side validation can
+close these races.
+
+External ``source:`` names are grouping guards, not security boundaries. TO
+does not restrict a token to its own source, and external environments may
+appear in artefact-level views. Protect tokens accordingly.

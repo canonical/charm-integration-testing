@@ -406,6 +406,21 @@ def test_http_transport_sends_raw_body_and_redacts_errors() -> None:
     assert "secret" not in str(error.value)
 
 
+@pytest.mark.parametrize(
+    "api_url",
+    ["https://to.example/api?x=1", "https://to.example/api#fragment", "https://to.example?", "https://to.example#"],
+)
+def test_api_url_rejects_query_or_fragment(api_url: str) -> None:
+    with pytest.raises(ValueError, match="query or fragment"):
+        HttpTransport(api_url, "secret")
+
+
+def test_link_urls_allow_query_and_fragment(context: ExecutionContext) -> None:
+    transport = FakeTransport()
+    Reporter(transport).report(context, b"<x/>", links=(Link("Logs", "https://logs.example/run?x=1#results"),))
+    assert transport.links == [{"label": "Logs", "url": "https://logs.example/run?x=1#results"}]
+
+
 def test_cli_resume_displays_warnings(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, context: ExecutionContext, capsys: Any
 ) -> None:

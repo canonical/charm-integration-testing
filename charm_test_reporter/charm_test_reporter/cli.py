@@ -8,7 +8,8 @@ import os
 import sys
 from pathlib import Path
 
-from .reporter import ExecutionContext, Link, Reporter, ReportError
+from .models import ExecutionContext, Link, ReportError
+from .reporter import Reporter
 
 
 def _pair(value: str) -> tuple[str, str]:

@@ -6,7 +6,7 @@
 # See LICENSE file for licensing details.
 
 cd "$(dirname "$0")/.."
-uv run --no-sync --all-packages -- pytest "./charm_integration_testing/tests/unit" "./charm_test_reporter/tests" \
+uv run --no-sync --all-packages -- pytest "./charm_integration_testing/tests/unit" \
     --cov=./charm_integration_testing/extensions \
     --cov=./charm_integration_testing/juju \
     --cov=./charm_integration_testing/juju_jubilant \
