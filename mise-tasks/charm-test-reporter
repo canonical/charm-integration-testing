@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #MISE description="Report charm test results to Test Observer"
 #MISE raw_args=true
 # Copyright 2026 Canonical Ltd.
