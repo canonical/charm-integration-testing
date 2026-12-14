@@ -3,7 +3,6 @@
 
 from collections import defaultdict
 from collections.abc import Iterator
-from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -135,13 +134,7 @@ class Bundle(BaseModel):
                 del app_dict["channel"]
                 del app_dict["revision"]
             if len(info.resources) > 0:
-                # Persist file paths independently of the working directory on resume.
-                app_dict["resources"] = {
-                    name: str(Path(value).expanduser().resolve())
-                    if info.charm.source_path is not None and info.charm.resource_types.get(name) == "file"
-                    else value
-                    for name, value in info.resources.items()
-                }
+                app_dict["resources"] = info.resources
             applications_dict[application] = app_dict
 
         # Build relations list including cross-model relations

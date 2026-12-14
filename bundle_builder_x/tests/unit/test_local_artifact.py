@@ -98,7 +98,7 @@ def test_local_bundle_uses_artifact_metadata_and_exports_path(
     assert app["base"] == "ubuntu@24.04"
     assert app["resources"] == {"data-file": str(resource)}
     assert "channel" not in app and "revision" not in app
-    assert bundle.applications["target"].resources == {"data-file": "./payload.txt"}
+    assert bundle.applications["target"].resources == {"data-file": str(resource)}
 
 
 @pytest.mark.parametrize("base", ["22.04", "ubuntu@22.04"])
@@ -391,10 +391,10 @@ def test_local_file_resources_use_metadata_type(
         )
         .bundles[0]
     )
-    exported = yaml.safe_load(bundle.export())["applications"]["target"]["resources"]
-    assert exported == {"data-file": str(resource), "image": resources["image"]}
     resume_dir = tmp_path / "resume"
     resume_dir.mkdir()
     (resume_dir / "payload.txt").write_text("different payload")
     monkeypatch.chdir(resume_dir)
+    exported = yaml.safe_load(bundle.export())["applications"]["target"]["resources"]
+    assert exported == {"data-file": str(resource), "image": resources["image"]}
     assert Path(exported["data-file"]).read_text() == "original payload"
