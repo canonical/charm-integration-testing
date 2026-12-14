@@ -6,6 +6,7 @@ import logging
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
+from .capabilities import required_capabilities
 from .charm import CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 
@@ -239,7 +240,7 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
-        required_features=required_features,
+        **required_capabilities(required_features),
     )
 
     return bundle, charm_id_to_app_name

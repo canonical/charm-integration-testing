@@ -20,6 +20,8 @@ from pydantic import (
     model_validator,
 )
 
+from .capabilities import capability_features
+
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
 
@@ -147,15 +149,8 @@ class ModelSpec(BaseModel):
     @property
     def offered_features(self) -> frozenset[str] | None:
         if self.model_fields_set & {"k8s_api", "lxd_api", "o7k_api", "s3_api"}:
-            return frozenset(
-                name
-                for name, enabled in (
-                    ("k8s-api", self.k8s_api),
-                    ("lxd-api", self.lxd_api),
-                    ("o7k-api", self.o7k_api),
-                    ("s3-api", self.s3_api),
-                )
-                if enabled
+            return capability_features(
+                k8s_api=self.k8s_api, lxd_api=self.lxd_api, o7k_api=self.o7k_api, s3_api=self.s3_api
             )
         return self.features
 

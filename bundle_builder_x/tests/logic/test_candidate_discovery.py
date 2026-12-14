@@ -64,7 +64,7 @@ def test_required_features_minimize_across_selected_charms() -> None:
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker, storage)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset({"s3-api"})
+    assert (bundle.k8s_api, bundle.s3_api) == (False, True)
 
 
 def test_model_flags_report_only_declared_charm_requirements() -> None:
@@ -88,6 +88,8 @@ def test_model_flags_report_only_declared_charm_requirements() -> None:
     assert bundle.lxd_api is False
     assert bundle.o7k_api is False
     assert "s3-api" not in bundle.export()
+    assert "required_features" not in bundle.model_dump()
+    assert bundle.model_dump(by_alias=True)["s3-api"] is True
 
 
 def test_required_features_reuses_mandatory_model_features() -> None:
@@ -109,7 +111,7 @@ def test_required_features_reuses_mandatory_model_features() -> None:
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset()
+    assert not any((bundle.k8s_api, bundle.lxd_api, bundle.o7k_api, bundle.s3_api))
 
 
 def test_required_features_exclude_unrelated_offered_features() -> None:
@@ -125,7 +127,7 @@ def test_required_features_exclude_unrelated_offered_features() -> None:
         ]
     )
     bundle = BundleBuilder(_FeatureCatalog(worker)).build(spec).bundles[0]
-    assert bundle.required_features == frozenset()
+    assert not any((bundle.k8s_api, bundle.lxd_api, bundle.o7k_api, bundle.s3_api))
 
 
 def test_required_features_include_only_selected_dependencies_in_each_model() -> None:
@@ -172,8 +174,8 @@ def test_required_features_include_only_selected_dependencies_in_each_model() ->
     bundles = {bundle.model: bundle for bundle in solution.bundles}
 
     assert {app.charm.name for app in bundles["target"].applications.values()} == {"worker", "storage"}
-    assert bundles["target"].required_features == frozenset({"k8s-api", "s3-api", "unsupported-example"})
-    assert bundles["neighbor"].required_features == frozenset()
+    assert (bundles["target"].k8s_api, bundles["target"].s3_api) == (True, True)
+    assert not any((bundles["neighbor"].k8s_api, bundles["neighbor"].lxd_api, bundles["neighbor"].s3_api))
 
 
 @pytest.mark.parametrize(
@@ -210,7 +212,7 @@ def test_offering_more_services_never_breaks_a_successful_build(extra_features: 
         with pytest.raises(UncompletableBundleError):
             builder.build(spec)
     else:
-        assert builder.build(spec).bundles[0].required_features == frozenset({"s3-api"})
+        assert builder.build(spec).bundles[0].s3_api
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])

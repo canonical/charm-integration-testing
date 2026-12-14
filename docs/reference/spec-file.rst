@@ -111,8 +111,7 @@ Model
      - List of explicit integrations.
 
 When exporting a Python ``ModelSpec``, use ``by_alias=True`` for YAML-style
-hyphenated capability names. The legacy ``Bundle.required_features`` remains
-available for callers that report other Juju assumption names.
+hyphenated capability names.
 
 Application
 ~~~~~~~~~~~
