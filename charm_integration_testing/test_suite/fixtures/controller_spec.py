@@ -9,6 +9,7 @@ from juju import JujuModelHandle
 from pydantic import TypeAdapter, ValidationError
 from utils import generate_juju_name
 
+from test_suite.fixtures.run_spec import RUN_SPEC_KEY, AnyRunSpec, option_or_none
 from test_suite.scheduler.states import STATES_WITHOUT_EXISTING_CONTROLLER, STATES_WITHOUT_EXISTING_MODEL, State
 
 
@@ -53,7 +54,7 @@ def _validate_cmr_options(
 
     if same_controller and neighbor_controller is not None:
         pytest.exit(
-            "--neighbor-controller must not be provided with --same-controller: the neighbor "
+            "--neighbor-controller must not be provided with --same-controller (cross-model topology): the neighbor "
             "model shares the target controller.",
             returncode=4,
         )
@@ -86,7 +87,7 @@ def _validate_cmr_options(
             and neighbor_controller == target_controller
         ):
             pytest.exit(
-                "--neighbor-controller must differ from --target-controller unless --same-controller is set.",
+                "--neighbor-controller must differ from --target-controller unless --same-controller (cross-model topology) is set.",
                 returncode=4,
             )
         if (
@@ -130,14 +131,14 @@ def _validate_current_state_options(
             current_state = State(raw_state)
         except ValueError:
             return  # Invalid value handled by scheduler plugin.
-        if current_state not in STATES_WITHOUT_EXISTING_CONTROLLER and not config.getoption(
-            "--target-controller", default=None
+        if current_state not in STATES_WITHOUT_EXISTING_CONTROLLER and not option_or_none(
+            config, "--target-controller"
         ):
             pytest.exit(
                 f"--target-controller is required when --current-state={current_state.value}.",
                 returncode=4,
             )
-        if current_state not in STATES_WITHOUT_EXISTING_MODEL and not config.getoption("--target-model", default=None):
+        if current_state not in STATES_WITHOUT_EXISTING_MODEL and not option_or_none(config, "--target-model"):
             pytest.exit(
                 f"--target-model is required when --current-state={current_state.value}.",
                 returncode=4,
@@ -160,12 +161,12 @@ def _validate_current_state_options(
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    target_controller = config.getoption("--target-controller", default=None)
-    target_model = config.getoption("--target-model", default=None)
-    neighbor_cloud = config.getoption("--neighbor-cloud", default=None)
-    neighbor_controller = config.getoption("--neighbor-controller", default=None)
-    neighbor_model = config.getoption("--neighbor-model", default=None)
-    same_controller = config.getoption("--same-controller", default=False)
+    target_controller = option_or_none(config, "--target-controller")
+    target_model = option_or_none(config, "--target-model")
+    neighbor_cloud = option_or_none(config, "--neighbor-cloud")
+    neighbor_controller = option_or_none(config, "--neighbor-controller")
+    neighbor_model = option_or_none(config, "--neighbor-model")
+    same_controller = config.stash[RUN_SPEC_KEY].topology == "cross-model"
     is_cmr = neighbor_cloud is not None
 
     _validate_cmr_options(
@@ -230,6 +231,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Only used by Juju in OpenStack-based clouds. Path to the local folder where the metadata sources should be fetched and stored.",
     )
+    # TODO(#1386): Remove; --spec replaces this with topology.
     parser.addoption(
         "--same-controller",
         action="store_true",
@@ -399,9 +401,9 @@ def target_controller_bootstrap_metadata_source(request: pytest.FixtureRequest) 
 
 
 @pytest.fixture(scope="session")
-def same_controller(request: pytest.FixtureRequest) -> bool:
-    """True when the neighbor model shares the target controller (``--same-controller``)."""
-    return bool(request.config.getoption("--same-controller"))
+def same_controller(run_spec: AnyRunSpec) -> bool:
+    """True when the neighbor model shares the target controller (cross-model topology)."""
+    return run_spec.topology == "cross-model"
 
 
 @pytest.fixture(scope="session")
@@ -412,7 +414,7 @@ def is_cmr_test(request: pytest.FixtureRequest) -> bool:
     (on the target controller instead of a new one); it never enables CMR by itself
     (enforced by ``pytest_configure``).
     """
-    return bool(request.config.getoption("--neighbor-cloud"))
+    return option_or_none(request.config, "--neighbor-cloud") is not None
 
 
 @pytest.fixture(scope="session")
