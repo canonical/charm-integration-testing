@@ -53,7 +53,7 @@ The Python API accepts the same caller-owned context and metadata:
    )
 
 The result contains ``execution_id``, ``warnings`` and ``truncated``. Metadata
-is passed unchanged to Test Observer, which merges and deduplicates values.
+is passed unchanged to Test Observer, which merges values and removes duplicates.
 
 Recovery and isolation
 ----------------------
@@ -62,7 +62,7 @@ The reporter looks up the authenticated application and refuses to proceed if
 it is unavailable. The application needs TO's ``view_test`` and
 ``change_test`` permissions. The source prefix is a client-side grouping guard, not a
 security boundary: Test Observer currently does not restrict a token's writes
-to its own source. Token distribution and server-side authorization remain
+to its own source. Token distribution and server-side authorisation remain
 necessary. External environments may still appear in artefact-level views.
 
 With a CI link, start-test creates an execution or reuses the execution with
@@ -85,10 +85,10 @@ Errors after creation include the execution ID. Inspect the execution first:
 metadata, JUnit, links or even the final status might already have been
 written. To resume, rerun the report with the same context and XML and
 ``--execution-id ID``; the Python API accepts ``execution_id=ID``. Existing
-matching links are skipped, metadata is merged, and TO upserts JUnit results
-by test case. Review warnings and TO's state before resuming; resubmitting
+matching links are skipped, metadata is merged, and TO updates or creates JUnit
+results by test case. Review warnings and TO's state before resuming; resubmitting
 different XML can replace results. Concurrent writers can still duplicate
-links or change state between verification and writes; differently serialized
+links or change state between verification and writes; differently formatted
 equivalent URLs may also defeat link matching.
 
 If start fails before returning an ID, creation may have succeeded. With a CI
