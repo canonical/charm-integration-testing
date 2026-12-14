@@ -7,11 +7,11 @@ Juju or the charm test suite.
 Install and authenticate
 ------------------------
 
-With ``uv`` installed, run this from a checkout to install the CLI:
+From a checkout, prepare the runtime environment:
 
 .. code-block:: shell
 
-   uv tool install ./charm_test_reporter
+   mise run setup -- --group runtime
 
 Set ``TEST_OBSERVER_API`` to the TO API URL and ``TEST_OBSERVER_TOKEN`` to an
 application token with ``view_test`` and ``change_test`` permissions.
@@ -23,7 +23,7 @@ For example, report a charm's unit tests from CI:
 
 .. code-block:: shell
 
-   charm-test-reporter report \
+   mise run charm-test-reporter -- report \
      --charm postgresql-k8s --revision 495 --channel 16/edge \
      --arch amd64 --test-plan unit --test-source my-ci \
      --junit junit.xml --link "CI=$CI_JOB_URL"
@@ -49,9 +49,8 @@ Useful options:
 Use from Python
 ---------------
 
-Add ``charm_test_reporter`` from the checkout to your project's dependencies
-with ``uv add /path/to/checkout/charm_test_reporter``, then pass the same
-context and XML bytes to the Python API:
+With the reporter available in your Python environment, pass the same context
+and XML bytes to the Python API:
 
 .. code-block:: python
 
