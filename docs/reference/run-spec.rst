@@ -49,7 +49,7 @@ and single-charm runs are left to the planner work.
 The suite currently consumes the target and neighbor charm, application and
 endpoint, ``topology``, ``tests`` and each role's substrate flag, and for the
 target ``channel``, ``revision``, ``base`` and ``arch``. The legacy execution
-adapter converts substrate flags to model platforms and assumes S3 is
+code converts substrate flags to model platforms and assumes S3 is
 available. ``s3-api`` and the neighbor ``channel`` and ``revision`` are
 validated and recorded but not yet used to resolve the run; that is left to
 the planner and bundle builder work that follows the run spec design.
