@@ -40,6 +40,10 @@ The ``charm-testing.yaml`` workflow takes the spec contents as the
 ``run_spec`` input, in place of the charm inputs and ``same_controller``, and
 stores it in the run logs as ``run-spec.yaml``.
 
+The suite currently needs a neighbor and both endpoints to run: a spec
+without them is valid, but the run fails when it requires them. Endpoint-free
+and single-charm runs are left to the planner work.
+
 The suite currently consumes the target and neighbor charm, application and
 endpoint, ``topology`` and ``tests``, and for the target ``channel``,
 ``revision``, ``base``, ``arch`` and the ``k8s-api`` or ``lxd-api`` flag (which
