@@ -44,7 +44,7 @@ The suite currently consumes the target and neighbor charm, application and
 endpoint, ``topology`` and ``tests``, and for the target ``channel``,
 ``revision``, ``base``, ``arch`` and the ``k8s-api`` or ``lxd-api`` flag (which
 selects the Kubernetes or machine platform). ``o7k-api`` and ``s3-api`` and the
-neighbor ``channel``, ``revision`` and ``base`` are validated and recorded but
+neighbor ``channel``, ``revision`` and capability flags are validated and recorded but
 not yet used to resolve the run; that is left to the planner and bundle builder
 work that follows the run spec design.
 
