@@ -8,7 +8,7 @@ requires-python = ">=3.10,<4.0"
 package = false
 
 [tool.uv.workspace]
-members = ["bundle_builder_x", "charm_integration_testing", "validators/*"]
+members = ["bundle_builder_x", "charm_integration_testing", "charm_test_reporter", "validators/*"]
 
 [tool.uv.sources]
 "bundle-builder-x" = { workspace = true }

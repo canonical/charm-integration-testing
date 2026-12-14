@@ -10,5 +10,6 @@ running and debugging tests and charms.
    run-and-debug-tests-locally
    prompt-development-agent
    use-bundle-builder-x
+   report-charm-tests
    issue-categories
    triage/index

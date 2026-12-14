@@ -1,0 +1,19 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+[project]
+name = "charm-test-reporter"
+version = "0.1.0"
+description = "Report charm test results to Test Observer"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+charm-test-reporter = "charm_test_reporter.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
