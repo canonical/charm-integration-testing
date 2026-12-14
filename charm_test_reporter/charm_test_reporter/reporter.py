@@ -8,13 +8,14 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _SQA_APPLICATION = "solutions-qa"
 _MAX_JUNIT_BYTES = 32 * 1024 * 1024
+_SEARCH_PAGE_SIZE = 50
 
 
 def _token(value: str, name: str, *, key: bool = False) -> str:
@@ -45,7 +46,7 @@ def _url(value: str, name: str, limit: int | None = None) -> str:
 
 
 @dataclass(frozen=True)
-class Context:
+class ExecutionContext:
     """Caller-owned charm identity and legacy environment tokens."""
 
     charm: str
@@ -59,9 +60,16 @@ class Context:
     environment: dict[str, str] = field(default_factory=dict)
     test_source: str | None = None
     version: str | None = None
+    metadata: dict[str, list[str]] = field(default_factory=dict)
 
     def request(self, *, external: bool) -> dict[str, Any]:
         """Validate and construct the TO start-test body."""
+        for key, values in self.metadata.items():
+            _bounded(key, "metadata category", 200)
+            if not isinstance(values, list):
+                raise ValueError("metadata values must be lists")
+            for value in values:
+                _bounded(value, "metadata value", 200)
         _bounded(_token(self.charm, "charm"), "charm", 200)
         _bounded(_token(self.architecture, "architecture"), "architecture", 100)
         if isinstance(self.revision, bool) or not isinstance(self.revision, int) or self.revision < 0:
@@ -130,6 +138,28 @@ class Link:
     url: str
 
 
+@dataclass(frozen=True)
+class ReportResult:
+    """Completed execution and warnings returned by Test Observer."""
+
+    execution_id: int
+    warnings: tuple[str, ...]
+    truncated: int
+
+
+def _url_key(url: str) -> str:
+    parsed = urlsplit(url)
+    if parsed.username is not None or parsed.password is not None:
+        return url
+    host = (parsed.hostname or "").encode("idna").decode("ascii").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    port = parsed.port
+    if port is not None and (parsed.scheme, port) not in (("http", 80), ("https", 443)):
+        host += f":{port}"
+    return urlunsplit((parsed.scheme.lower(), host, parsed.path or "/", parsed.query, parsed.fragment))
+
+
 class Transport(Protocol):
     """Minimal HTTP boundary for the reporter."""
 
@@ -170,9 +200,13 @@ class _NoRedirect(HTTPRedirectHandler):
 class ReportError(Exception):
     """A report failed; execution_id is available if start-test returned it."""
 
-    def __init__(self, stage: str, execution_id: int | None, detail: str) -> None:
+    def __init__(
+        self, stage: str, execution_id: int | None, detail: str, *, warnings: tuple[str, ...] = (), truncated: int = 0
+    ) -> None:
         self.stage = stage
         self.execution_id = execution_id
+        self.warnings = warnings
+        self.truncated = truncated
         super().__init__(f"{stage} failed (execution ID: {execution_id}): {detail}")
 
 
@@ -190,24 +224,95 @@ class Reporter:
     def _json(self, method: str, path: str, body: dict[str, Any]) -> Any:
         return self.transport.request(method, path, json.dumps(body).encode(), "application/json")
 
+    def _verify(self, execution_id: int, expected: dict[str, Any], ci_link: str | None) -> dict[str, Any]:
+        execution = self.transport.request("GET", f"/v1/test-executions/{execution_id}")
+        if not isinstance(execution, dict) or execution.get("id") != execution_id:
+            raise ValueError("execution lookup returned an invalid response")
+        environment = execution.get("environment")
+        if (
+            not isinstance(environment, dict)
+            or environment.get("name") != expected["environment"]
+            or environment.get("architecture") != expected["arch"]
+            or execution.get("test_plan") != expected["test_plan"]
+        ):
+            raise ValueError("execution environment, architecture or test plan does not match")
+        if ci_link is not None:
+            actual_ci = execution.get("ci_link")
+            if not isinstance(actual_ci, str) or _url_key(actual_ci) != _url_key(ci_link):
+                raise ValueError("execution CI link does not match")
+
+        params = {
+            "families": "charm",
+            "artefacts": expected["name"],
+            "artefact_versions": expected["version"],
+            "artefact_tracks": expected["track"],
+            "test_plans": expected["test_plan"],
+            "environments": expected["environment"],
+            "limit": _SEARCH_PAGE_SIZE,
+        }
+        offset = 0
+        initial_count: int | None = None
+        while initial_count is None or offset < initial_count:
+            query = urlencode({**params, "offset": offset})
+            page = self.transport.request("GET", f"/v1/test-executions?{query}")
+            if (
+                not isinstance(page, dict)
+                or type(page.get("count")) is not int
+                or page["count"] < 0
+                or not isinstance(page.get("test_executions"), list)
+            ):
+                raise ValueError("invalid contextual execution search response")
+            if initial_count is None:
+                initial_count = page["count"]
+            rows = page["test_executions"]
+            for row in rows:
+                if isinstance(row, dict) and row.get("id") == execution_id:
+                    artefact = row.get("artefact")
+                    build = row.get("artefact_build")
+                    row_env = row.get("environment")
+                    if (
+                        not isinstance(artefact, dict)
+                        or not isinstance(build, dict)
+                        or not isinstance(row_env, dict)
+                        or any(
+                            artefact.get(field) != expected[key]
+                            for field, key in (
+                                ("family", "family"),
+                                ("name", "name"),
+                                ("version", "version"),
+                                ("track", "track"),
+                                ("branch", "branch"),
+                                ("stage", "execution_stage"),
+                            )
+                        )
+                        or build.get("revision") != expected["revision"]
+                        or build.get("architecture") != expected["arch"]
+                        or row_env.get("name") != expected["environment"]
+                        or row_env.get("architecture") != expected["arch"]
+                        or row.get("test_plan") != expected["test_plan"]
+                    ):
+                        raise ValueError("execution artefact, build or context does not match")
+                    return execution
+            if not rows:
+                break
+            offset += len(rows)
+        raise ValueError(
+            "execution not found in contextual search; context may differ or search results may have changed"
+        )
+
     def report(
         self,
-        context: Context,
+        context: ExecutionContext,
         junit: bytes,
         *,
-        metadata: dict[str, list[str]] | None = None,
         links: tuple[Link, ...] = (),
-    ) -> int:
-        """Start, upload, link and complete an execution, returning its ID."""
+        execution_id: int | None = None,
+    ) -> ReportResult:
+        """Start or resume an execution, upload its results and complete it."""
         if not isinstance(junit, bytes) or not 0 < len(junit) <= _MAX_JUNIT_BYTES:
             raise ValueError("junit must be nonempty bytes of at most 32 MiB")
-        if metadata is not None:
-            for key, values in metadata.items():
-                _bounded(key, "metadata category", 200)
-                if not isinstance(values, list):
-                    raise ValueError("metadata values must be lists")
-                for value in values:
-                    _bounded(value, "metadata value", 200)
+        if execution_id is not None and (type(execution_id) is not int or execution_id <= 0):
+            raise ValueError("execution_id must be a positive integer")
         ci_link = None
         other_links = []
         for link in links:
@@ -220,38 +325,56 @@ class Reporter:
             else:
                 other_links.append(link)
         stage = "application lookup"
-        execution_id = None
+        warnings: tuple[str, ...] = ()
+        truncated = 0
         try:
             app = self.transport.request("GET", "/v1/applications/me")
             if not isinstance(app, dict) or not isinstance(app.get("name"), str) or not app["name"]:
                 raise ValueError("authenticated application is unavailable")
             stage = "validation"
             body = context.request(external=app["name"] != _SQA_APPLICATION)
-            stage = "start"
-            started = self._json("PUT", "/v1/test-executions/start-test", body)
-            if not isinstance(started, dict) or type(started.get("id")) is not int or started["id"] <= 0:
-                raise ValueError("start-test did not return an execution ID")
-            execution_id = int(started["id"])
+            if execution_id is None:
+                if ci_link is not None:
+                    body["ci_link"] = ci_link
+                stage = "start"
+                started = self._json("PUT", "/v1/test-executions/start-test", body)
+                if not isinstance(started, dict) or type(started.get("id")) is not int or started["id"] <= 0:
+                    raise ValueError("start-test did not return an execution ID")
+                execution_id = int(started["id"])
             path = f"/v1/test-executions/{execution_id}"
-            if ci_link is not None:
-                stage = "CI link"
-                self._json("PATCH", path, {"ci_link": ci_link})
-            if metadata:
+            stage = "verify execution"
+            execution = self._verify(execution_id, body, ci_link)
+            existing_links = execution.get("relevant_links")
+            if not isinstance(existing_links, list) or any(
+                not isinstance(link, dict)
+                or not isinstance(link.get("label"), str)
+                or not isinstance(link.get("url"), str)
+                for link in existing_links
+            ):
+                raise ValueError("execution lookup did not include relevant links")
+            seen_links = {(link["label"], _url_key(link["url"])) for link in existing_links}
+            if context.metadata:
                 stage = "metadata"
-                self._json("PATCH", path, {"execution_metadata": metadata})
+                self._json("PATCH", path, {"execution_metadata": context.metadata})
             stage = "JUnit upload"
             response = self.transport.request("POST", path + "/junit", junit, "application/xml")
             if (
                 not isinstance(response, dict)
                 or not isinstance(response.get("warnings"), list)
+                or any(not isinstance(warning, str) for warning in response["warnings"])
                 or type(response.get("truncated")) is not int
+                or response["truncated"] < 0
             ):
                 raise ValueError("invalid JUnit upload response")
-            if response["warnings"] or response["truncated"]:
-                raise ValueError(f"JUnit upload reported warnings or truncation: {response['warnings']!r}")
+            warnings = tuple(response["warnings"])
+            truncated = response["truncated"]
             for link in other_links:
+                key = (link.label, _url_key(link.url))
+                if key in seen_links:
+                    continue
                 stage = "link"
                 self._json("POST", path + "/links", {"label": link.label, "url": link.url})
+                seen_links.add(key)
             stage = "finish"
             finished = self._json("PATCH", path, {"status": "COMPLETED"})
             if not isinstance(finished, dict) or finished.get("status") not in (
@@ -260,6 +383,6 @@ class Reporter:
                 "ENDED_PREMATURELY",
             ):
                 raise ValueError("unexpected completion response")
-            return execution_id
+            return ReportResult(execution_id, warnings, truncated)
         except Exception as exc:
-            raise ReportError(stage, execution_id, str(exc)) from exc
+            raise ReportError(stage, execution_id, str(exc), warnings=warnings, truncated=truncated) from exc

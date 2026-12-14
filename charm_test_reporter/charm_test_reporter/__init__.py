@@ -3,6 +3,6 @@
 
 """Report arbitrary charm test results to Test Observer."""
 
-from .reporter import Context, Link, Reporter, ReportError
+from .reporter import ExecutionContext, Link, Reporter, ReportError, ReportResult
 
-__all__ = ["Context", "Link", "ReportError", "Reporter"]
+__all__ = ["ExecutionContext", "Link", "ReportError", "Reporter", "ReportResult"]

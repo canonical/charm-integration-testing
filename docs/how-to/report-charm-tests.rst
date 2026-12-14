@@ -23,8 +23,9 @@ Set ``TEST_OBSERVER_API`` to the Test Observer API URL and
 The command prints the execution ID on success. A ``CI`` link populates
 ``ci_link``; all other labels create relevant links. Link URLs must be HTTP(S).
 Repeat ``--metadata KEY=VALUE`` for multiple values. JUnit is uploaded as raw
-XML; Test Observer extracts tests and suite properties. A warning or truncation
-from Test Observer is treated as a failed report, not a completed execution.
+XML; Test Observer extracts tests and suite properties. Warnings and truncation
+counts returned by Test Observer are printed to standard error; a successful
+upload is completed even if it has warnings.
 
 ``--juju``, ``--base`` (such as ``ubuntu@24.04``), and ``--topology`` are
 optional. Topology is an opaque legacy token, for example
@@ -38,40 +39,59 @@ The Python API accepts the same caller-owned context and metadata:
 
 .. code-block:: python
 
-   from charm_test_reporter import Context, Link, Reporter
+   from charm_test_reporter import ExecutionContext, Link, Reporter
 
    reporter = Reporter.connect(api_url, token)
-   execution_id = reporter.report(
-       Context(
+   result = reporter.report(
+       ExecutionContext(
            charm="postgresql-k8s", revision=495, channel="16/edge",
            architecture="amd64", test_plan="unit", test_source="my-ci",
+           metadata={"suite": ["unit", "smoke"]},
        ),
        junit_xml_bytes,
-       metadata={"suite": ["unit", "smoke"]},
        links=(Link("CI", ci_url), Link("Logs", logs_url)),
    )
+
+The result contains ``execution_id``, ``warnings`` and ``truncated``. Metadata
+is passed unchanged to Test Observer, which merges and deduplicates values.
 
 Recovery and isolation
 ----------------------
 
 The reporter looks up the authenticated application and refuses to proceed if
-it is unavailable. The source prefix is a client-side grouping guard, not a
+it is unavailable. The application needs TO's ``view_test`` and
+``change_test`` permissions. The source prefix is a client-side grouping guard, not a
 security boundary: Test Observer currently does not restrict a token's writes
 to its own source. Token distribution and server-side authorization remain
 necessary. External environments may still appear in artefact-level views.
 
-Each invocation creates a new execution without a CI link, then attaches the
-requested CI link before uploading anything. Test Observer enforces global
-uniqueness of that link; a collision fails instead of reusing another matrix
-leg or artefact. The newly created execution may remain without a link. Use a
-distinct CI URL per execution. Start-test can also create artefact, build,
-environment and review records and delete a matching rerun request before a
-later CI-link collision is detected. This does not make creation idempotent.
+With a CI link, start-test creates an execution or reuses the execution with
+that link, globally, regardless of artefact. Before writing results, the
+reporter verifies the returned execution's artefact, build, environment and
+test plan via TO's execution and paginated contextual search APIs. A mismatch
+fails closed. Use a distinct CI URL for every matrix leg and artefact:
+different runs with the same link and identical visible context cannot be
+distinguished. TO's artefact stage is mutable and is checked as its current
+value, not as proof of the original execution's channel.
 
-Errors after creation include the execution ID. Inspect that execution in Test
-Observer before taking any recovery action: metadata, JUnit, links or even the
-final status might already have been written when a request fails. Warnings
-mean JUnit may have been partially accepted. Do not blindly retry links or
-uploads. If start fails before an ID is returned, creation may nevertheless
-have succeeded; inspect Test Observer before starting again. In particular,
-without a CI link there is no unique server key for finding the execution.
+Verification is not atomic with start-test or later writes. Start-test can
+create artefact, build, environment and review records and delete a matching
+rerun request even when it reuses an unrelated execution that is later
+rejected. Concurrent changes can also shift search pages, causing verification
+to fail closed. Only server-side atomic identity validation can close these
+races.
+
+Errors after creation include the execution ID. Inspect the execution first:
+metadata, JUnit, links or even the final status might already have been
+written. To resume, rerun the report with the same context and XML and
+``--execution-id ID``; the Python API accepts ``execution_id=ID``. Existing
+matching links are skipped, metadata is merged, and TO upserts JUnit results
+by test case. Review warnings and TO's state before resuming; resubmitting
+different XML can replace results. Concurrent writers can still duplicate
+links or change state between verification and writes; differently serialized
+equivalent URLs may also defeat link matching.
+
+If start fails before returning an ID, creation may have succeeded. With a CI
+link, inspect TO and reuse that link only after checking its execution. Without
+a CI link every start creates a new execution, and there is no unique server
+key for finding one; do not blindly retry.

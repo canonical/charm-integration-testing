@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from .reporter import Context, Link, Reporter, ReportError
+from .reporter import ExecutionContext, Link, Reporter, ReportError
 
 
 def _pair(value: str) -> tuple[str, str]:
@@ -29,6 +29,7 @@ def _parser() -> argparse.ArgumentParser:
     report.add_argument("--architecture", "--arch", required=True)
     report.add_argument("--test-plan", required=True)
     report.add_argument("--junit", type=Path, required=True)
+    report.add_argument("--execution-id", type=int, help="resume an existing execution")
     report.add_argument("--juju")
     report.add_argument("--base")
     report.add_argument("--topology")
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     metadata: dict[str, list[str]] = {}
     for key, value in args.metadata:
         metadata.setdefault(key, []).append(value)
-    context = Context(
+    context = ExecutionContext(
         charm=args.charm,
         revision=args.revision,
         channel=args.channel,
@@ -65,16 +66,28 @@ def main(argv: list[str] | None = None) -> int:
         environment=environment,
         test_source=args.test_source,
         version=args.version,
+        metadata=metadata,
     )
     try:
         junit = args.junit.read_bytes()
-        execution_id = Reporter.connect(args.api_url, token).report(
-            context, junit, metadata=metadata, links=tuple(Link(*link) for link in args.link)
+        result = Reporter.connect(args.api_url, token).report(
+            context, junit, links=tuple(Link(*link) for link in args.link), execution_id=args.execution_id
         )
-    except (OSError, ValueError, ReportError) as exc:
+    except ReportError as exc:
+        for warning in exc.warnings:
+            print(f"Test Observer warning: {warning}", file=sys.stderr)
+        if exc.truncated:
+            print(f"Test Observer truncated {exc.truncated} field(s)", file=sys.stderr)
         print(f"charm-test-reporter: {exc}", file=sys.stderr)
         return 1
-    print(execution_id)
+    except (OSError, ValueError) as exc:
+        print(f"charm-test-reporter: {exc}", file=sys.stderr)
+        return 1
+    for warning in result.warnings:
+        print(f"Test Observer warning: {warning}", file=sys.stderr)
+    if result.truncated:
+        print(f"Test Observer truncated {result.truncated} field(s)", file=sys.stderr)
+    print(result.execution_id)
     return 0
 
 
