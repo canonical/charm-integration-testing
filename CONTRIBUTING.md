@@ -115,11 +115,10 @@ If none fits, assess whether to add a repository task or document standalone
 consumer usage.
 For new tooling, follow [tool ownership](#what-goes-where).
 
-This is not a blanket ban on pip, uv or external installation. Tasks use uv for
-workspace operations, and direct uv commands remain appropriate for dependency
-maintenance such as `uv lock`. Instructions for consumers installing standalone
-Python libraries should describe their supported installation methods; those
-consumers need not adopt this repository's mise setup.
+Tasks use uv for workspace operations; direct uv commands remain appropriate for
+dependency maintenance such as `uv lock`. Standalone-library consumers need not
+adopt this repository's mise setup; document their supported installation methods
+separately.
 
 ### CI checks
 
