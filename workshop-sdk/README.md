@@ -69,7 +69,8 @@ for example `--log-dir "$workspace/test-logs"`. For Python commands, use
 `mise -C "$CHARM_QA_ROOT" exec -- uv run --no-sync --all-packages ...`.
 No separate QA CLI or global Mise configuration is required.
 
-For framework development, use a writable CIT checkout as the Workshop project.
+For framework development, use a writable charm-integration-testing checkout as
+the Workshop project.
 Copy `development.yaml` to its `.workshop/charm-qa-development.yaml`, then:
 
 ```bash
@@ -88,7 +89,7 @@ runs, setup fails rather than falling back to the packaged copy.
 
 For a multi-repository Workshop, use the parent directory as the Workshop
 project and copy `development.yaml` into that directory's `.workshop/`. For
-example, if the CIT checkout is `charm-integration-testing/` alongside other
+example, if the checkout is `charm-integration-testing/` alongside other
 repositories, select it explicitly:
 
 ```bash
@@ -104,8 +105,8 @@ For a Workshop VM, change `runtime` in the copied definition to `lxd-vm`.
 Charm development uses the same tasks against the packaged toolkit and a
 separate workspace. Selecting a development commit or a future release tag
 changes the toolkit source, not this interface. The SDK packages its build
-commit; launch does not clone a moving branch. To fix CIT while working on a
-charm, open a writable CIT checkout using the development definition.
+commit; launch does not clone a moving branch. To fix the framework while
+working on a charm, open a writable checkout using the development definition.
 
 ## Setup and agents
 
