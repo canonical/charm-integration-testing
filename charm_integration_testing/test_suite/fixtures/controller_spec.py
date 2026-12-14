@@ -9,7 +9,9 @@ from juju import JujuModelHandle
 from pydantic import TypeAdapter, ValidationError
 from utils import generate_juju_name
 
-from test_suite.fixtures.run_spec import RUN_SPEC_KEY, AnyRunSpec, option_or_none
+from test_suite.fixtures.run_spec import RunSpec
+from test_suite.fixtures.run_spec.options import option_or_none
+from test_suite.fixtures.run_spec.plugin import RUN_SPEC_KEY
 from test_suite.scheduler.states import STATES_WITHOUT_EXISTING_CONTROLLER, STATES_WITHOUT_EXISTING_MODEL, State
 
 
@@ -401,7 +403,7 @@ def target_controller_bootstrap_metadata_source(request: pytest.FixtureRequest) 
 
 
 @pytest.fixture(scope="session")
-def same_controller(run_spec: AnyRunSpec) -> bool:
+def same_controller(run_spec: RunSpec) -> bool:
     """True when the neighbor model shares the target controller (cross-model topology)."""
     return run_spec.topology == "cross-model"
 
