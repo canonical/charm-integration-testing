@@ -68,10 +68,10 @@ def test_documented_example_is_valid() -> None:
     assert from_extras(to_extras(spec)) == spec
 
 
-def test_substrate_platform_does_not_claim_openstack() -> None:
+def test_substrate_platform_matches_the_model_type() -> None:
     assert substrate_platform(TargetAppSpec(charm="a", **{"k8s-api": True})) == "kubernetes"
     assert substrate_platform(TargetAppSpec(charm="a", **{"lxd-api": True})) == "machine"
-    assert substrate_platform(TargetAppSpec(charm="a", **{"o7k-api": True})) is None
+    assert substrate_platform(TargetAppSpec(charm="a", **{"o7k-api": True})) == "machine"
 
 
 def test_application_defaults() -> None:
