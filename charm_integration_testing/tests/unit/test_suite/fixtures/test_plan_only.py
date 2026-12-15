@@ -2,7 +2,7 @@
 # See LICENSE file for licensing details.
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -111,6 +111,11 @@ class _Releases:
             return self.versions[(channel, arch)]
         except KeyError:
             raise plan_only.PlanRejectedError("incompatible_juju", f"juju {channel} has no {arch} release") from None
+
+    def resolve_pinned(
+        self, channel: str, arch: str, version: str | None, revision: int | None, candidates: Sequence[int] = ()
+    ) -> SnapRelease:
+        raise plan_only.PlanRejectedError("incompatible_juju", f"unverified {channel} {arch} {version} {revision}")
 
 
 class _CharmStore:
@@ -298,6 +303,57 @@ def test_pinned_releases_and_matching_bundle_are_preserved(
     validate_resolved(plan)
 
 
+def test_selected_bundles_choose_revisions_and_verified_juju_versions(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project, topology="cross-model", neighbor_capability=True)
+    target_bundle = {
+        "format": "juju-bundle",
+        "bundle": {"applications": {"postgresql": {"charm": "postgresql-k8s", "revision": 467}}},
+    }
+    neighbor_bundle = {
+        "format": "juju-bundle",
+        "bundle": {
+            "applications": {"data-integrator": {"charm": "data-integrator", "channel": "stable", "revision": 11}}
+        },
+    }
+    _update_spec(
+        project,
+        host={"juju_version": "3.6.3", "juju_revision": 90},
+        target={"revision": None, "juju_version": "3.6.3", "deployment": target_bundle},
+        neighbor={"channel": "latest/stable", "juju_version": "3.6.3", "deployment": neighbor_bundle},
+    )
+
+    class Solver(_Solver):
+        def build(self, spec: Any) -> Any:
+            assert spec.models[0].applications["postgresql"].revision == 467
+            assert spec.models[1].applications["data-integrator"].revision == 11
+            assert all(model.juju == "3.6.3" for model in spec.models)
+            solution = super().build(spec)
+            solution.bundles[0].applications["postgresql"].charm.revision = 467
+            solution.bundles[1].applications["data-integrator"].charm.revision = 11
+            solution.bundles[0].export = lambda: yaml.safe_dump(target_bundle["bundle"])
+            solution.bundles[1].export = lambda: yaml.safe_dump(neighbor_bundle["bundle"])
+            return solution
+
+    class Releases(_Releases):
+        def resolve_pinned(
+            self, channel: str, arch: str, version: str | None, revision: int | None, candidates: Sequence[int] = ()
+        ) -> SnapRelease:
+            assert channel == "3/stable" and arch == "amd64" and version == "3.6.3"
+            assert revision == 90 or (revision is None and 90 in candidates)
+            return SnapRelease("3.6.3", 90)
+
+    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver(), releases=Releases()))
+    assert result.ret == 0
+    plan = _load(output)
+    assert plan.target.deployment == target_bundle and plan.target.revision == 467
+    assert plan.neighbor is not None and plan.neighbor.deployment == neighbor_bundle and plan.neighbor.revision == 11
+    assert plan.host is not None and plan.host.juju_revision == 90
+    assert plan.target.juju_version == plan.neighbor.juju_version == "3.6.3"
+    validate_resolved(plan)
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -307,6 +363,14 @@ def test_pinned_releases_and_matching_bundle_are_preserved(
         {"target": {"deployment": {"format": "juju-bundle", "bundle": {"applications": {}}}}},
         {"host": {"juju_revision": 99}},
         {"neighbor": {"role": "provider"}},
+        {
+            "target": {
+                "deployment": {
+                    "format": "juju-bundle",
+                    "bundle": {"applications": {"postgresql": {"charm": "postgresql-k8s", "revision": 467}}},
+                }
+            }
+        },
     ],
 )
 def test_conflicting_or_unverifiable_pins_are_not_replaced(
@@ -342,6 +406,63 @@ def test_missing_endpoint_is_filled_before_final_solve(
     assert plan.neighbor is not None and plan.neighbor.endpoint == "postgresql"
     assert plan.target.endpoint == "database"
     validate_resolved(plan)
+
+
+def test_selected_neighbor_bundle_conflicting_with_requested_revision_is_rejected(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project, topology="cross-model", neighbor_capability=True)
+    _update_spec(
+        project,
+        neighbor={
+            "revision": 12,
+            "deployment": {
+                "format": "juju-bundle",
+                "bundle": {"applications": {"data-integrator": {"charm": "data-integrator", "revision": 11}}},
+            },
+        },
+    )
+    result, output, _ = _plan(project, monkeypatch)
+    assert result.ret == 6
+    assert not output.exists()
+
+
+def test_unknown_selected_bundle_changes_are_not_silently_accepted(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project, neighbor=None, endpoints=False)
+    _update_spec(
+        project,
+        target={
+            "deployment": {
+                "format": "juju-bundle",
+                "bundle": {"applications": {"postgresql": {"charm": "postgresql-k8s", "options": {"foo": "bar"}}}},
+            }
+        },
+    )
+    result, output, _ = _plan(project, monkeypatch)
+    assert result.ret == 6
+    assert not output.exists()
+
+
+def test_selected_bundle_does_not_conflate_boolean_and_integer(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_spec(project, neighbor=None, endpoints=False)
+    application = {"charm": "postgresql-k8s", "options": {"feature": 1}}
+    deployment = {"format": "juju-bundle", "bundle": {"applications": {"postgresql": application}}}
+    _update_spec(project, target={"deployment": deployment})
+
+    class Solver(_Solver):
+        def build(self, spec: Any) -> Any:
+            solution = super().build(spec)
+            actual = {"applications": {"postgresql": {"charm": "postgresql-k8s", "options": {"feature": True}}}}
+            solution.bundles[0].export = lambda: yaml.safe_dump(actual)
+            return solution
+
+    result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
+    assert result.ret == 6
+    assert not output.exists()
 
 
 def test_bundle_export_preserves_overlay_documents() -> None:
@@ -1059,6 +1180,84 @@ def test_snap_store_missing_channel_is_rejected() -> None:
         releases.resolve("3/stable", "amd64")
 
     assert excinfo.value.category == "incompatible_juju"
+
+
+def test_snap_store_verifies_revision_and_channel() -> None:
+    class Session(_Session):
+        def __init__(self) -> None:
+            super().__init__(
+                _Response(
+                    payload={
+                        **_channel_map(("3/stable", "amd64", "3.6.4", 100), ("3/candidate", "amd64", "3.6.3", 90)),
+                        "snap-id": "id",
+                    }
+                )
+            )
+            self.actions: list[dict[str, Any]] = []
+
+        def post(self, url: str, headers: dict[str, str], json: dict[str, Any], timeout: float) -> _Response:
+            self.actions.append({"url": url, "headers": headers, **json})
+            action = json["actions"][0]
+            if action["channel"] != "3/stable" or action["revision"] != 90:
+                return _Response(payload={"results": [{"result": "error", "error": {"code": "revision-not-found"}}]})
+            return _Response(
+                payload={
+                    "results": [
+                        {
+                            "result": "download",
+                            "effective-channel": "3/stable",
+                            "released-at": "2026-01-01T00:00:00Z",
+                            "snap": {"name": "juju", "revision": 90, "version": "3.6.3", "architectures": ["amd64"]},
+                        }
+                    ]
+                }
+            )
+
+    session = Session()
+    releases = SnapStoreJujuReleases(session=session)  # type: ignore[arg-type]
+    assert releases.resolve_pinned("3/stable", "amd64", "3.6.3", 90) == SnapRelease("3.6.3", 90)
+    assert session.actions[0]["actions"][0]["channel"] == "3/stable"
+    assert session.actions[0]["headers"]["Snap-Device-Architecture"] == "amd64"
+    assert releases.resolve_pinned("3/stable", "amd64", "3.6.3", None) == SnapRelease("3.6.3", 90)
+    with pytest.raises(plan_only.PlanRejectedError):
+        releases.resolve_pinned("3/stable", "amd64", "3.6.2", 90)
+    with pytest.raises(plan_only.PlanRejectedError):
+        releases.resolve_pinned("4/stable", "amd64", "3.6.3", 90)
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"architectures": ["arm64"], "effective-channel": "3/stable", "released-at": "2026-01-01T00:00:00Z"},
+        {"architectures": ["amd64"], "effective-channel": None, "released-at": None},
+        {"architectures": ["amd64"], "effective-channel": "4/stable", "released-at": "2026-01-01T00:00:00Z"},
+    ],
+)
+def test_snap_store_rejects_revisions_without_matching_release_evidence(metadata: dict[str, Any]) -> None:
+    class Session(_Session):
+        def post(self, url: str, headers: dict[str, str], json: dict[str, Any], timeout: float) -> _Response:
+            return _Response(
+                payload={
+                    "results": [
+                        {
+                            "result": "download",
+                            "effective-channel": metadata["effective-channel"],
+                            "released-at": metadata["released-at"],
+                            "snap": {
+                                "name": "juju",
+                                "revision": 90,
+                                "version": "3.6.3",
+                                "architectures": metadata["architectures"],
+                            },
+                        }
+                    ]
+                }
+            )
+
+    session = Session(_Response(payload={**_channel_map(("3/stable", "amd64", "3.6.4", 100)), "snap-id": "id"}))
+    releases = SnapStoreJujuReleases(session=session)  # type: ignore[arg-type]
+    with pytest.raises(plan_only.PlanRejectedError):
+        releases.resolve_pinned("3/stable", "amd64", "3.6.3", 90)
 
 
 @pytest.mark.parametrize("response", [_Response(status=429), _Response(status=503), requests.ConnectionError("down")])

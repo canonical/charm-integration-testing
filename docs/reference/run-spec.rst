@@ -66,11 +66,14 @@ selected charm releases, Juju versions, bundles and the original request in
 multiple substrates, but each model must request one when the choice is
 ambiguous. Missing endpoints are selected only when a unique pair matches.
 
-Supplied charm revisions and downgrade revisions are checked. The Snap Store
-lookup currently verifies only the latest release of a channel, so historical
-Juju version or snap revision pins cannot be verified. Supplied bundles are
-accepted only when identical to the solver output; other bundles cannot yet be
-validated. These cases are rejected rather than silently replaced.
+Supplied charm revisions and downgrade revisions are checked. The planner uses
+the application selectors in supplied bundles to constrain the solver and
+preserves the supplied documents when they match its complete output. It cannot
+yet validate arbitrary bundle options or other differences from that output.
+The Snap Store can verify a revision against its architecture and reported
+channel; version-only pins need a candidate revision from the host selection
+or the store's current channel map. If these checks cannot verify a selection,
+planning rejects it rather than replacing it.
 ``--locked`` execution is unavailable until recorded bundles can be deployed
 (`#1418 <https://github.com/canonical/charm-integration-testing/issues/1418>`_).
 Planning uses exit code 0 on success, 4 for invalid input, 6 for unsatisfied or

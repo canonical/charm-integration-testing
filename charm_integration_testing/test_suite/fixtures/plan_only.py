@@ -7,12 +7,14 @@ Exit codes: ``0`` plan written, ``4`` invalid input (permanent), ``6`` the spec 
 (the JUnit file records why), ``7`` a planning dependency failed and the run should be retried.
 """
 
+import json
 import logging
 import os
 import tempfile
 from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from subprocess import CalledProcessError  # nosec B404
 from typing import Any, Protocol
@@ -44,6 +46,7 @@ from bundle_builder_x import (
 )
 from bundle_builder_x.charmhub_http import UnparsableCharmException
 from bundle_builder_x.snapstore_http import DEFAULT_SNAPCRAFT_API_URL
+from test_suite.fixtures.bundle import _BundleDocument, _TargetCharmSelectors
 from test_suite.fixtures.environment import CAPABILITIES, SUBSTRATE_CAPABILITIES, EnvironmentSpec, RoleEnvironmentSpec
 from test_suite.fixtures.run_spec.builder import to_builder_spec
 from test_suite.fixtures.run_spec.locked import _check_pins as _validate_requested_pins
@@ -102,6 +105,11 @@ class JujuReleases(Protocol):
         if the Snap Store cannot be queried.
         """
 
+    def resolve_pinned(
+        self, channel: str, arch: str, version: str | None, revision: int | None, candidates: Sequence[int] = ()
+    ) -> SnapRelease:
+        """Verify an explicitly selected release against the store."""
+
 
 class _SnapChannel(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -122,6 +130,27 @@ class _SnapInfo(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     channel_map: list[_SnapChannelMapEntry] = Field(alias="channel-map")
+    snap_id: str | None = Field(default=None, alias="snap-id")
+
+
+class _SnapRevision(BaseModel):
+    name: str
+    revision: int = Field(strict=True, ge=1)
+    version: str
+    architectures: list[str]
+
+
+class _SnapResult(BaseModel):
+    result: str
+    snap: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    effective_channel: str | None = Field(default=None, alias="effective-channel")
+    released_at: datetime | None = Field(default=None, alias="released-at")
+
+
+class _SnapResults(BaseModel):
+    results: list[_SnapResult]
+    error_list: list[dict[str, Any]] = Field(default_factory=list, alias="error-list")
 
 
 class SnapStoreJujuReleases:
@@ -131,6 +160,7 @@ class SnapStoreJujuReleases:
         self._session = session if session is not None else requests.Session()
         self._timeout = timeout
         self._releases: dict[tuple[str, str], SnapRelease] | None = None
+        self._info: _SnapInfo | None = None
 
     def _fetch(self) -> dict[tuple[str, str], SnapRelease]:
         try:
@@ -143,6 +173,7 @@ class SnapStoreJujuReleases:
             info = _SnapInfo.model_validate(response.json())
         except (requests.RequestException, ValueError) as exc:
             raise PlanInfrastructureError(f"Snap Store query for juju failed: {exc}") from exc
+        self._info = info
         return {
             (entry.channel.name, entry.channel.architecture): SnapRelease(entry.version, entry.revision)
             for entry in info.channel_map
@@ -155,6 +186,69 @@ class SnapStoreJujuReleases:
             return self._releases[(channel, arch)]
         except KeyError:
             raise PlanRejectedError("incompatible_juju", f"juju {channel} has no {arch} release") from None
+
+    def resolve_pinned(
+        self, channel: str, arch: str, version: str | None, revision: int | None, candidates: Sequence[int] = ()
+    ) -> SnapRelease:
+        if self._releases is None:
+            self._releases = self._fetch()
+        assert self._info is not None
+        snap_id = self._info.snap_id
+        if not snap_id:
+            raise PlanInfrastructureError("Snap Store did not return the Juju snap ID")
+        revisions = [revision] if revision is not None else list(candidates)
+        if revision is None:
+            revisions.extend(
+                item.revision
+                for item in self._info.channel_map
+                if item.channel.architecture == arch and item.version == version
+            )
+        for candidate in dict.fromkeys(revisions):
+            try:
+                response = self._session.post(
+                    f"{DEFAULT_SNAPCRAFT_API_URL}/v2/snaps/refresh",
+                    headers={"Snap-Device-Series": "16", "Snap-Device-Architecture": arch},
+                    json={
+                        "context": [],
+                        "actions": [
+                            {
+                                "action": "download",
+                                "instance-key": snap_id,
+                                "snap-id": snap_id,
+                                "revision": candidate,
+                                "channel": channel,
+                                "epoch": None,
+                            }
+                        ],
+                        "fields": ["name", "revision", "version", "architectures"],
+                    },
+                    timeout=self._timeout,
+                )
+                response.raise_for_status()
+                result = _SnapResults.model_validate(response.json())
+            except (requests.RequestException, ValueError) as exc:
+                raise PlanInfrastructureError(f"Snap Store revision query failed: {exc}") from exc
+            if result.error_list or len(result.results) != 1:
+                raise PlanInfrastructureError("Snap Store returned an invalid revision response")
+            item = result.results[0]
+            if item.result == "error" and item.error and item.error.get("code") == "revision-not-found":
+                continue
+            if item.result != "download" or item.snap is None:
+                raise PlanInfrastructureError(f"Snap Store could not check Juju revision {candidate}: {item.error}")
+            try:
+                snap = _SnapRevision.model_validate(item.snap)
+            except ValidationError as exc:
+                raise PlanInfrastructureError(f"Snap Store returned invalid Juju revision metadata: {exc}") from exc
+            if snap.name != "juju" or snap.revision != candidate:
+                raise PlanInfrastructureError("Snap Store returned inconsistent Juju revision metadata")
+            if arch not in snap.architectures or item.effective_channel != channel or item.released_at is None:
+                continue
+            if version is None or snap.version == version:
+                return SnapRelease(snap.version, snap.revision)
+        raise PlanRejectedError(
+            "incompatible_juju",
+            f"cannot verify Juju {version or ''} revision {revision or ''} in {channel} for {arch}",
+        )
 
 
 class BundleSolver(Protocol):
@@ -281,7 +375,18 @@ def _resolve_juju(
     role_channel = spec.target.juju or DEFAULT_JUJU_CHANNEL
     neighbor_channel = spec.neighbor.juju if spec.neighbor and spec.neighbor.juju else role_channel
     host = releases.resolve(client_channel, environment.host.arch)
+    if spec.host is not None and (
+        (spec.host.juju_version is not None and spec.host.juju_version != host.version)
+        or (spec.host.juju_revision is not None and spec.host.juju_revision != host.revision)
+    ):
+        host = releases.resolve_pinned(
+            client_channel, environment.host.arch, spec.host.juju_version, spec.host.juju_revision
+        )
     target = releases.resolve(role_channel, environment.target.arch)
+    if spec.target.juju_version is not None and spec.target.juju_version != target.version:
+        target = releases.resolve_pinned(
+            role_channel, environment.target.arch, spec.target.juju_version, None, (host.revision,)
+        )
     neighbor = None
     if spec.neighbor is not None:
         neighbor_arch = (
@@ -290,25 +395,12 @@ def _resolve_juju(
             else environment.target.arch
         )
         neighbor = releases.resolve(neighbor_channel, neighbor_arch)
+        if spec.neighbor.juju_version is not None and spec.neighbor.juju_version != neighbor.version:
+            neighbor = releases.resolve_pinned(
+                neighbor_channel, neighbor_arch, spec.neighbor.juju_version, None, (host.revision, target.revision)
+            )
         if spec.topology == "single-model" and (neighbor_channel != role_channel or neighbor.version != target.version):
             raise PlanRejectedError("incompatible_juju", "applications in one model must use the same Juju release")
-
-    pins = (
-        ("host.juju_version", spec.host.juju_version if spec.host else None, host.version),
-        ("host.juju_revision", spec.host.juju_revision if spec.host else None, host.revision),
-        ("target.juju_version", spec.target.juju_version, target.version),
-        (
-            "neighbor.juju_version",
-            spec.neighbor.juju_version if spec.neighbor else None,
-            neighbor.version if neighbor else None,
-        ),
-    )
-    for name, requested, current in pins:
-        if requested is not None and requested != current:
-            raise PlanRejectedError(
-                "incompatible_juju",
-                f"cannot verify {name} {requested} against the current channel release {current}",
-            )
 
     versions = {"host": host, "target": target, **({"neighbor": neighbor} if neighbor else {})}
     try:
@@ -369,6 +461,87 @@ def _deployment(bundle: Bundle) -> dict[str, object]:
     if len(documents) > 1:
         result["overlays"] = documents[1:]
     return result
+
+
+def _selected_deployment(bundle: Bundle, requested: dict[str, Any] | None, role: str) -> dict[str, Any]:
+    actual = _deployment(bundle)
+    if requested is None:
+        return actual
+    if json.dumps(requested, sort_keys=True) != json.dumps(actual, sort_keys=True):
+        raise PlanRejectedError(
+            "incompatible_constraints", f"cannot verify selected {role} bundle against the solver output"
+        )
+    return requested
+
+
+def _bundle_selectors(deployment: dict[str, Any], application: str) -> _TargetCharmSelectors:
+    if deployment.get("format") != "juju-bundle" or set(deployment) - {"format", "bundle", "overlays"}:
+        raise ValueError("selected deployment must be a Juju bundle with optional overlays")
+    bundle = _BundleDocument.model_validate(deployment.get("bundle"))
+    if application not in bundle.applications:
+        raise ValueError(f"selected bundle has no application {application!r}")
+    selected = _TargetCharmSelectors.model_validate(bundle.applications[application]).model_dump()
+    overlays = deployment.get("overlays", [])
+    if not isinstance(overlays, list):
+        raise ValueError("bundle overlays must be a list")
+    for overlay in overlays:
+        if not isinstance(overlay, dict) or not isinstance(overlay.get("applications", {}), dict):
+            raise ValueError("bundle overlay applications must be a mapping")
+        changes = overlay.get("applications", {}).get(application, {})
+        if not isinstance(changes, dict):
+            raise ValueError(f"bundle overlay for {application!r} must be a mapping")
+        resources = changes.get("resources") or {}
+        if not isinstance(resources, dict):
+            raise ValueError("bundle overlay resources must be a mapping")
+        combined_resources = selected["resources"] | resources
+        selected.update(changes)
+        selected["resources"] = combined_resources
+    result = _TargetCharmSelectors.model_validate(selected)
+    if result.is_local:
+        raise ValueError("selected local charm artifacts cannot be verified by the planner")
+    return result
+
+
+def _same_charm_channel(left: str | CharmChannel, right: str | CharmChannel) -> bool:
+    first, second = CharmChannel.model_validate(left), CharmChannel.model_validate(right)
+    return (first.explicit_track, first.risk, first.branch) == (second.explicit_track, second.risk, second.branch)
+
+
+def _with_bundle_selections(spec: RunSpec) -> RunSpec:
+    target_deployment = spec.target.deployment
+    neighbor_deployment = spec.neighbor.deployment if spec.neighbor else None
+    if spec.topology == "single-model":
+        neighbor_deployment = target_deployment
+    roles = (
+        ("target", spec.target, spec.target_application, target_deployment),
+        ("neighbor", spec.neighbor, spec.neighbor_application, neighbor_deployment),
+    )
+    updates: dict[str, Any] = {}
+    for role, app, name, deployment in roles:
+        if app is None or name is None or deployment is None:
+            continue
+        try:
+            selectors = _bundle_selectors(deployment, name)
+        except (ValueError, KeyError) as exc:
+            raise PlanRejectedError("incompatible_constraints", f"invalid {role} deployment: {exc}") from exc
+        if selectors.charm != app.charm:
+            raise PlanRejectedError("incompatible_constraints", f"{role} bundle charm conflicts with request")
+        values = {
+            "channel": str(selectors.channel) if selectors.channel is not None else None,
+            "revision": selectors.revision,
+            "base": selectors.base,
+        }
+        selected: dict[str, Any] = {}
+        for field, value in values.items():
+            pinned = getattr(app, field)
+            if pinned is not None and value is not None:
+                matches = _same_charm_channel(pinned, str(value)) if field == "channel" else pinned == value
+                if not matches:
+                    raise PlanRejectedError("incompatible_constraints", f"{role} bundle {field} conflicts with request")
+            elif pinned is None and value is not None:
+                selected[field] = value
+        updates[role] = app.model_copy(update=selected)
+    return spec.model_copy(update=updates)
 
 
 def _endpoint_role(charm: Charm, endpoint: str, application: str) -> tuple[Role, str]:
@@ -469,7 +642,7 @@ def _capabilities(
 
 def _channel_string(channel: CharmChannel, pinned: str | None) -> str:
     """The resolved channel, keeping the spelling of an equivalent pinned channel."""
-    if pinned is not None and CharmChannel.model_validate(pinned).model_dump() == channel.model_dump():
+    if pinned is not None and _same_charm_channel(pinned, channel):
         return pinned
     return "/".join(part for part in (channel.explicit_track, channel.risk, channel.branch) if part)
 
@@ -598,7 +771,7 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
             ),
         )
 
-    planned_spec = spec
+    planned_spec = _with_bundle_selections(spec)
     solution = solve(planned_spec)
     target_bundle = _bundle_for(solution, "target")
     neighbor_bundle = _bundle_for(solution, "neighbor") if cross_model else None
@@ -619,7 +792,7 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
             or spec.neighbor.interface is not None
         )
         if needs_integration and (spec.target.endpoint is None or spec.neighbor.endpoint is None):
-            planned_spec = _fill_endpoints(spec, target_charm, neighbor_charm)
+            planned_spec = _fill_endpoints(planned_spec, target_charm, neighbor_charm)
             solution = solve(planned_spec)
             target_bundle = _bundle_for(solution, "target")
             neighbor_bundle = _bundle_for(solution, "neighbor") if cross_model else None
@@ -671,7 +844,9 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
         locked_neighbor = NeighborAppSpec(
             charm=spec.neighbor.charm,
             application=spec.neighbor_application or spec.neighbor.charm,
-            channel=_channel_string(neighbor_charm.channel, spec.neighbor.channel),
+            channel=_channel_string(
+                neighbor_charm.channel, planned_spec.neighbor.channel if planned_spec.neighbor else None
+            ),
             revision=neighbor_charm.revision,
             arch=neighbor_environment.arch if neighbor_environment else environment.target.arch,
             juju=juju.neighbor_channel,
@@ -681,7 +856,11 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
             endpoint=planned_spec.neighbor.endpoint if planned_spec.neighbor else None,
             role=neighbor_role,
             interface=interface,
-            deployment=_deployment(neighbor_bundle) if neighbor_bundle is not None else None,
+            deployment=(
+                _selected_deployment(neighbor_bundle, spec.neighbor.deployment, "neighbor")
+                if neighbor_bundle is not None
+                else None
+            ),
         )
 
     try:
@@ -699,7 +878,7 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
             target={
                 "charm": spec.target.charm,
                 "application": target_name,
-                "channel": _channel_string(target_charm.channel, spec.target.channel),
+                "channel": _channel_string(target_charm.channel, planned_spec.target.channel),
                 "revision": target_charm.revision,
                 "downgrade_revision": downgrade_revision,
                 "arch": environment.target.arch,
@@ -710,7 +889,7 @@ def build_plan(config: pytest.Config, spec: RunSpec, environment: EnvironmentSpe
                 "endpoint": planned_spec.target.endpoint,
                 "role": target_role,
                 "interface": interface,
-                "deployment": _deployment(target_bundle),
+                "deployment": _selected_deployment(target_bundle, spec.target.deployment, "target"),
             },
             neighbor=locked_neighbor,
             tests=spec.tests,
