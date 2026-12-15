@@ -23,9 +23,6 @@ outputs:
   debug-mode:
     description: Debug mode for this runner type (ssh or tmate).
     value: ${{ steps.pick.outputs.debug-mode }}
-  pip-proxy:
-    description: HTTP proxy to use for pip/uv, or empty string if none.
-    value: ${{ steps.pick.outputs.pip-proxy }}
 runs:
   using: composite
   steps:
@@ -48,7 +45,7 @@ runs:
           local runner_type
           runner_type=$(yq ".environments[\"${env_name}\"][\"github-runner\"]" "${envs}")
           if [[ "${runner_type}" == "null" ]]; then
-            echo "::error::Unknown environment '${env_name}'. Add it to static/environments.yaml."
+            echo "::error::Unknown environment '${env_name}'. Add it to static/environments.yaml." >&2
             exit 1
           fi
           echo "${runner_type}"
@@ -64,9 +61,10 @@ runs:
           fi
         fi
         runner_labels=$(yq -o=json -I=0 ".[\"github-runners\"][\"${target_runner}\"].labels" "${runners}")
+        if [[ "${runner_labels}" == "null" || "${runner_labels}" == "[]" ]]; then
+          echo "::error::Runner type '${target_runner}' has no labels in static/github-runners.yaml."
+          exit 1
+        fi
         debug_mode=$(yq ".[\"github-runners\"][\"${target_runner}\"][\"debug-mode\"]" "${runners}")
-        pip_proxy=$(yq ".[\"github-runners\"][\"${target_runner}\"][\"pip-proxy\"]" "${runners}")
-        if [[ "${pip_proxy}" == "null" ]]; then pip_proxy=""; fi
         echo "runner-labels=${runner_labels}" >> "${GITHUB_OUTPUT}"
         echo "debug-mode=${debug_mode}" >> "${GITHUB_OUTPUT}"
-        echo "pip-proxy=${pip_proxy}" >> "${GITHUB_OUTPUT}"

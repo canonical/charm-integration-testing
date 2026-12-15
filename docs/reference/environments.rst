@@ -13,7 +13,9 @@ Other fields may be omitted when they are not needed. Secret fields name
 GitHub Actions secrets; credential values do not belong in this file.
 
 ``github-runner``
-   Runner configuration key from ``static/github-runners.yaml``.
+   Runner configuration key from ``static/github-runners.yaml``. A dispatcher
+   can pass its labels as the workflow's ``runner_labels`` JSON array; when
+   omitted, the workflow looks them up in a separate job.
 
 ``platform``
    Deprecated substrate type: ``kubernetes`` or ``machine``. Features such as
