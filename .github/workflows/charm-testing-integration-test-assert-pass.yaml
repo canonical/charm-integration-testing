@@ -77,7 +77,8 @@ jobs:
               "neighbor_endpoint": "${{ inputs.neighbor_endpoint }}",
               "revision": "${{ inputs.target_revision }}",
               "series": "${{ inputs.target_base }}",
-              "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}"
+              "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}",
+              "test_filter": "test_deploy and not old_revision"
             }
       - name: Ensure Charm Tests Workflow Success
         shell: bash

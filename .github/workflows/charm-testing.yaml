@@ -104,6 +104,12 @@ on:
         type: choice
         options: [DEBUG, INFO, WARNING, ERROR]
         default: INFO
+      test_filter:
+        description: Optional pytest -k expression for selecting tests. Required
+          state transitions may also run.
+        required: false
+        type: string
+        default: ''
 jobs:
   # TODO: Let the dispatcher resolve runner settings and pass them with the run plan,
   # removing this job. See https://github.com/canonical/test-scheduler/pull/169
@@ -194,6 +200,7 @@ jobs:
           debug_extra_ssh_imports: ${{ inputs.debug_extra_ssh_imports }}
           debug_sleep_seconds: ${{ inputs.debug_sleep_seconds }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
         run: |
           echo "### Job inputs" >> $GITHUB_STEP_SUMMARY
           echo "| Input | Value |" >> $GITHUB_STEP_SUMMARY
@@ -216,6 +223,7 @@ jobs:
           echo "| \`debug_extra_ssh_imports\` | \`${debug_extra_ssh_imports}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`debug_sleep_seconds\` | \`${debug_sleep_seconds}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`log_level\` | \`${log_level}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`test_filter\` | \`${test_filter}\` |" >> $GITHUB_STEP_SUMMARY
       - name: Validate CMR inputs
         if: ${{ inputs.same_controller }}
         env:
@@ -329,6 +337,7 @@ jobs:
           neighbor: ${{ inputs.neighbor }}
           platform: ${{ steps.setup_target.outputs.platform }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
           bootstrap_config: ${{ steps.setup_target.outputs.bootstrap-config }}
           bootstrap_constraints: ${{ steps.setup_target.outputs.bootstrap-constraints }}
           model_config: ${{ steps.setup_target.outputs.model-config }}
@@ -393,6 +402,7 @@ jobs:
             --log-level "${log_level}" \
             --log-dir "./test-logs" \
             --prefix "charmqa-${run_id}" \
+            -k "${test_filter}" \
             --junit-xml=junit.xml
       - name: Run charm tests
         id: run_tests
@@ -411,6 +421,7 @@ jobs:
           neighbor: ${{ inputs.neighbor }}
           platform: ${{ steps.setup_target.outputs.platform }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
           bootstrap_config: ${{ steps.setup_target.outputs.bootstrap-config }}
           bootstrap_constraints: ${{ steps.setup_target.outputs.bootstrap-constraints }}
           model_config: ${{ steps.setup_target.outputs.model-config }}
@@ -451,6 +462,7 @@ jobs:
             --log-level "${log_level}" \
             --log-dir "./test-logs" \
             --prefix "charmqa-${{ github.run_id }}" \
+            -k "${test_filter}" \
             --junit-xml=junit.xml
       - name: Post 'test_end' event
         if: ${{ env.TEST_OBSERVER_API != '' && inputs.execution_id != '' }}
