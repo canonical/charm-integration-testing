@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any, Callable, cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import jubilant
 import pytest
@@ -38,6 +38,48 @@ from juju_jubilant.wait import _parse_bundle
 from kubernetes.client import V1ObjectMeta, V1Pod  # type: ignore[import-untyped]
 from kubernetes_client import CharmPod, KubernetesClient, KubernetesClientRegistry
 from pydantic.dataclasses import dataclass
+
+
+def test_replication_recognizes_local_and_published_database_charms() -> None:
+    from extensions.database_replication.database_replicator import CharmInfo, DatabaseReplicator
+
+    backend = JubilantBackend(MagicMock())
+    status = MagicMock()
+    status.apps = {
+        "target": AppStatus(
+            charm="local:postgresql-k8s-1",
+            charm_name="postgresql-k8s",
+            charm_origin="local",
+            charm_rev=1,
+            charm_channel="",
+            exposed=False,
+        ),
+        "peer": AppStatus(
+            charm="postgresql-k8s",
+            charm_name="postgresql-k8s",
+            charm_origin="charmhub",
+            charm_rev=495,
+            charm_channel="14/stable",
+            exposed=False,
+        ),
+    }
+    replicator = DatabaseReplicator(
+        CharmInfo("postgresql-k8s", "replication-offer", "replication"),
+        backend,
+        logging.getLogger(__name__),
+        MagicMock(),
+    )
+    with (
+        patch.object(backend, "status", return_value=status),
+        patch.object(
+            backend, "integration_exists", side_effect=lambda a, ep1, b, ep2, model: (a, b) == ("target", "peer")
+        ),
+        patch.object(replicator, "try_replicate_database_cluster") as replicate,
+    ):
+        assert {info.charm for info in backend.list_applications(TEST_MODEL).values()} == {"postgresql-k8s"}
+        replicator.try_replicate_all_database_clusters(TEST_MODEL)
+        replicate.assert_called_once_with(model=TEST_MODEL, application_offer="target", application_consumer="peer")
+
 
 TEST_MODEL: JujuModelHandle = JujuModelHandle(controller="test-controller", model="test-model")
 MY_MODEL: JujuModelHandle = JujuModelHandle(controller="test-controller", model="my-model")
@@ -529,6 +571,7 @@ def test_application_health_does_not_relabel_status_errors() -> None:
 class StatusStub:
     """Stub for status() method"""
 
+    cli_binary: str = "unavailable-juju"
     call_count: int = 0
     application_statuses: dict[str, str] = field(default_factory=dict)
     application_status_messages: dict[str, str] = field(default_factory=dict)
@@ -3440,6 +3483,116 @@ class TestDownloadCharm:
 
 
 class TestDeployBundleFile:
+    @pytest.mark.parametrize(
+        ("snap", "fail", "overlay", "relative"),
+        [
+            (False, False, False, False),
+            (False, True, False, False),
+            (True, False, False, False),
+            (True, True, False, False),
+            (True, False, True, False),
+            (True, False, True, True),
+        ],
+    )
+    def test_embedded_files_and_cleanup(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, snap: bool, fail: bool, overlay: bool, relative: bool
+    ) -> None:
+        charm = tmp_path / "target.charm"
+        charm.write_bytes(b"packed charm")
+        resource = tmp_path / "payload.txt"
+        resource.write_bytes(b"file resource")
+        (tmp_path / "sibling").mkdir()
+        sibling_charm = tmp_path / "sibling" / charm.name
+        sibling_charm.write_bytes(b"sibling charm")
+        sibling_resource = tmp_path / "sibling" / resource.name
+        sibling_resource.write_bytes(b"sibling resource")
+        local_files = {"target": (charm, resource), "sibling": (sibling_charm, sibling_resource)}
+        content: dict[str, Any] = {
+            "applications": {
+                "target": {"charm": str(charm), "resources": {"payload": str(resource), "published": 7}},
+                "sibling": {"charm": str(sibling_charm), "resources": {"payload": str(sibling_resource)}},
+                "neighbor": {"charm": "postgresql", "resources": {"image": "registry.example/image:tag"}},
+            },
+        }
+        bundle = tmp_path / "bundle.yaml"
+        documents = [content]
+        if overlay:
+            documents.append(
+                {
+                    "applications": {
+                        "target": {
+                            "resources": {"payload": str(resource)},
+                            "offers": {"target": {"endpoints": ["database"]}},
+                        }
+                    }
+                }
+            )
+        if relative:
+            for document in documents:
+                for application in document["applications"].values():
+                    for values in (application, application.get("resources", {})):
+                        for key, value in values.items():
+                            if isinstance(value, str) and value.startswith(str(tmp_path)):
+                                values[key] = "./" + str(Path(value).relative_to(tmp_path))
+            elsewhere = tmp_path / "elsewhere"
+            elsewhere.mkdir()
+            (elsewhere / charm.name).write_bytes(b"wrong charm")
+            (elsewhere / resource.name).write_bytes(b"wrong resource")
+            monkeypatch.chdir(elsewhere)
+        original = yaml.safe_dump_all(documents)
+        bundle.write_text(original)
+        juju = tmp_path / ("snap" if snap else "usr") / "bin" / "juju"
+        juju.parent.mkdir(parents=True)
+        juju.touch(mode=0o755)
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        cache = tmp_path / "home" / "snap" / "juju" / "common"
+        cache.mkdir(parents=True)
+        client = jubilant.Juju(cli_binary=juju)
+        backend = JubilantBackend(JubilantClientStub(client))
+
+        def deploy(*args: str) -> str:
+            assert args[0] == "deploy"
+            assert Path(args[1]).is_relative_to(cache) == snap
+            deployed = list(yaml.safe_load_all(Path(args[1]).read_text()))
+            assert len(deployed) == len(documents)
+            for document, expected_document in zip(deployed, documents, strict=True):
+                for name, (expected_charm, expected_resource) in local_files.items():
+                    application = document["applications"].get(name)
+                    if application is None:
+                        continue
+                    paths = [(application["resources"], "payload", expected_resource)]
+                    if "charm" in application:
+                        paths.append((application, "charm", expected_charm))
+                    for values, key, expected in paths:
+                        path = Path(values[key])
+                        assert path.read_bytes() == expected.read_bytes()
+                        assert path.is_relative_to(cache) == snap
+                        expected_app = expected_document["applications"][name]
+                        values[key] = expected_app["charm"] if key == "charm" else expected_app["resources"][key]
+                assert document == expected_document
+            assert "--trust" in args and "--force" in args
+            if fail:
+                raise RuntimeError("deployment failed")
+            return ""
+
+        with (
+            patch.object(client, "cli", side_effect=deploy),
+            patch.object(backend, "wait") as wait,
+        ):
+            if fail:
+                with pytest.raises(RuntimeError, match="deployment failed"):
+                    backend.deploy_bundle_file(TEST_MODEL, str(bundle), trust=True, force=True)
+                wait.assert_not_called()
+            else:
+                backend.deploy_bundle_file(TEST_MODEL, str(bundle), trust=True, force=True)
+                wait.assert_called_once()
+        assert bundle.read_text() == original
+        assert charm.read_bytes() == b"packed charm"
+        assert resource.read_bytes() == b"file resource"
+        assert sibling_charm.read_bytes() == b"sibling charm"
+        assert sibling_resource.read_bytes() == b"sibling resource"
+        assert list(cache.iterdir()) == []
+
     def test_calls_wait_once_with_combined_predicate(self, tmp_path: Path) -> None:
         # GIVEN a bundle with apps and one integration
         bundle_content: dict[str, Any] = {

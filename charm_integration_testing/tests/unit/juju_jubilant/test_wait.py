@@ -2,9 +2,13 @@
 # See LICENSE file for licensing details.
 
 
+import inspect
+from dataclasses import replace
+from unittest.mock import Mock
+
 import jubilant
 import pytest
-from juju import JujuIntegrationApplication
+from juju import JujuIntegrationApplication, JujuWaitTimeoutError
 from juju_jubilant.wait import (
     all_statuses_are_in,
     application_is_on_revision,
@@ -20,6 +24,7 @@ from juju_jubilant.wait import (
     saas_is_removed,
     units_have_message,
 )
+from test_suite.conftest import failure_exception, record_failure_execution_metadata
 
 
 @pytest.fixture
@@ -625,3 +630,38 @@ class TestWaitConditions:
         assert result is False
         assert wait.noncompliant_applications["ghost-app"] is None
         assert wait.noncompliant_applications["other-ghost"] is None
+
+
+@pytest.mark.parametrize("origin", ["local", "charmhub"])
+def test_timeout_metadata_uses_normalized_charm_name(
+    sample_database_webapp_status: jubilant.Status, origin: str
+) -> None:
+    app = sample_database_webapp_status.apps["database"]
+    sample_database_webapp_status.apps["database"] = replace(
+        app, charm_origin=origin, charm="local:database-7" if origin == "local" else "database", charm_rev=7
+    )
+    ready, state = all_statuses_are_in(
+        sample_database_webapp_status,
+        "database",
+        application_statuses={"blocked"},
+        unit_statuses={"blocked"},
+        unit_agent_statuses={"error"},
+    )
+    assert not ready
+    request = Mock(spec=pytest.FixtureRequest)
+    request.node.stash = pytest.Stash()
+    request.node.stash[failure_exception] = JujuWaitTimeoutError(state)
+    metadata = Mock()
+    recorder = inspect.unwrap(record_failure_execution_metadata)(request, metadata)
+    next(recorder)
+    with pytest.raises(StopIteration):
+        next(recorder)
+
+    entries = [call.args for call in metadata.call_args_list]
+    assert entries.count(("failure:charm", "database")) == 3
+    statuses = [value for key, value in entries if key == "failure:charm:database:status"]
+    assert {value.split(":", 1)[0] for value in statuses} == {"application", "unit", "unit_agent"}
+    assert not any("local:" in str(entry) for entry in entries)
+    application = state.noncompliant_applications["database"]
+    assert application is not None
+    assert application.revision == 7

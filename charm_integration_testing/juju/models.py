@@ -77,6 +77,7 @@ class JujuApplicationInfo:
     channel: CharmChannel | None = None
     # Ubuntu base the application is deployed on (e.g. "22.04"), when known.
     base: str | None = None
+    is_local: bool = False
 
 
 @dataclass(frozen=True)

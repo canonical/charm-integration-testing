@@ -93,8 +93,15 @@ class RefreshResponse(BaseModel):
     class Charm(BaseModel):
         model_config = ConfigDict(frozen=True)
 
+        class Resource(BaseModel):
+            model_config = ConfigDict(frozen=True)
+
+            name: str
+            revision: int
+
         bases: list[CharmhubBase] | None = None
         revision: int | None = None
+        resources: list[Resource] | None = None
         metadata: CharmMetadata = Field(default_factory=CharmMetadata, alias="metadata-yaml")
         config: CharmConfigSchema = Field(default_factory=CharmConfigSchema, alias="config-yaml")
 
@@ -282,7 +289,7 @@ class CharmhubHttpClient:
         request_body = {
             "context": [],
             "actions": [{"action": "install", "instance-key": "1", **action_dict}],
-            "fields": ["bases", "metadata-yaml", "revision", "config-yaml"],
+            "fields": ["bases", "metadata-yaml", "revision", "config-yaml", "resources"],
         }
 
         # Execute request

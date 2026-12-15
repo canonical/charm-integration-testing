@@ -31,6 +31,7 @@ __all__ = ["CharmChannel", "UnexpectedStoreResponseError"]
 class Catalog(CharmhubClient):
     def __init__(self, cmr: bool) -> None:
         super().__init__()
+        self.resource_lookups: list[tuple[str, int]] = []
         endpoint = CharmEndpoint(
             type=EndpointType.REQUIRES,
             interface="juju-info",
@@ -150,6 +151,10 @@ class Catalog(CharmhubClient):
                     )
                 return charm
         raise CharmReleaseNotFoundException("No matching synthetic release")
+
+    def resource_revisions(self, charm_name: str, charm_revision: int) -> dict[str, int]:
+        self.resource_lookups.append((charm_name, charm_revision))
+        return {"test-file": 7}
 
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
         return sorted({c.channel for c in self.charms if c.name == charm_name})

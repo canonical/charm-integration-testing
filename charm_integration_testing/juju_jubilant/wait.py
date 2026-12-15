@@ -98,10 +98,14 @@ def get_integrations(status: jubilant.Status) -> set[tuple[JujuIntegrationApplic
     return pairs
 
 
+def get_charm_name(application_info: jubilant.statustypes.AppStatus) -> str:
+    return application_info.charm_name if application_info.charm_origin == "local" else application_info.charm
+
+
 def get_application_state(status: jubilant.Status, application: str) -> JujuApplicationState:
     application_info = status.apps[application]
     return JujuApplicationState(
-        charm=application_info.charm,
+        charm=get_charm_name(application_info),
         revision=application_info.charm_rev,
         status=application_info.app_status.current,
         message=application_info.app_status.message,
@@ -117,7 +121,7 @@ def get_unit_state(status: jubilant.Status, unit: str) -> JujuUnitState | None:
         return None
     else:
         return JujuUnitState(
-            charm=application_info.charm,
+            charm=get_charm_name(application_info),
             revision=application_info.charm_rev,
             status=unit_info.workload_status.current,
             message=unit_info.workload_status.message,
@@ -131,7 +135,7 @@ def get_unit_agent_state(status: jubilant.Status, unit: str) -> JujuUnitAgentSta
     if unit_info is None:
         raise ValueError(f"Unit {unit} not found in status")
     return JujuUnitAgentState(
-        charm=application_info.charm,
+        charm=get_charm_name(application_info),
         revision=application_info.charm_rev,
         status=unit_info.juju_status.current,
         message=unit_info.juju_status.message,
@@ -228,16 +232,21 @@ def applications_are_scaled(status: jubilant.Status, *application_args: str) -> 
     )
 
 
-def application_is_on_revision(status: jubilant.Status, application: str, revision: int) -> tuple[bool, JujuWaitState]:
+def application_is_on_revision(
+    status: jubilant.Status, application: str, revision: int | None, *, is_local: bool | None = None
+) -> tuple[bool, JujuWaitState]:
     noncompliant_applications: dict[str, JujuApplicationState | None] = {}
 
     if application not in status.apps:
         noncompliant_applications[application] = None
-    elif status.apps[application].charm_rev != revision:
+    elif (revision is not None and status.apps[application].charm_rev != revision) or (
+        is_local is not None and (status.apps[application].charm_origin == "local") != is_local
+    ):
         noncompliant_applications[application] = get_application_state(status, application)
 
     return len(noncompliant_applications) == 0, JujuWaitState(
-        message=f"waiting for application revision {revision}",
+        message=f"waiting for application revision {revision}"
+        + (f", local origin={is_local}" if is_local is not None else ""),
         noncompliant_applications=noncompliant_applications,
     )
 
