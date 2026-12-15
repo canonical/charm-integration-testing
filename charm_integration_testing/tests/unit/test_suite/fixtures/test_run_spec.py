@@ -180,22 +180,10 @@ def test_invalid_extras_are_rejected(extras: dict[str, list[str]], message: str)
 @pytest.mark.parametrize(
     "data",
     [
-        pytest.param({"target": {"charm": "a"}, "suite_commit": "abcdef1"}, id="plan-only-field"),
-        pytest.param({"target": {"charm": "a", "downgrade_revision": 1}}, id="plan-only-target-field"),
-        pytest.param({"target": {"charm": "a"}, "neighbor": {"charm": "b", "arch": "amd64"}}, id="plan-only-neighbor"),
         pytest.param({"target": {"charm": "a", "endpoint": "e"}}, id="target-endpoint-without-neighbor"),
-        pytest.param({"target": {"charm": "a", "role": "provider"}}, id="role-without-endpoint"),
-        pytest.param({"target": {"charm": "a", "interface": "i"}}, id="interface-without-endpoint"),
         pytest.param({"model_topology": "single-model", "target": {"charm": "a"}}, id="renamed-field"),
         pytest.param(
             {"topology": "cross-model", "target": {"charm": "a", "endpoint": "e"}}, id="cross-model-without-neighbor"
-        ),
-        pytest.param(
-            {"target": {"charm": "a", "endpoint": "e"}, "neighbor": {"charm": "b"}}, id="endpoint-on-one-side-only"
-        ),
-        pytest.param(
-            {"topology": "cross-model", "target": {"charm": "a"}, "neighbor": {"charm": "b"}},
-            id="cross-model-without-endpoints",
         ),
         pytest.param(
             {"target": {"charm": "a"}, "neighbor": {"charm": "b", "lxd-api": True}},
@@ -406,6 +394,37 @@ def test_non_utf8_spec_exits(tmp_path: Path) -> None:
 
     assert result.returncode == 4, result.stdout + result.stderr
     assert "Invalid run spec" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "suite_commit: abcdef1",
+        "host:\n  arch: amd64",
+        "target:\n  charm: a\n  deployment:\n    applications: {}",
+        "target:\n  charm: a\n  downgrade_revision: null",
+    ],
+)
+def test_suite_rejects_constraints_it_cannot_enforce(tmp_path: Path, extra: str) -> None:
+    text = extra if extra.startswith("target:") else f"target:\n  charm: a\n{extra}"
+    result = _collect(tmp_path, spec_bytes=text.encode())
+
+    assert result.returncode == 4
+    assert "cannot yet honor" in result.stdout + result.stderr
+
+
+def test_neighbor_release_pins_cannot_be_ignored_when_resuming(tmp_path: Path) -> None:
+    result = _collect(tmp_path, spec_bytes=b"target:\n  charm: a\nneighbor:\n  charm: b\n  revision: 41\n")
+
+    assert result.returncode == 4
+    assert "Neighbor release pins require" in result.stdout + result.stderr
+
+
+def test_suite_rejects_partially_selected_endpoints(tmp_path: Path) -> None:
+    result = _collect(tmp_path, spec_bytes=b"target:\n  charm: a\n  endpoint: db\nneighbor:\n  charm: b\n")
+
+    assert result.returncode == 4
+    assert "requires target and neighbor endpoints together" in result.stdout + result.stderr
 
 
 def _write(tmp_path: Path, name: str, content: object) -> Path:

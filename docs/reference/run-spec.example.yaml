@@ -17,13 +17,9 @@ target:
   channel: 14/stable  # Charm QA: <track>/<risk>[/<branch>].
   revision: 468  # Charm QA.
   arch: amd64  # Charm QA.
-  juju: 3/stable  # Charm QA.
   base: ubuntu@22.04  # Charm QA: ubuntu@<series>.
   k8s-api: true  # Charm QA: the requested substrate (k8s-api, lxd-api or o7k-api); at most one.
-  s3-api: true  # Optional capability. Omit a flag when the role does not care; false is not allowed.
   endpoint: database  # Charm QA. Required together with the neighbor endpoint.
-  role: provider  # Charm QA: provider or requirer.
-  interface: postgresql_client  # Charm QA.
 # Optional in the spec, but required for Charm QA v1 integration runs.
 neighbor:
   charm: data-integrator
@@ -36,4 +32,4 @@ neighbor:
 tests:
   - test_remove_and_restore_integration
   - test_scale_in_and_scale_out_charm
-# Environment, bundles and existing resources are supplied separately.
+# Environment and existing resources are supplied separately.

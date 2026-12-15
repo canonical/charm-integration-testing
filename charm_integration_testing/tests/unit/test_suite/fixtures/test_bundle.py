@@ -281,6 +281,8 @@ target:
 neighbor:
   charm: ubuntu
   endpoint: juju-info
+  channel: 1/stable
+  revision: 41
   {neighbor_substrate}: true
 """,
         encoding="utf-8",
@@ -305,6 +307,8 @@ neighbor:
             assert neighbor.platform == {neighbor_platform!r}
             assert {neighbor_substrate!r} in neighbor.features
             assert "lxd-api" not in neighbor.features
+            assert neighbor.applications["ubuntu"].channel == "1/stable"
+            assert neighbor.applications["ubuntu"].revision == 41
         """
     )
 

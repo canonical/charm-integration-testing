@@ -89,7 +89,11 @@ def bundle_solution(
         local_charm=target_charm_file,
         local_resources=target_local_resources,
     )
-    neighbor_app_spec = AppSpec(charm=neighbor_charm)
+    neighbor_app_spec = AppSpec(
+        charm=neighbor_charm,
+        channel=run_spec.neighbor.channel if run_spec.neighbor else None,
+        revision=run_spec.neighbor.revision if run_spec.neighbor else None,
+    )
     if not is_cmr_test:
         spec = SpecFile(
             models=[

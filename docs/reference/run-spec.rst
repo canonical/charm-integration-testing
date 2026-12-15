@@ -10,8 +10,8 @@ one of:
 * ``cross-model``: separate models share a controller.
 * ``cross-controller``: separate models use separate controllers.
 
-Both multi-model values require a neighbor and both endpoints. The suite
-currently calls either value CMR.
+Both multi-model values require a neighbor; the current suite also requires
+both endpoints. The suite currently calls either value CMR.
 
 .. literalinclude:: run-spec.example.yaml
    :language: yaml
@@ -22,9 +22,9 @@ Only ``target.charm`` is required. Unknown fields are rejected. ``base`` is
 most one substrate. Omit a flag when the role does not care; ``false`` is
 rejected. The neighbor flags are only allowed across models.
 ``application`` defaults to the charm name (``<charm>-neighbor`` when the
-neighbor is the target charm in a single model). ``target.role`` and
-``target.interface`` require ``target.endpoint``; with an endpoint they may be
-omitted.
+neighbor is the target charm in a single model). Endpoint metadata may be
+partially specified, but the current suite rejects ``role`` and ``interface``
+until it can enforce them.
 
 Options
 -------
@@ -46,13 +46,14 @@ The suite currently needs a neighbor and both endpoints to run: a spec
 without them is valid, but the run fails when it requires them. Endpoint-free
 and single-charm runs are left to the planner work.
 
-The suite currently consumes the target and neighbor charm, application and
-endpoint, ``topology``, ``tests`` and each role's substrate flag, and for the
-target ``channel``, ``revision``, ``base`` and ``arch``. The legacy execution
-code converts substrate flags to model platforms and assumes S3 is
-available. ``s3-api`` and the neighbor ``channel`` and ``revision`` are
-validated and recorded but not yet used to resolve the run; that is left to
-the planner and bundle builder work that follows the run spec design.
+The suite currently consumes the target and neighbor charm, application,
+channel, revision and endpoint, ``topology``, ``tests`` and each role's
+substrate flag, and for the target ``base`` and ``arch``. The legacy execution
+code converts substrate flags to model platforms and assumes S3 is available.
+Neighbor release pins require ``--current-state=no_bundle``.
+The schema also accepts selected deployments, Juju versions, origin and other
+resolved details, but the suite rejects fields it cannot yet honor. Planning
+and locked execution are not implemented in this stack.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
 <https://github.com/canonical/charm-integration-testing/issues/1386>`_).
@@ -66,6 +67,8 @@ When ``--spec`` and ``--junitxml`` are given, the suite writes
 path in the spec (``target.charm``, ``neighbor.k8s-api``, ``tests``).
 ``tests`` emits one ``<property>`` per sorted value, and a capability flag is
 emitted as ``true`` only when requested (an omitted key is a don't-care).
+The codec represents selected deployments as JSON; do not put secrets in
+them because spec properties can be published in JUnit artifacts.
 Fields that are not set are omitted. ``to_extras`` and ``from_extras`` in
 ``test_suite.fixtures.run_spec`` convert between a spec and these properties as
 a ``dict[str, list[str]]``; conflicting duplicate values and ``false`` flags

@@ -30,6 +30,35 @@ def _load_spec(config: pytest.Config, spec_path: Path) -> RunSpec:
     except (OSError, UnicodeError, yaml.YAMLError, ValueError) as exc:
         pytest.exit(f"Invalid run spec {spec_path}: {exc}", returncode=4)
 
+    unsupported = []
+    for field in ("suite_commit", "origin", "host", "juju"):
+        if getattr(spec, field) is not None:
+            unsupported.append(field)
+    for name, app in (("target", spec.target), ("neighbor", spec.neighbor)):
+        if app is None:
+            continue
+        fields = ["juju", "juju_version", "role", "interface", "deployment", "s3_api"]
+        if name == "neighbor":
+            fields += ["arch", "base"]
+        for field in fields:
+            if getattr(app, field) is not None:
+                unsupported.append(f"{name}.{field}")
+        if name == "target" and "downgrade_revision" in app.model_fields_set:
+            unsupported.append("target.downgrade_revision")
+    if unsupported:
+        pytest.exit(
+            "The suite cannot yet honor these run spec constraints: " + ", ".join(unsupported),
+            returncode=4,
+        )
+    if spec.neighbor and (spec.neighbor.channel or spec.neighbor.revision):
+        if option_or_none(config, "--current-state") not in (None, "no_bundle"):
+            pytest.exit("Neighbor release pins require --current-state=no_bundle.", returncode=4)
+    if spec.neighbor is not None:
+        if (spec.target.endpoint is None) != (spec.neighbor.endpoint is None):
+            pytest.exit("The suite requires target and neighbor endpoints together.", returncode=4)
+        if spec.topology != "single-model" and spec.target.endpoint is None:
+            pytest.exit("The suite requires both endpoints for cross-model topologies.", returncode=4)
+
     if conflicting := used_deprecated_options(config):
         pytest.exit(f"--spec cannot be combined with {', '.join(conflicting)}.", returncode=4)
 
