@@ -26,14 +26,10 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
+from test_suite.fixtures.run_spec import RunSpec
+from test_suite.fixtures.run_spec.legacy import legacy_offered_features
 
 from ..scheduler.states import State
-
-
-def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
-    # Explicit offered features will replace this adapter in #1431.
-    substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, f"arch={arch}", f"juju={juju_version}", "juju", "s3-api"})
 
 
 @pytest.fixture(scope="session")
@@ -61,6 +57,7 @@ def target_local_resources(request: pytest.FixtureRequest, target_charm_file: Pa
 @pytest.fixture(scope="session")
 def bundle_solution(
     bundle_builder: BundleBuilder,
+    run_spec: RunSpec,
     juju_cli_version: JujuVersion,
     target_application: str,
     target_channel: str | None,
@@ -92,7 +89,11 @@ def bundle_solution(
         local_charm=target_charm_file,
         local_resources=target_local_resources,
     )
-    neighbor_app_spec = AppSpec(charm=neighbor_charm)
+    neighbor_app_spec = AppSpec(
+        charm=neighbor_charm,
+        channel=run_spec.neighbor.channel if run_spec.neighbor else None,
+        revision=run_spec.neighbor.revision if run_spec.neighbor else None,
+    )
     if not is_cmr_test:
         spec = SpecFile(
             models=[
@@ -101,7 +102,7 @@ def bundle_solution(
                     platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    features=legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -128,7 +129,7 @@ def bundle_solution(
                     platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    features=legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -147,7 +148,9 @@ def bundle_solution(
                     platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
+                    features=legacy_offered_features(
+                        neighbor_platform, neighbor_arch, juju_cli_version, run_spec.neighbor
+                    ),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
                 ),
@@ -251,6 +254,10 @@ def target_resolved_charm(
                 pytest.fail("Saved local charm context does not match the bundle path, base or target architecture")
             if _artifact_sha256(artifact) != context.sha256:
                 pytest.fail(f"Local charm SHA-256 does not match saved context: {artifact}")
+            features = None
+            if request.config.getoption("--spec", default=None) is not None:
+                run_spec: RunSpec = request.getfixturevalue("run_spec")
+                features = legacy_offered_features(platform, arch, juju_cli_version, run_spec.target)
             return client.charm_from_local(
                 charm_path=artifact,
                 charm_name=context.name,
@@ -261,13 +268,15 @@ def target_resolved_charm(
                 resources={name: str(value) for name, value in application.resources.items()},
                 platform=platform,
                 juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
+                features=features,
             )
+        run_spec = request.getfixturevalue("run_spec")
         return client.charm_from_store(
             charm_name=application.charm,
             ubuntu_arch=arch,
             platform=platform,
             juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
-            features=_legacy_offered_features(platform, arch, juju_cli_version),
+            features=legacy_offered_features(platform, arch, juju_cli_version, run_spec.target),
             charm_track=(channel.track or None) if channel is not None else None,
             charm_risk=(channel.risk or None) if channel is not None else None,
             charm_branch=(channel.branch or None) if channel is not None else None,
