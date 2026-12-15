@@ -32,6 +32,9 @@ on:
       neighbor_endpoint:
         type: string
         required: true
+      test_filter:
+        type: string
+        required: true
     secrets:
       STG_TEST_OBSERVER_TOKEN:
         required: true
@@ -77,7 +80,8 @@ jobs:
               "neighbor_endpoint": "${{ inputs.neighbor_endpoint }}",
               "revision": "${{ inputs.target_revision }}",
               "series": "${{ inputs.target_base }}",
-              "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}"
+              "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}",
+              "test_filter": ${{ toJSON(inputs.test_filter) }}
             }
       - name: Ensure Charm Tests Workflow Success
         shell: bash
