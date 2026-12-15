@@ -52,9 +52,9 @@ substrate flag, and for the target ``base`` and ``arch``. The legacy execution
 code converts substrate flags to model platforms and assumes S3 is available.
 Target release constraints and neighbor release pins require
 ``--current-state=no_bundle``; resuming from an existing bundle does not yet
-verify that those selections were honored.
+verify that those selections were applied.
 The schema also accepts selected deployments, Juju versions, origin and other
-resolved details, but the suite rejects fields it cannot yet honor. Planning
+resolved details, but the suite rejects fields it cannot yet enforce. Planning
 and locked execution are not implemented in this stack.
 
 The replaced options and inputs are deprecated and will be removed (`#1386
@@ -69,7 +69,7 @@ When ``--spec`` and ``--junitxml`` are given, the suite writes
 path in the spec (``target.charm``, ``neighbor.k8s-api``, ``tests``).
 ``tests`` emits one ``<property>`` per sorted value, and a capability flag is
 emitted as ``true`` only when requested (an omitted key is a don't-care).
-The codec represents selected deployments as JSON; do not put secrets in
+The encoder represents selected deployments as JSON; do not put secrets in
 them because spec properties can be published in JUnit artifacts.
 Fields that are not set are omitted. ``to_extras`` and ``from_extras`` in
 ``test_suite.fixtures.run_spec`` convert between a spec and these properties as
