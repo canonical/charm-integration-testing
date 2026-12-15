@@ -8,28 +8,9 @@ on:
       target_environment:
         type: string
         required: true
-      target_charm:
-        type: string
-        required: true
-      target_endpoint:
-        type: string
-        required: true
-      target_revision:
-        type: string
-        required: true
-      target_base:
-        type: string
-        required: true
-      target_track:
-        type: string
-        required: true
-      target_risk:
-        type: string
-        required: true
-      neighbor_charm:
-        type: string
-        required: true
-      neighbor_endpoint:
+      run_spec:
+        description: Run spec YAML passed to the charm tests workflow. The target
+          must set charm, revision and a track/risk channel for Test Observer.
         type: string
         required: true
     secrets:
@@ -46,39 +27,70 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Read run spec
+        id: run-spec
+        shell: bash
+        env:
+          run_spec: ${{ inputs.run_spec }}
+        run: |
+          charm=$(yq --exit-status '.target.charm' <<< "$run_spec")
+          revision=$(yq --exit-status '.target.revision' <<< "$run_spec")
+          channel=$(yq --exit-status '.target.channel' <<< "$run_spec")
+          # Strict patterns also keep newlines out of GITHUB_OUTPUT.
+          if [[ ! "$charm" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::target.charm is not a valid charm name"
+            exit 1
+          fi
+          if [[ ! "$revision" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::target.revision must be a positive integer"
+            exit 1
+          fi
+          # Test Observer needs both track and risk, so require the track/risk form.
+          if [[ ! "$channel" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*/(stable|candidate|beta|edge)$ ]]; then
+            echo "::error::target.channel must be <track>/<risk>"
+            exit 1
+          fi
+          {
+            echo "charm=$charm"
+            echo "revision=$revision"
+            echo "track=${channel%%/*}"
+            echo "risk=${channel#*/}"
+          } >> "$GITHUB_OUTPUT"
       - name: Create Test Execution
         id: create-test-execution
         uses: ./.github/actions/test-observer/create-test-execution
         with:
           test_observer_api: ${{ vars.STG_TEST_OBSERVER_API }}
           test_observer_token: ${{ secrets.STG_TEST_OBSERVER_TOKEN }}
-          charm: ${{ inputs.target_charm }}
-          revision: ${{ inputs.target_revision }}
+          charm: ${{ steps.run-spec.outputs.charm }}
+          revision: ${{ steps.run-spec.outputs.revision }}
           arch: charm-testing-integration-test-assert-pass-arch
           environment: charm-testing-integration-test-assert-pass-environment
           test_plan: charm-testing-integration-test-assert-pass-test_plan
-          track: ${{ inputs.target_track }}
-          risk: ${{ inputs.target_risk }}
+          track: ${{ steps.run-spec.outputs.track }}
+          risk: ${{ steps.run-spec.outputs.risk }}
           status: NOT_STARTED
+      - name: Build dispatch inputs
+        id: dispatch-inputs
+        shell: bash
+        env:
+          run_spec: ${{ inputs.run_spec }}
+          target_environment: ${{ inputs.target_environment }}
+          execution_id: ${{ steps.create-test-execution.outputs.test_execution_id }}
+        run: |
+          inputs=$(jq --compact-output --null-input \
+            --arg run_spec "$run_spec" \
+            --arg target_environment "$target_environment" \
+            --arg execution_id "$execution_id" \
+            '{test_observer_environment: "staging", $target_environment, $execution_id, $run_spec}')
+          echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
       - name: Trigger Charm Tests
         id: trigger-charm-tests
         uses: ./.github/actions/workflow-dispatch
         with:
           workflow: charm-testing.yaml
           ref: ${{ github.head_ref || github.ref_name }}
-          inputs: |
-            {
-              "test_observer_environment": "staging",
-              "target_environment": "${{ inputs.target_environment }}",
-              "charm_under_test": "${{ inputs.target_charm }}",
-              "charm_endpoint": "${{ inputs.target_endpoint }}",
-              "execution_id": "${{ steps.create-test-execution.outputs.test_execution_id }}",
-              "neighbor": "${{ inputs.neighbor_charm }}",
-              "neighbor_endpoint": "${{ inputs.neighbor_endpoint }}",
-              "revision": "${{ inputs.target_revision }}",
-              "series": "${{ inputs.target_base }}",
-              "channel": "${{ inputs.target_track }}/${{ inputs.target_risk }}"
-            }
+          inputs: ${{ steps.dispatch-inputs.outputs.inputs }}
       - name: Ensure Charm Tests Workflow Success
         shell: bash
         env:
