@@ -4,6 +4,17 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
+The Python ``Bundle`` reports ``k8s_api``, ``lxd_api``, ``o7k_api``, and
+``s3_api`` when needed by selected charms' or dependencies' declared assumptions.
+A false flag means the capability was not selected as required, not that it is forbidden.
+The builder checks assumptions and overrides, and treats container and legacy
+Kubernetes-series metadata as requiring ``k8s-api``. It cannot infer other
+undeclared requirements.
+Unknown or unsupported Juju assumptions are not offered and must be satisfied
+by another branch of the assumption expression for a build to succeed.
+
+Charm overrides may use ``assumes`` to replace upstream assumptions, or
+``assumes_add`` to add requirements without discarding them.
 
 Structure
 ---------
@@ -12,7 +23,7 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
+       k8s-api: true              # or lxd-api / o7k-api
        arch: amd64                # default: amd64
        juju: 3/stable             # Juju snap channel
        controller: my-controller  # optional
@@ -65,10 +76,6 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
    * - ``arch``
      - no
      - ``amd64``
@@ -77,13 +84,11 @@ Model
      - no
      - ``3/stable``
      - Juju snap channel for version resolution.
-   * - ``features``
+   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
      - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
+     - Boolean capabilities offered by the model for charm assumption checks.
+       Select exactly one substrate (``k8s-api``, ``lxd-api``, or ``o7k-api``).
    * - ``controller``
      - no
      - --
@@ -100,6 +105,11 @@ Model
      - no
      - ``[]``
      - List of explicit integrations.
+
+The built model reports the capabilities required by its selected charms.
+An unset requirement does not mean the capability is forbidden, and
+undeclared charm requirements cannot be inferred. These fields are model
+metadata, not part of the Juju bundle YAML.
 
 Application
 ~~~~~~~~~~~
@@ -229,7 +239,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       k8s-api: true
        applications:
          pg:
            charm: postgresql-k8s

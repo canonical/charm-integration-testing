@@ -6,14 +6,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from .juju_version import JujuVersion
-
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -97,52 +93,46 @@ class IntegrationSpec(BaseModel):
 
 
 class ModelSpec(BaseModel):
-    """Specification for a single Juju model."""
+    """Specification for a single Juju model.
 
-    model_config = ConfigDict(frozen=True)
+    ``integration_mode="none"`` builds the listed applications without creating
+    or requiring integrations. Relation-dependent charm constraints are ignored
+    in this mode; the default ``"automatic"`` retains endpoint discovery and
+    requirements.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
-    platform: str = "kubernetes"
     juju: str = "3/stable"
-    features: frozenset[str] | None = None
+    k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
+    lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
+    o7k_api: bool | None = Field(default=None, alias="o7k-api", strict=True)
+    s3_api: bool | None = Field(default=None, alias="s3-api", strict=True)
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
+    integration_mode: Literal["automatic", "none"] = "automatic"
 
     @model_validator(mode="after")
-    def _validate_features(self) -> ModelSpec:
-        if self.features is None:
-            return self
-        substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
-        if len(substrates) != 1:
-            raise ValueError("features must contain exactly one substrate")
-        for key in ("arch", "juju"):
-            values = [feature.removeprefix(f"{key}=") for feature in self.features if feature.startswith(f"{key}=")]
-            if len(values) != 1 or not values[0]:
-                raise ValueError(f"features must contain exactly one non-empty {key}= value")
-            if key == "juju":
-                JujuVersion.parse(values[0])
+    def _validate_integrations(self) -> ModelSpec:
+        if self.integration_mode == "none" and self.integrations:
+            raise ValueError("integrations must be empty when integration_mode is 'none'")
         return self
 
-    @property
-    def effective_platform(self) -> str:
-        if self.features is None:
-            return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
-
-    @property
-    def effective_arch(self) -> str:
-        if self.features is None:
-            return self.arch
-        return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
-
-    @property
-    def effective_juju(self) -> str:
-        if self.features is None:
-            return self.juju
-        return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
+    def offered_features(self) -> frozenset[str]:
+        """Convert first-class capabilities to Juju assumption features."""
+        flags = {
+            "k8s-api": self.k8s_api,
+            "lxd-api": self.lxd_api,
+            "o7k-api": self.o7k_api,
+            "s3-api": self.s3_api,
+        }
+        if sum(bool(value) for value in (self.k8s_api, self.lxd_api, self.o7k_api)) != 1:
+            raise ValueError("model must select exactly one substrate")
+        return frozenset({"juju", *(name for name, enabled in flags.items() if enabled)})
 
     @property
     def key(self) -> str:

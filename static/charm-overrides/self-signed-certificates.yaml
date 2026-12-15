@@ -1,5 +1,4 @@
 ---
-platforms: [kubernetes, machine]
 priority: 2.0
 overrides:
   - provides:

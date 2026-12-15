@@ -163,6 +163,8 @@ def _validate_current_state_options(
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    if config.getoption("--plan-only", default=False):
+        return
     target_controller = option_or_none(config, "--target-controller")
     target_model = option_or_none(config, "--target-model")
     neighbor_cloud = option_or_none(config, "--neighbor-cloud")

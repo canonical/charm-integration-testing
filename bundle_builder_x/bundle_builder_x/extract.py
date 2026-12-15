@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import logging
+from itertools import combinations
 from pathlib import Path
 
 import z3  # type: ignore[import-untyped]
@@ -9,6 +10,24 @@ import z3  # type: ignore[import-untyped]
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
 from .charm import EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
+from .juju_version import JujuVersion
+
+_CAPABILITIES = ("k8s-api", "lxd-api", "o7k-api", "s3-api")
+
+
+def _required_capabilities(
+    applications: dict[str, Application], features: frozenset[str], juju_version: JujuVersion
+) -> set[str]:
+    offered = sorted(set(_CAPABILITIES) & features)
+    other_features = features - set(_CAPABILITIES)
+    for size in range(len(offered) + 1):
+        for selected in combinations(offered, size):
+            if all(
+                app.charm.assumes.satisfied_by(juju_version, other_features | set(selected))
+                for app in applications.values()
+            ):
+                return set(selected)
+    raise ValueError("Selected charms have unsatisfied model assumptions")
 
 
 def _active_charm_integration_for_app_int(
@@ -232,6 +251,10 @@ def _extract_single_model(
             )
         )
 
+    features = mc.features
+    if features is None:
+        features = frozenset({"juju", "k8s-api"} if mc.platform == "kubernetes" else {"juju"})
+    required = _required_capabilities(applications, features, mc.juju_version)
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
@@ -242,6 +265,10 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
+        k8s_api="k8s-api" in required,
+        lxd_api="lxd-api" in required,
+        o7k_api="o7k-api" in required,
+        s3_api="s3-api" in required,
     )
 
     return bundle, charm_id_to_app_name

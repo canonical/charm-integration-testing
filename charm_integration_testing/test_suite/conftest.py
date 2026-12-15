@@ -74,7 +74,6 @@ from bundle_builder_x import (
     FeatureMismatchDiagnostic,
     OverridesClient,
     PeerChannelMismatchDiagnostic,
-    PlatformMismatchError,
     ReleaseUnavailableError,
     ReleaseUnavailableKind,
     SubordinateBaseMismatchDiagnostic,
@@ -106,6 +105,7 @@ pytest_plugins = [
     "test_suite.fixtures.chaos_tools",
     "test_suite.fixtures.resource_tracking",
     "test_suite.fixtures.run_spec.plugin",
+    "test_suite.fixtures.plan_only",
     "test_suite.fixtures.s3",
 ]
 
@@ -1330,12 +1330,7 @@ def _release_resolution_metadata(error: CharmReleaseNotFoundException, charm_nam
     for leaf in leaf_release_errors(error):
         request = leaf.request
         kind = "release_not_found"
-        if isinstance(leaf, PlatformMismatchError):
-            kind = "platform_mismatch"
-            add("requested_platform", leaf.requested_platform)
-            for platform in leaf.supported_platforms:
-                add("supported_platform", platform)
-        elif isinstance(leaf, AssumesMismatchError):
+        if isinstance(leaf, AssumesMismatchError):
             kind = "assumes_mismatch"
             for requirement in leaf.unmet_requirements:
                 add("requirement", requirement)
