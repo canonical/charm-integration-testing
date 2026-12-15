@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run charm-test-reporter schema unit tests"
+#MISE description="Run charm-test-reporter unit tests"
 #MISE raw_args=true
 #MISE alias=["test:charm-test-reporter"]
 # Copyright 2026 Canonical Ltd.

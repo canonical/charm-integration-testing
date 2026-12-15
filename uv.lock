@@ -393,6 +393,8 @@ source = { editable = "charm_test_reporter" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "requests" },
+    { name = "urllib3" },
 ]
 
 [package.optional-dependencies]
@@ -406,7 +408,9 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12.5,<3.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.0.3" },
     { name = "pyyaml", specifier = "==6.0.2" },
+    { name = "requests", specifier = ">=2.32.3,<2.35.0" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.12.20250915" },
+    { name = "urllib3", specifier = ">=1.26.20,<3" },
 ]
 provides-extras = ["dev"]
 
