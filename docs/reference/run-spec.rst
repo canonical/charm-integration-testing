@@ -50,7 +50,9 @@ The suite currently consumes the target and neighbor charm, application,
 channel, revision and endpoint, ``topology``, ``tests`` and each role's
 substrate flag, and for the target ``base`` and ``arch``. The legacy execution
 code converts substrate flags to model platforms and assumes S3 is available.
-Neighbor release pins require ``--current-state=no_bundle``.
+Target release constraints and neighbor release pins require
+``--current-state=no_bundle``; resuming from an existing bundle does not yet
+verify that those selections were honored.
 The schema also accepts selected deployments, Juju versions, origin and other
 resolved details, but the suite rejects fields it cannot yet honor. Planning
 and locked execution are not implemented in this stack.

@@ -50,8 +50,10 @@ def _load_spec(config: pytest.Config, spec_path: Path) -> RunSpec:
             "The suite cannot yet honor these run spec constraints: " + ", ".join(unsupported),
             returncode=4,
         )
-    if spec.neighbor and (spec.neighbor.channel or spec.neighbor.revision):
-        if option_or_none(config, "--current-state") not in (None, "no_bundle"):
+    if option_or_none(config, "--current-state") not in (None, "no_bundle"):
+        if any(getattr(spec.target, field) is not None for field in ("channel", "revision", "arch", "base")):
+            pytest.exit("Target release constraints require --current-state=no_bundle.", returncode=4)
+        if spec.neighbor and (spec.neighbor.channel or spec.neighbor.revision):
             pytest.exit("Neighbor release pins require --current-state=no_bundle.", returncode=4)
     if spec.neighbor is not None:
         if (spec.target.endpoint is None) != (spec.neighbor.endpoint is None):

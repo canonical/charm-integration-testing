@@ -26,7 +26,6 @@ target:
   charm: postgresql-k8s
   application: postgresql
   endpoint: database
-  revision: 468
 neighbor:
   charm: data-integrator
   application: data-integrator
@@ -241,7 +240,9 @@ def _probe(pytester: pytest.Pytester, *args: str) -> dict[str, object]:
 def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:
     spec = pytester.path / "spec.yaml"
     spec.write_text(
-        _SPEC.format(topology="cross-model", test="test_probe"),
+        _SPEC.format(topology="cross-model", test="test_probe").replace(
+            "  endpoint: database\n", "  endpoint: database\n  revision: 468\n"
+        ),
         encoding="utf-8",
     )
 
@@ -420,6 +421,13 @@ def test_neighbor_release_pins_cannot_be_ignored_when_resuming(tmp_path: Path) -
     assert "Neighbor release pins require" in result.stdout + result.stderr
 
 
+def test_target_release_pins_cannot_be_ignored_when_resuming(tmp_path: Path) -> None:
+    result = _collect(tmp_path, spec_bytes=b"target:\n  charm: a\n  revision: 41\n")
+
+    assert result.returncode == 4
+    assert "Target release constraints require" in result.stdout + result.stderr
+
+
 def test_suite_rejects_partially_selected_endpoints(tmp_path: Path) -> None:
     result = _collect(tmp_path, spec_bytes=b"target:\n  charm: a\n  endpoint: db\nneighbor:\n  charm: b\n")
 
@@ -434,7 +442,10 @@ def _write(tmp_path: Path, name: str, content: object) -> Path:
 
 
 def test_junit_records_the_spec(tmp_path: Path) -> None:
-    spec_path = _write(tmp_path, "spec.yaml", yaml.safe_load(_EXAMPLE.read_text(encoding="utf-8")))
+    data = yaml.safe_load(_EXAMPLE.read_text(encoding="utf-8"))
+    for field in ("channel", "revision", "arch", "base"):
+        data["target"].pop(field, None)
+    spec_path = _write(tmp_path, "spec.yaml", data)
     junit = tmp_path / "junit.xml"
 
     result = _collect_args(tmp_path, "--spec", str(spec_path), "--junitxml", str(junit))
@@ -443,7 +454,7 @@ def test_junit_records_the_spec(tmp_path: Path) -> None:
     properties: dict[str, list[str]] = {}
     for element in ElementTree.parse(junit).iter("property"):
         properties.setdefault(element.get("name", ""), []).append(element.get("value", ""))
-    assert from_extras(properties) == RunSpec.from_file(_EXAMPLE)
+    assert from_extras(properties) == RunSpec.from_file(spec_path)
 
 
 def test_deprecated_options_do_not_emit_spec_properties(tmp_path: Path) -> None:
