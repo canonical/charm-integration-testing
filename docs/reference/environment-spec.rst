@@ -25,5 +25,5 @@ are required; ``neighbor`` is optional and may be null. Each requires an
 
 Each role offers at least one of ``k8s-api``, ``lxd-api``, and ``o7k-api``.
 It may offer multiple substrates and the ``s3-api`` service. Capability flags
-are booleans and default to false. Unknown fields are rejected. No Juju or
+are true or false and default to false. Unknown fields are rejected. No Juju or
 charm versions or deployments are selected by this document.
