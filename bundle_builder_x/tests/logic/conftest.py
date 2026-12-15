@@ -168,7 +168,6 @@ def make_charm(
         constraints=[parse_constraint(c) for c in (constraint_strs or [])],
         proxies=proxies or [],
         priority=priority,
-        platforms=["machine", "kubernetes"],
         configs=configs or {},
         config_defaults=config_defaults or {},
         resources=resources or {},
@@ -188,7 +187,8 @@ def build_single_model(
                 name="default",
                 applications=applications,
                 integrations=integrations or [],
-                platform=platform,
+                k8s_api=platform == "kubernetes",
+                lxd_api=platform == "machine",
                 juju=JUJU_VERSION,
             )
         ]
@@ -202,5 +202,12 @@ def build_multi_model(
     models: list[ModelSpec],
 ) -> Solution:
     """Build a multi-model bundle for testing."""
-    spec = SpecFile(models=models)
+    spec = SpecFile(
+        models=[
+            model.model_copy(update={"k8s_api": True})
+            if all(value is None for value in (model.k8s_api, model.lxd_api, model.o7k_api))
+            else model
+            for model in models
+        ]
+    )
     return builder.build(spec)

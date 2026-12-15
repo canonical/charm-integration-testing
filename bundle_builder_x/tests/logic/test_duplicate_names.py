@@ -34,13 +34,13 @@ class TestSameApplicationNameAcrossModels:
             [
                 ModelSpec(
                     name="k8s-model",
-                    platform="kubernetes",
+                    k8s_api=True,
                     juju=JUJU_VERSION,
                     applications={"db": AppSpec(charm="postgresql-k8s")},
                 ),
                 ModelSpec(
                     name="machine-model",
-                    platform="machine",
+                    lxd_api=True,
                     juju=JUJU_VERSION,
                     applications={"db": AppSpec(charm="postgresql")},
                 ),
@@ -88,13 +88,13 @@ class TestSameApplicationNameAcrossModels:
             [
                 ModelSpec(
                     name="k8s-model",
-                    platform="kubernetes",
+                    k8s_api=True,
                     juju=JUJU_VERSION,
                     applications={"app": AppSpec(charm="webapp")},
                 ),
                 ModelSpec(
                     name="machine-model",
-                    platform="machine",
+                    lxd_api=True,
                     juju=JUJU_VERSION,
                     applications={"app": AppSpec(charm="standalone-app")},
                 ),
@@ -138,13 +138,13 @@ class TestSameApplicationNameAcrossModels:
                 [
                     ModelSpec(
                         name="k8s-model",
-                        platform="kubernetes",
+                        k8s_api=True,
                         juju=JUJU_VERSION,
                         applications={"app": AppSpec(charm="webapp")},
                     ),
                     ModelSpec(
                         name="machine-model",
-                        platform="machine",
+                        lxd_api=True,
                         juju=JUJU_VERSION,
                         applications={"app": AppSpec(charm="standalone-app")},
                     ),

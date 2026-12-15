@@ -36,7 +36,6 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint] | None = None) ->
         ubuntu_version="22.04",
         ubuntu_arch="amd64",
         endpoints=endpoints or {},
-        platforms=["machine", "kubernetes"],
     )
 
 
@@ -44,7 +43,7 @@ SPEC_YAML = """\
 models:
   - name: k8s-model
     arch: amd64
-    platform: kubernetes
+    k8s-api: true
     juju: "3.6.1"
     applications:
       webapp:
@@ -65,7 +64,7 @@ models:
 
   - name: machine-model
     arch: amd64
-    platform: machine
+    lxd-api: true
     juju: "3.6.1"
     controller: lxd-controller
     admin: admin

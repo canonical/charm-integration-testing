@@ -158,19 +158,24 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    @pytest.mark.parametrize(
-        "features",
-        [
-            {"arch=amd64", "juju=3.6.4"},
-            {"k8s-api", "lxd-api", "arch=amd64", "juju=3.6.4"},
-            {"k8s-api", "juju=3.6.4"},
-            {"k8s-api", "arch=amd64", "juju=3/stable"},
-            {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
-        ],
-    )
-    def test_invalid_features(self, features: set[str]) -> None:
-        with pytest.raises(ValueError):
-            ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+    def test_legacy_features_are_rejected(self) -> None:
+        with pytest.raises(ValueError, match="features"):
+            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, "features": ["k8s-api"]})
+
+    def test_legacy_platform_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="platform"):
+            ModelSpec.model_validate({"applications": {"app": {"charm": "c"}}, "platform": "machine"})
+
+    @pytest.mark.parametrize("substrate", ["k8s-api", "lxd-api", "o7k-api"])
+    def test_offered_features_include_selected_substrate(self, substrate: str) -> None:
+        spec = ModelSpec.model_validate({"applications": {}, substrate: True, "s3-api": True})
+        assert spec.offered_features() == frozenset({"juju", substrate, "s3-api"})
+
+    @pytest.mark.parametrize("flags", [{}, {"k8s-api": True, "o7k-api": True}])
+    def test_offered_features_require_one_substrate(self, flags: dict[str, bool]) -> None:
+        spec = ModelSpec.model_validate({"applications": {}, **flags})
+        with pytest.raises(ValueError, match="exactly one substrate"):
+            spec.offered_features()
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
@@ -178,7 +183,6 @@ class TestModelSpec:
         # THEN defaults are applied
         assert spec.name is None
         assert spec.arch == "amd64"
-        assert spec.platform == "kubernetes"
         assert spec.juju == "3/stable"
         assert spec.controller is None
         assert spec.admin == "admin"
@@ -321,7 +325,7 @@ class TestSpecFile:
                 ModelSpec(
                     name="model-b",
                     controller="lxd",
-                    platform="machine",
+                    lxd_api=True,
                     applications={"postgresql": AppSpec(charm="postgresql")},
                     integrations=[
                         IntegrationSpec(
@@ -601,7 +605,7 @@ class TestClassifyIntegrations:
         )
         model_b = ModelSpec(
             controller="lxd",
-            platform="machine",
+            lxd_api=True,
             applications={"postgresql": AppSpec(charm="postgresql")},
         )
         all_models = {"model-a": model_a, "model-b": model_b}

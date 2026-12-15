@@ -84,6 +84,8 @@ class CrossModelIntegration(BaseModel):
 
 
 class Bundle(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     model: str | None = None
     controller: str | None = None
     admin: str = "admin"
@@ -93,6 +95,10 @@ class Bundle(BaseModel):
     platform: str
     arch: str
     juju_version: JujuVersion
+    k8s_api: bool = Field(default=False, alias="k8s-api")
+    lxd_api: bool = Field(default=False, alias="lxd-api")
+    o7k_api: bool = Field(default=False, alias="o7k-api")
+    s3_api: bool = Field(default=False, alias="s3-api")
 
     def export(self) -> str:
         # Validate platform is supported

@@ -66,6 +66,7 @@ class CharmOverrides(BaseModel):
     resources: dict[str, list[CharmResourceValue]] = Field(default_factory=dict)
     constraints: list[str] = Field(default_factory=list)
     assumes: list[str | dict[str, Any]] | None = None
+    assumes_add: list[str | dict[str, Any]] = Field(default_factory=list)
     resource_tracking: CharmResourceTrackingOverrides = Field(default_factory=CharmResourceTrackingOverrides)
     ha_units: PositiveInt = 3
     scale_down: bool = True
@@ -75,7 +76,6 @@ class CharmOverrides(BaseModel):
 
 
 class CharmGlobalOverrides(BaseModel):
-    platforms: list[str] | None = None
     priority: float | None = None
     listed: bool | None = None
     default_channel: str | None = None
@@ -189,8 +189,10 @@ class OverridesClient:
     ) -> list[str | dict[str, Any]] | None:
         return self._get_charm_overrides(charm, channel, ubuntu_version).assumes
 
-    def get_charm_platform_overrides(self, charm: str) -> list[str] | None:
-        return self._get_charm_global_overrides(charm).platforms
+    def get_charm_assumes_additions(
+        self, charm: str, channel: CharmChannel, ubuntu_version: str
+    ) -> list[str | dict[str, Any]]:
+        return self._get_charm_overrides(charm, channel, ubuntu_version).assumes_add
 
     def get_charm_listing_overrides(self) -> set[str]:
         return {

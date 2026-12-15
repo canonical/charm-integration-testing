@@ -32,6 +32,10 @@ from test_suite.fixtures.run_spec.legacy import legacy_offered_features
 from ..scheduler.states import State
 
 
+def _capability_flags(features: frozenset[str]) -> dict[str, bool]:
+    return {name.replace("-", "_"): name in features for name in ("k8s-api", "lxd-api", "o7k-api", "s3-api")}
+
+
 @pytest.fixture(scope="session")
 def target_charm_file(request: pytest.FixtureRequest) -> Path | None:
     value = request.config.getoption("--target-charm-file")
@@ -99,10 +103,11 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target),
+                    **_capability_flags(
+                        legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target)
+                    ),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -126,10 +131,11 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target),
+                    **_capability_flags(
+                        legacy_offered_features(target_platform, target_arch, juju_cli_version, run_spec.target)
+                    ),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -145,11 +151,10 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    features=legacy_offered_features(
-                        neighbor_platform, neighbor_arch, juju_cli_version, run_spec.neighbor
+                    **_capability_flags(
+                        legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version, run_spec.neighbor)
                     ),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
