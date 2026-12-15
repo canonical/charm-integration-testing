@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Barrier
 from typing import Any, Callable, cast
 from unittest.mock import MagicMock, patch
+from zipfile import ZipFile
 
 import jubilant
 import pytest
@@ -3517,12 +3518,21 @@ class TestDeployBundleFile:
         sibling_charm.write_bytes(b"sibling charm")
         sibling_resource = tmp_path / "sibling" / resource.name
         sibling_resource.write_bytes(b"sibling resource")
+        for artifact in (charm, sibling_charm):
+            with ZipFile(artifact, "w") as archive:
+                archive.writestr(
+                    "metadata.yaml",
+                    yaml.safe_dump({"resources": {"payload": {"type": "file"}, "image": {"type": "oci-image"}}}),
+                )
+        charm_bytes = charm.read_bytes()
+        sibling_charm_bytes = sibling_charm.read_bytes()
+        (tmp_path / "nginx").write_bytes(b"not an image resource")
         local_files = {"target": (charm, resource), "sibling": (sibling_charm, sibling_resource)}
         content: dict[str, Any] = {
             "applications": {
                 "target": {
                     "charm": str(charm),
-                    "resources": {"payload": str(resource), "published": 7, "published_string": "7"},
+                    "resources": {"payload": str(resource), "image": "nginx", "published": 7, "published_string": "7"},
                 },
                 "sibling": {"charm": str(sibling_charm), "resources": {"payload": str(sibling_resource)}},
                 "neighbor": {"charm": "postgresql", "resources": {"image": "registry.example/image:tag"}},
@@ -3535,7 +3545,7 @@ class TestDeployBundleFile:
                 {
                     "applications": {
                         "target": {
-                            "resources": {"payload": str(resource)},
+                            "resources": {"payload": str(resource), "image": "nginx"},
                             "offers": {"target": {"endpoints": ["database"]}},
                         }
                     }
@@ -3602,9 +3612,9 @@ class TestDeployBundleFile:
                 backend.deploy_bundle_file(TEST_MODEL, str(bundle), trust=True, force=True)
                 wait.assert_called_once()
         assert bundle.read_text() == original
-        assert charm.read_bytes() == b"packed charm"
+        assert charm.read_bytes() == charm_bytes
         assert resource.read_bytes() == b"file resource"
-        assert sibling_charm.read_bytes() == b"sibling charm"
+        assert sibling_charm.read_bytes() == sibling_charm_bytes
         assert sibling_resource.read_bytes() == b"sibling resource"
         assert list(cache.iterdir()) == []
 

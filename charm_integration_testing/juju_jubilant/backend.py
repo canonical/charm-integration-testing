@@ -19,6 +19,7 @@ from contextlib import ExitStack
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Callable
+from zipfile import ZipFile
 
 import jubilant
 import yaml
@@ -832,27 +833,35 @@ class JubilantBackend(JujuBackend):
                     return str(target)
 
                 documents = list(yaml.safe_load_all(path.read_text()))
-                applications = (
-                    application
-                    for document in documents
-                    for application in (document or {}).get("applications", {}).values()
-                )
-                for application in applications:
-                    charm = application.get("charm")
-                    if isinstance(charm, str) and charm.startswith((".", "/")):
-                        application["charm"] = stage_file(charm)
-                    resources = application.get("resources") or {}
-                    resources.update(
-                        {
-                            name: stage_file(value)
-                            for name, value in resources.items()
-                            if isinstance(value, str)
-                            and (
-                                value.startswith((".", "/"))
-                                or (not value.isdecimal() and ":" not in value and (path.parent / value).is_file())
-                            )
-                        }
-                    )
+                resource_types: dict[str, dict[str, str]] = {}
+                for document in documents:
+                    for app_name, application in (document or {}).get("applications", {}).items():
+                        charm = application.get("charm")
+                        if isinstance(charm, str):
+                            resource_types[app_name] = {}
+                            if charm.startswith((".", "/")):
+                                with ZipFile(path.parent / charm) as archive:
+                                    metadata = yaml.safe_load(archive.read("metadata.yaml"))
+                                resource_types[app_name] = {
+                                    name: definition["type"]
+                                    for name, definition in (metadata.get("resources") or {}).items()
+                                }
+                                application["charm"] = stage_file(charm)
+                        # Resource-only overlays inherit the application's charm metadata.
+                        types = resource_types.get(app_name, {})
+                        resources = application.get("resources") or {}
+                        resources.update(
+                            {
+                                name: stage_file(value)
+                                for name, value in resources.items()
+                                if isinstance(value, str)
+                                and types.get(name) != "oci-image"
+                                and (
+                                    value.startswith((".", "/"))
+                                    or (types.get(name) == "file" and not value.isdecimal())
+                                )
+                            }
+                        )
                 path = stage / "bundle.yaml"
                 path.write_text(yaml.safe_dump_all(documents))
             client.deploy(charm=path, trust=trust, force=force)
