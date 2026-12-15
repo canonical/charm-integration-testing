@@ -250,6 +250,10 @@ def target_resolved_charm(
                 pytest.fail("Saved local charm context does not match the bundle path, base or target architecture")
             if _artifact_sha256(artifact) != context.sha256:
                 pytest.fail(f"Local charm SHA-256 does not match saved context: {artifact}")
+            features = None
+            if request.config.getoption("--spec", default=None) is not None:
+                run_spec: RunSpec = request.getfixturevalue("run_spec")
+                features = legacy_offered_features(platform, arch, juju_cli_version, run_spec.target)
             return client.charm_from_local(
                 charm_path=artifact,
                 charm_name=context.name,
@@ -260,8 +264,9 @@ def target_resolved_charm(
                 resources={name: str(value) for name, value in application.resources.items()},
                 platform=platform,
                 juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
+                features=features,
             )
-        run_spec: RunSpec = request.getfixturevalue("run_spec")
+        run_spec = request.getfixturevalue("run_spec")
         return client.charm_from_store(
             charm_name=application.charm,
             ubuntu_arch=arch,

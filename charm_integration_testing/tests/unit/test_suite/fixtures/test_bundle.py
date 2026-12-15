@@ -169,7 +169,8 @@ def test_local_bundle_resume_preserves_context(
     assert bundle.read_text() == original
 
 
-def test_local_cli_inputs_build_a_local_target(pytester: pytest.Pytester) -> None:
+@pytest.mark.parametrize("use_spec", [False, True], ids=["legacy", "run-spec"])
+def test_local_cli_inputs_build_a_local_target(pytester: pytest.Pytester, use_spec: bool) -> None:
     pytester.makeconftest(_FIXTURES + _CATALOG)
     artifact = pytester.path / "nrpe.charm"
     with ZipFile(artifact, "w") as archive:
@@ -197,25 +198,37 @@ def test_local_cli_inputs_build_a_local_target(pytester: pytest.Pytester) -> Non
             assert target_downgrade_resources == {"test-file": 7}
             assert charmhub_client.resource_lookups == [("nrpe", 200)]
     """)
+    if use_spec:
+        spec = pytester.path / "spec.yaml"
+        spec.write_text(
+            "target:\n  charm: nrpe\n  application: target\n  channel: 1/stable\n  endpoint: general-info\n"
+            "neighbor:\n  charm: ubuntu\n  application: neighbor\n  endpoint: juju-info\n",
+            encoding="utf-8",
+        )
+        inputs = ["--spec", str(spec)]
+    else:
+        inputs = [
+            "--target-charm",
+            "nrpe",
+            "--target-channel",
+            "1/stable",
+            "--target-application",
+            "target",
+            "--target-endpoint",
+            "general-info",
+            "--neighbor-charm",
+            "ubuntu",
+            "--neighbor-application",
+            "neighbor",
+            "--neighbor-endpoint",
+            "juju-info",
+        ]
     result = pytester.runpytest(
-        "--target-charm",
-        "nrpe",
+        *inputs,
         "--target-charm-file",
         str(artifact),
-        "--target-channel",
-        "1/stable",
         "--target-resource",
         "test-file=/tmp/test-data",
-        "--target-application",
-        "target",
-        "--target-endpoint",
-        "general-info",
-        "--neighbor-charm",
-        "ubuntu",
-        "--neighbor-application",
-        "neighbor",
-        "--neighbor-endpoint",
-        "juju-info",
         "--target-cloud",
         "localhost",
         "--target-platform",
@@ -361,6 +374,54 @@ def test_observer_client():
     )
 
     result.assert_outcomes(passed=2)
+
+
+def test_local_resume_preserves_run_spec_capabilities(pytester: pytest.Pytester) -> None:
+    from test_suite.fixtures.bundle import LocalCharmContext, _artifact_sha256
+
+    from bundle_builder_x import CharmChannel
+
+    pytester.makeconftest(_FIXTURES + _CATALOG)
+    artifact = pytester.path / "nrpe.charm"
+    with ZipFile(artifact, "w") as archive:
+        archive.writestr("metadata.yaml", "name: nrpe\nassumes:\n- o7k-api\n")
+        archive.writestr("manifest.yaml", "bases:\n- name: ubuntu\n  channel: '22.04'\n  architectures: [amd64]\n")
+    spec = pytester.path / "spec.yaml"
+    spec.write_text("target:\n  charm: nrpe\n  application: target\n  o7k-api: true\n", encoding="utf-8")
+    bundle = pytester.path / "saved.yaml"
+    bundle.write_text(f"applications:\n  target:\n    charm: {artifact}\n    base: ubuntu@22.04\n", encoding="utf-8")
+    context = LocalCharmContext(
+        path=artifact,
+        sha256=_artifact_sha256(artifact),
+        name="nrpe",
+        channel=CharmChannel.model_validate("1/stable"),
+        revision=42,
+        architecture="amd64",
+        base="22.04",
+    )
+    bundle.with_suffix(".local-charm.json").write_text(context.model_dump_json(), encoding="utf-8")
+    pytester.makepyfile("""
+        def test_resolved(target_resolved_charm):
+            assert target_resolved_charm.source_path.name == "nrpe.charm"
+    """)
+
+    result = pytester.runpytest(
+        "-q",
+        "--spec",
+        str(spec),
+        "--current-state",
+        "deployed",
+        "--target-controller",
+        "existing",
+        "--target-model",
+        "existing",
+        "--target-bundle",
+        str(bundle),
+        "--target-arch",
+        "amd64",
+    )
+
+    result.assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
