@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 import pytest
 from juju import JujuVersion
-from test_suite.fixtures.bundle import _legacy_offered_features
+from test_suite.fixtures.run_spec.legacy import legacy_offered_features
 
 pytest_plugins = ["pytester"]
 _TEMPLATES = Path(__file__).parent / "bundle_templates"
@@ -20,7 +20,7 @@ _TEMPLATES = Path(__file__).parent / "bundle_templates"
     [("kubernetes", "k8s-api"), ("machine", "lxd-api")],
 )
 def test_legacy_offered_features(platform: str, substrate: str) -> None:
-    assert _legacy_offered_features(platform, "arm64", JujuVersion(3, 6, 29)) == frozenset(
+    assert legacy_offered_features(platform, "arm64", JujuVersion(3, 6, 29)) == frozenset(
         {substrate, "arch=arm64", "juju=3.6.29", "juju", "s3-api"}
     )
 
@@ -28,6 +28,127 @@ def test_legacy_offered_features(platform: str, substrate: str) -> None:
 _FIXTURES = (_TEMPLATES / "fixtures.py").read_text() + "\n"
 
 _CATALOG = (_TEMPLATES / "catalog.py").read_text() + "\n"
+
+
+@pytest.mark.parametrize(
+    ("target_substrate", "neighbor_substrate", "target_platform", "neighbor_platform"),
+    [
+        ("o7k-api", "k8s-api", "machine", "kubernetes"),
+        ("k8s-api", "o7k-api", "kubernetes", "machine"),
+    ],
+)
+def test_bundle_preserves_each_requested_substrate(
+    pytester: pytest.Pytester,
+    target_substrate: str,
+    neighbor_substrate: str,
+    target_platform: str,
+    neighbor_platform: str,
+) -> None:
+    pytester.makeconftest(_FIXTURES + _CATALOG)
+    spec = pytester.path / "spec.yaml"
+    spec.write_text(
+        f"""
+topology: cross-controller
+target:
+  charm: nrpe
+  endpoint: general-info
+  {target_substrate}: true
+neighbor:
+  charm: ubuntu
+  endpoint: juju-info
+  {neighbor_substrate}: true
+""",
+        encoding="utf-8",
+    )
+    pytester.makepyfile(
+        f"""
+        import pytest
+
+        class BuilderProbe:
+            def build(self, spec):
+                return spec
+
+        @pytest.fixture(scope="session")
+        def bundle_builder():
+            return BuilderProbe()
+
+        def test_bundle(bundle_solution):
+            target, neighbor = bundle_solution.models
+            assert target.platform == {target_platform!r}
+            assert {target_substrate!r} in target.features
+            assert "lxd-api" not in target.features
+            assert neighbor.platform == {neighbor_platform!r}
+            assert {neighbor_substrate!r} in neighbor.features
+            assert "lxd-api" not in neighbor.features
+        """
+    )
+
+    result = pytester.runpytest(
+        "-q",
+        "--spec",
+        str(spec),
+        "--current-state",
+        "no_bundle",
+        "--prefix",
+        "bundle-test",
+        "--neighbor-cloud",
+        "localhost",
+        "--neighbor-platform",
+        "machine",
+    )
+
+    result.assert_outcomes(passed=1)
+
+
+def test_resumed_and_historical_lookups_preserve_openstack_capability(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(
+        _FIXTURES
+        + _CATALOG
+        + """
+class HistoricalRevisions:
+    def iter_historical_revisions_with_passing_deploy(self, **kwargs):
+        return [50]
+
+@pytest.fixture(scope="session")
+def test_observer_client():
+    return HistoricalRevisions()
+"""
+    )
+    spec = pytester.path / "spec.yaml"
+    spec.write_text("target:\n  charm: nrpe\n  application: target\n  o7k-api: true\n", encoding="utf-8")
+    bundle = pytester.path / "saved.yaml"
+    bundle.write_text(
+        "applications:\n  target:\n    charm: nrpe\n    revision: 200\n    channel: 1/stable\n    base: ubuntu@22.04\n"
+    )
+    pytester.makepyfile(
+        """
+        def test_resolved(target_resolved_charm, charmhub_client):
+            assert target_resolved_charm.revision == 200
+            assert "o7k-api" in charmhub_client.last_features
+            assert "lxd-api" not in charmhub_client.last_features
+
+        def test_historical(target_downgrade_revision, charmhub_client):
+            assert target_downgrade_revision == 50
+            assert "o7k-api" in charmhub_client.last_features
+            assert "lxd-api" not in charmhub_client.last_features
+        """
+    )
+
+    result = pytester.runpytest(
+        "-q",
+        "--spec",
+        str(spec),
+        "--current-state",
+        "deployed",
+        "--target-controller",
+        "existing",
+        "--target-model",
+        "existing",
+        "--target-bundle",
+        str(bundle),
+    )
+
+    result.assert_outcomes(passed=2)
 
 
 @pytest.mark.parametrize("cmr", [False, True], ids=["solver-alternative", "cmr"])
