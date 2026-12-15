@@ -173,6 +173,7 @@ class Reporter:
             if not isinstance(app, dict) or not isinstance(app.get("name"), str) or not app["name"]:
                 raise ValueError("authenticated application is unavailable")
             stage = "validation"
+            # Like bare topology, omitting source preserves legacy SQA environment names.
             if app["name"] == _SQA_APPLICATION:
                 if context.origin is not None:
                     raise ValueError("origin is not allowed for the solutions-qa application")
