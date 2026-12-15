@@ -29,10 +29,10 @@ from bundle_builder_x import (
 from ..scheduler.states import State
 
 
-def _legacy_offered_features(platform: str) -> frozenset[str]:
+def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
     # Explicit offered features will replace this adapter in #1431.
     substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, "s3-api"})
+    return frozenset({substrate, f"arch={arch}", f"juju={juju_version}", "juju", "s3-api"})
 
 
 @pytest.fixture(scope="session")
@@ -71,9 +71,10 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
+                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform),
+                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -97,9 +98,10 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
+                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform),
+                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -115,9 +117,10 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
+                    platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(neighbor_platform),
+                    features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
                 ),
@@ -173,7 +176,7 @@ def target_resolved_charm(
             ubuntu_arch=arch,
             platform=platform,
             juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
-            features=_legacy_offered_features(platform),
+            features=_legacy_offered_features(platform, arch, juju_cli_version),
             charm_track=(channel.track or None) if channel is not None else None,
             charm_risk=(channel.risk or None) if channel is not None else None,
             charm_branch=(channel.branch or None) if channel is not None else None,
