@@ -119,6 +119,44 @@ Each model produces a standard Juju bundle YAML:
 The Mermaid output shows all models, their applications, and the integrations
 between them, including cross-model relations.
 
+Generate a bundle with a local charm
+------------------------------------
+
+Set ``local_charm`` to the path of a packed ``.charm`` file. The builder reads
+the charm's metadata, configuration and bases from the file, so ``charm`` must
+match the name in its ``metadata.yaml``:
+
+.. code-block:: yaml
+
+   models:
+     - name: local-test
+       platform: kubernetes
+       arch: amd64
+       juju: '3.6.30'
+       applications:
+         target:
+           charm: my-charm
+           local_charm: /absolute/path/my-charm.charm
+           channel: 8.4/stable
+           local_resources:
+             workload-image: registry.example/my-charm:test
+
+``channel`` and ``revision`` are used only to select overrides and evaluate
+constraints; they do not refer to a published release. If omitted, ``revision``
+is ``0`` and ``channel`` is chosen as for a published charm, or
+``latest/stable`` if the charm is not on Charmhub. If the channel cannot be
+resolved for another reason, set ``channel`` explicitly.
+
+Give every required resource a value in ``local_resources`` or an override file.
+The exported bundle uses absolute paths for the charm and file resources,
+preserves OCI image references, and omits the local charm's channel and revision.
+Keep these files in place until you deploy.
+
+Revision-equality constraints still apply. For example, MongoDB's sharding and
+config-server integrations require matching peer revisions. Set ``revision`` to
+match the published peer when needed; Juju still assigns its own local revision.
+The solver never replaces the local artifact with a published charm.
+
 Using the Python API
 --------------------
 

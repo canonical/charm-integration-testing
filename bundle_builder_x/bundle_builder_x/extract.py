@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import logging
+from pathlib import Path
 
 import z3  # type: ignore[import-untyped]
 
@@ -127,6 +128,15 @@ def _extract_single_model(
             raw = model.evaluate(res.var, model_completion=True)
             if z3.is_string_value(raw):
                 resources[key] = raw.as_string()
+
+        # Freeze local file paths while building, before callers can change directory.
+        if charm.spec.source_path is not None:
+            resources = {
+                name: str(Path(value).expanduser().resolve())
+                if charm.spec.resource_types.get(name) == "file"
+                else value
+                for name, value in resources.items()
+            }
 
         raw_units = model.evaluate(charm.num_units, model_completion=True)
         num_units = int(raw_units.as_long()) if z3.is_int_value(raw_units) else 1

@@ -129,6 +129,10 @@ class Bundle(BaseModel):
             }
             if not info.charm.subordinate:
                 app_dict[scale_key] = info.num_units
+            if info.charm.source_path is not None:
+                app_dict["charm"] = str(info.charm.source_path)
+                del app_dict["channel"]
+                del app_dict["revision"]
             if len(info.resources) > 0:
                 app_dict["resources"] = info.resources
             applications_dict[application] = app_dict
