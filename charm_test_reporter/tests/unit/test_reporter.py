@@ -526,6 +526,95 @@ def test_http_error_does_not_expose_response_content(observer: Any) -> None:
     assert "secret" not in str(error.value)
 
 
+def test_http_junit_error_exposes_safe_parser_detail_without_retry(observer: Any) -> None:
+    state, url = observer
+    state.responses[("POST", "/junit")] = [
+        (422, {"detail": "Invalid XML: mismatched tag: line 1, column 22"}),
+        (200, {}),
+    ]
+    with HttpTransport(url, "secret", retries=Retry(total=2, status_forcelist=[422])) as client:
+        with pytest.raises(ObserverQueryError, match="Invalid XML: mismatched tag: line 1, column 22"):
+            client.request("POST", "/junit", b"<testsuite>", "application/xml")
+    assert len(state.calls) == 1
+
+
+def test_report_error_preserves_safe_http_detail_and_execution_id(observer: Any, context: ReportContext) -> None:
+    state, url = observer
+    state.transport = FakeTransport()
+    state.responses[("POST", "/v1/test-executions/42/junit")] = [
+        (422, {"detail": "Invalid XML: mismatched tag: line 1, column 22; Bearer private-token"})
+    ]
+    with Reporter.connect(url, "private-token") as reporter:
+        with pytest.raises(ReportError) as error:
+            reporter.report(context, b"<testsuite>")
+    assert error.value.stage == "JUnit upload"
+    assert error.value.execution_id == 42
+    assert "Invalid XML: mismatched tag: line 1, column 22" in str(error.value)
+    assert "private-token" not in "".join(traceback.format_exception(error.value))
+    assert state.calls[-1][1] == "/v1/test-executions/42/junit"
+
+
+@pytest.mark.parametrize(
+    "detail",
+    [
+        "Invalid XML: secret",
+        "Invalid XML: SECRET",
+        "Invalid XML: https://user:password@host/path?key=private",
+        "Invalid XML: //<user:password>@host/path",
+        "Invalid XML: user:password@host/path",
+        "Invalid XML: Bearer other-secret",
+        "Invalid XML: token=other-secret",
+        "Invalid XML: https%3A%2F%2Fuser%3Apassword%40host",
+        r"Invalid XML: \u0073ecret",
+        "Invalid XML: se\x00cret",
+    ],
+)
+def test_http_error_redacts_sensitive_values_in_traceback(observer: Any, detail: str) -> None:
+    state, url = observer
+    state.responses[("POST", "/junit")] = [(422, {"detail": detail})]
+    with HttpTransport(url, "secret") as client:
+        with pytest.raises(ObserverQueryError, match="HTTP 422") as error:
+            client.request("POST", "/junit", b"<x/>", "application/xml")
+    rendered = "".join(traceback.format_exception(error.value)).lower()
+    assert "secret" not in rendered
+    assert "password" not in rendered
+    assert "private" not in rendered
+    assert "user:password" not in rendered
+
+
+@pytest.mark.parametrize("body", [b"not json", b'{"detail":', b'{"detail": 5}', b'{"detail": "' + b"a" * 9000 + b'"}'])
+def test_http_error_ignores_invalid_or_oversized_body(observer: Any, body: bytes) -> None:
+    state, url = observer
+    state.responses[("POST", "/junit")] = [(422, body)]
+    with HttpTransport(url, "secret") as client:
+        with pytest.raises(ObserverQueryError) as error:
+            client.request("POST", "/junit")
+    assert str(error.value) == "Test Observer returned HTTP 422 for POST"
+
+
+def test_http_error_limits_safe_detail_and_handles_validation_list(observer: Any) -> None:
+    state, url = observer
+    state.responses[("POST", "/junit")] = [
+        (422, {"detail": [{"msg": "invalid value " + "x" * 600, "input": "secret"}]})
+    ]
+    with HttpTransport(url, "secret") as client:
+        with pytest.raises(ObserverQueryError) as error:
+            client.request("POST", "/junit")
+    assert "invalid value" in str(error.value)
+    assert str(error.value).endswith("...")
+    assert len(str(error.value)) < 600
+    assert "secret" not in str(error.value)
+
+
+def test_unexpected_json_type_does_not_expose_endpoint(observer: Any) -> None:
+    state, url = observer
+    state.responses[("GET", "/read")] = [(200, "unexpected")]
+    with HttpTransport(url, "secret") as client:
+        with pytest.raises(ObserverQueryError) as error:
+            client._get_json("/read?token=secret")
+    assert "secret" not in str(error.value)
+
+
 def test_no_content_response_returns_none(observer: Any) -> None:
     state, url = observer
     state.responses[("DELETE", "/resource")] = [(204, None)]

@@ -35,6 +35,8 @@ Python callers can use the same context and separate JUnit bytes:
 package also exports ``TestObserverClient`` for historical revision lookups.
 Clients support configurable GET retries; writes, including connection errors,
 are never automatically retried. Redirects are rejected.
+HTTP failures include bounded, sanitized JSON diagnostics where safe; encoded
+or otherwise unsafe details may be withheld.
 
 Recovering and grouping
 -----------------------

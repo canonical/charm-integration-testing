@@ -3,7 +3,9 @@
 
 """Test Observer API client for querying charm test results and metadata."""
 
+import json
 import logging
+import re
 from collections.abc import Iterator
 from types import MappingProxyType
 from typing import Any
@@ -13,6 +15,15 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from .models import _url
+
+_MAX_ERROR_BODY_BYTES = 8192
+_MAX_ERROR_DETAIL_CHARS = 512
+_URL = re.compile(r"(?i)(?:\b[a-z][a-z0-9+.-]*:)?//")
+_USERINFO = re.compile(r"[^\s/:@]*:[^\s/@]+@[^\s<>\"']+")
+_CREDENTIAL = re.compile(
+    r"(?i)\b(?:authorization|proxy-authorization|(?:access[_-]?)?token|"
+    r"api[_-]?key|password|passwd|secret|bearer|basic)\b"
+)
 
 DEFAULT_RETRY_KWARGS: MappingProxyType[str, Any] = MappingProxyType(
     {
@@ -134,6 +145,39 @@ class TestObserverClient:
         """Decode a JSON response, or return None for 204; only GET requests may be retried."""
         return self._request(method, path, body=body, content_type=content_type)
 
+    def _error_detail(self, response: requests.Response) -> str:
+        """Return a bounded, sanitized JSON diagnostic, or nothing if it cannot be read safely."""
+        try:
+            data = bytearray()
+            for chunk in response.iter_content(chunk_size=_MAX_ERROR_BODY_BYTES + 1):
+                data.extend(chunk)
+                if len(data) > _MAX_ERROR_BODY_BYTES:
+                    return ""
+            payload = json.loads(data)
+        except (requests.RequestException, ValueError, UnicodeError, RecursionError):
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        detail = payload.get("detail")
+        if isinstance(detail, list):
+            detail = "; ".join(
+                item["msg"] for item in detail[:3] if isinstance(item, dict) and isinstance(item.get("msg"), str)
+            )
+        if not isinstance(detail, str) or not detail:
+            return ""
+
+        # Encoded text can hide URLs or credentials; do not guess at its meaning.
+        if "%" in detail or "\\" in detail or not detail.isprintable():
+            return "[diagnostic withheld]"
+        matches = [match for pattern in (_URL, _USERINFO, _CREDENTIAL) if (match := pattern.search(detail))]
+        if matches:
+            detail = detail[: min(match.start() for match in matches)] + "[credentials redacted]"
+        detail = re.sub(re.escape(self.token), "[redacted]", detail, flags=re.IGNORECASE)
+        detail = " ".join(detail.split())
+        if len(detail) > _MAX_ERROR_DETAIL_CHARS:
+            detail = detail[:_MAX_ERROR_DETAIL_CHARS] + "..."
+        return detail
+
     def _request(
         self,
         method: str,
@@ -146,6 +190,7 @@ class TestObserverClient:
         if not path.startswith("/") or path.startswith("//") or any(c in path for c in "\r\n"):
             raise ValueError("path must be an absolute API path")
         method = method.upper()
+        display_method = method if method in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} else "request"
         session = self._session if method == "GET" else self._write_session
         headers = {"Content-Type": content_type} if content_type else {}
         try:
@@ -157,18 +202,24 @@ class TestObserverClient:
                 headers=headers,
                 timeout=self.timeout,
                 allow_redirects=False,
+                stream=True,
             )
-            if 300 <= response.status_code < 400:
-                raise TestObserverQueryError(f"Test Observer returned HTTP {response.status_code} for {method}")
-            response.raise_for_status()
-            if response.status_code == 204:
-                return None
-            return response.json()
-        except requests.HTTPError as exc:
-            status = exc.response.status_code if exc.response is not None else "unknown"
-            raise TestObserverQueryError(f"Test Observer returned HTTP {status} for {method}") from None
+            with response:
+                if 300 <= response.status_code < 400:
+                    raise TestObserverQueryError(
+                        f"Test Observer returned HTTP {response.status_code} for {display_method}"
+                    )
+                if response.status_code >= 400:
+                    detail = self._error_detail(response)
+                    suffix = f": {detail}" if detail else ""
+                    raise TestObserverQueryError(
+                        f"Test Observer returned HTTP {response.status_code} for {display_method}{suffix}"
+                    )
+                if response.status_code == 204:
+                    return None
+                return response.json()
         except (requests.RequestException, ValueError):
-            raise TestObserverQueryError(f"Test Observer request failed: {method}") from None
+            raise TestObserverQueryError(f"Test Observer request failed: {display_method}") from None
 
     def _get_json(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any] | list[dict[str, Any]]:
         """Perform GET request and return JSON response.
@@ -186,7 +237,7 @@ class TestObserverClient:
         payload = self._request("GET", endpoint, params=params)
         if not isinstance(payload, (dict, list)):
             raise TestObserverQueryError(
-                f"Unexpected JSON response type from {endpoint}: expected dict or list, got {type(payload).__name__}"
+                f"Unexpected JSON response type: expected dict or list, got {type(payload).__name__}"
             )
         return payload
 
