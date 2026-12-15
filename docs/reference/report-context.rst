@@ -1,14 +1,9 @@
-Report context v1 (proposal)
-============================
-
-.. warning::
-
-   Proposed contract for ``SQT-1506``, not an implemented interface.
-   The rules below describe the intended reporter behavior.
+Report context v1
+=================
 
 ``ReportContext`` describes reporting to Test Observer (TO), independently of
-CIT-owned ``RunSpec``. The reporter would accept YAML via ``--context`` and
-JUnit separately via ``--junit``, and expose the same contract as the public
+CIT-owned ``RunSpec``. The reporter accepts YAML via ``--context`` and
+JUnit separately via ``--junit``, and exposes the same contract as the public
 Pydantic model ``charm_test_reporter.ReportContext``.
 Credentials, API configuration, links and recovery execution ID are separate
 inputs. Metadata is arbitrary caller-owned data, not a CIT spec encoding.
@@ -112,7 +107,7 @@ legacy topology names such as ``k8s-to-lxd``. Put extra diagnostics in metadata.
 Reject missing or unsupported versions; incompatible wire changes need a new
 version, without silently reinterpreting existing v1 documents.
 
-Following current reporter behavior, the client identifies SQA by the
+The client identifies SQA by the
 authenticated application's name, ``solutions-qa``. SQA must omit ``origin``;
 all other applications must provide it. ``origin`` maps to ``source:<origin>``
 for provenance/grouping only. These client checks do not provide authorisation
