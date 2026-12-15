@@ -44,7 +44,7 @@ Fields
    "``architecture``", "``str``, required", "Architecture, for example ``amd64``."
    "``test_plan``", "``str``, required", "TO plan name, passed verbatim."
    "``version``", "``str | None``, optional", "TO artefact version; omitted/null defaults to ``str(revision)``."
-   "``origin``", "``str | None``, conditional", "External provenance; required for non-SQA applications and forbidden for SQA."
+   "``origin``", "``str | None``, optional in schema", "External provenance; authenticated client policy requires it for non-SQA applications and forbids it for SQA."
    "``juju``", "``str | None``, optional", "Juju descriptor, for example ``3/stable``; no token when absent."
    "``base``", "``str | None``, optional", "``<os>@<series>``; no token when absent."
    "``environment``", "``dict[str, str]``, optional", "Defaults to ``{}``; ``topology`` has legacy rendering."
@@ -62,6 +62,50 @@ Environment values and origin use alphanumeric-first ASCII tokens containing
 letters, digits, ``.``, ``_``, ``/`` or ``-``; environment keys omit ``/``.
 Whitespace and colons cannot be escaped into these tokens. Reserve environment
 keys ``source``, ``juju`` and the base OS when supplied, avoiding duplicate tokens.
+
+Charm and architecture use the same token alphabet. Channel components and the
+base OS use the key alphabet (no ``/``); the base series and Juju descriptor use
+the token alphabet. The base OS cannot be ``source`` or ``juju``.
+Charm, effective version, test plan, channel track and branch are limited to
+200 characters; architecture and channel risk are limited to 100. Version and
+test plan are otherwise passed verbatim, not trimmed or tokenized.
+
+Python and YAML
+---------------
+
+Install the standalone package from a checkout with
+``pip install ./charm_test_reporter``. For repository development setup and test
+commands, see ``charm_test_reporter/README.md`` and ``CONTRIBUTING.md``.
+
+.. code-block:: python
+
+   from charm_test_reporter import ReportContext
+
+   context = ReportContext(
+       schema_version=1,
+       charm="postgresql-k8s",
+       revision=495,
+       channel="16/edge",
+       architecture="amd64",
+       test_plan="unit",
+   )
+   assert context.effective_version == "495"
+   assert context.environment_name == ""
+
+``ReportContext.model_validate(mapping)`` uses the same strict field validation.
+``ReportContext.from_yaml(text)`` loads exactly one YAML document using PyYAML's
+safe loader and then validates it. Unknown fields, unsupported versions,
+non-string or duplicate mapping keys (including conflicting merge keys), and
+multiple documents are rejected. YAML syntax/constructor errors raise
+``yaml.YAMLError``; schema errors raise ``pydantic.ValidationError``.
+
+PyYAML uses YAML 1.1 scalar resolution: quote string values such as ``on``,
+``yes`` and numeric-looking strings. No custom scalar parser or coercion is
+applied. Multiline metadata strings are preserved within the 200-character
+limit; multiline token values are rejected, including a block scalar's final
+newline. Omitted/null ``version`` remains ``None`` in the model;
+``effective_version`` supplies the revision string without rewriting input.
+``track``, ``execution_stage`` and ``branch`` expose channel components.
 
 TO projection and environment rendering
 ---------------------------------------
@@ -113,3 +157,6 @@ all other applications must provide it. ``origin`` maps to ``source:<origin>``
 for provenance/grouping only. These client checks do not provide authorisation
 or guarantee isolation: TO itself does not enforce source isolation, and shared
 artefact views or reviews may still include external reports.
+
+The schema cannot identify the authenticated application; the client enforces
+the conditional ``origin`` requirement, not a caller-supplied role flag.
