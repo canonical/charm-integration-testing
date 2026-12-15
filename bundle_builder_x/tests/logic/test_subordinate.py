@@ -221,13 +221,13 @@ class TestSubordinateCrossModelBlocked:
             models=[
                 ModelSpec(
                     name="model-a",
-                    platform="machine",
+                    lxd_api=True,
                     juju=JUJU_VERSION,
                     applications={"ubuntu": AppSpec(charm="ubuntu")},
                 ),
                 ModelSpec(
                     name="model-b",
-                    platform="machine",
+                    lxd_api=True,
                     juju=JUJU_VERSION,
                     applications={"nrpe": AppSpec(charm="nrpe")},
                 ),

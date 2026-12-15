@@ -60,7 +60,7 @@ def test_purely_local_mesh_companion_is_rejected(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "k8s-api": True,
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                         "exporter2": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
@@ -108,7 +108,7 @@ def test_matching_external_cmr_mesh_companion_is_accepted_and_shares_one_offer(
             "models": [
                 {
                     "name": "test-model",
-                    "platform": "kubernetes",
+                    "k8s-api": True,
                     "applications": {
                         "exporter1": {"charm": "blackbox-exporter-k8s", "channel": "dev/edge"},
                     },

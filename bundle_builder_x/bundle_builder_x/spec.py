@@ -91,7 +91,6 @@ class ModelSpec(BaseModel):
 
     name: str | None = None
     arch: str = "amd64"
-    platform: str = "kubernetes"
     juju: str = "3/stable"
     k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
     lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
@@ -102,7 +101,7 @@ class ModelSpec(BaseModel):
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
 
-    def offered_features(self) -> frozenset[str] | None:
+    def offered_features(self) -> frozenset[str]:
         """Convert first-class capabilities to Juju assumption features."""
         flags = {
             "k8s-api": self.k8s_api,
@@ -110,8 +109,8 @@ class ModelSpec(BaseModel):
             "o7k-api": self.o7k_api,
             "s3-api": self.s3_api,
         }
-        if all(value is None for value in flags.values()):
-            return None
+        if sum(bool(value) for value in (self.k8s_api, self.lxd_api, self.o7k_api)) != 1:
+            raise ValueError("model must select exactly one substrate")
         return frozenset({"juju", *(name for name, enabled in flags.items() if enabled)})
 
     @property

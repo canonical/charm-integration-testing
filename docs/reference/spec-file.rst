@@ -12,7 +12,7 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
+       k8s-api: true              # or lxd-api / o7k-api
        arch: amd64                # default: amd64
        juju: 3/stable             # Juju snap channel
        controller: my-controller  # optional
@@ -65,10 +65,6 @@ Model
      - yes
      - --
      - Unique name for the model. Used in output filenames and CMR references.
-   * - ``platform``
-     - no
-     - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
    * - ``arch``
      - no
      - ``amd64``
@@ -81,8 +77,7 @@ Model
      - no
      - --
      - Boolean capabilities offered by the model for charm assumption checks.
-       Until the legacy platform field is removed, it still controls bundle
-       rendering and callers must ensure it matches the offered substrate.
+       Select exactly one substrate (``k8s-api``, ``lxd-api``, or ``o7k-api``).
    * - ``controller``
      - no
      - --
@@ -233,7 +228,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       k8s-api: true
        applications:
          pg:
            charm: postgresql-k8s

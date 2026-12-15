@@ -71,7 +71,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
                     k8s_api=target_platform == "kubernetes",
@@ -100,7 +99,6 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
                     k8s_api=target_platform == "kubernetes",
@@ -121,7 +119,6 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
                     k8s_api=neighbor_platform == "kubernetes",

@@ -137,9 +137,9 @@ class DomainBuilder:
             features = model_spec.offered_features()
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.arch,
-                platform=model_spec.platform,
+                platform="kubernetes" if model_spec.k8s_api else "machine",
                 juju_version=self._resolve_juju_version(model_spec.juju),
-                features=features | {"juju"} if features is not None else None,
+                features=features,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

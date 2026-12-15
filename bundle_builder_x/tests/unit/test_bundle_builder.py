@@ -167,7 +167,12 @@ def test_build_uses_each_models_features() -> None:
                 o7k_api=True,
                 arch="arm64",
                 juju="4.0.0",
-                platform="machine",
+            ),
+            ModelSpec(
+                name="lxd",
+                applications={"app": AppSpec(charm="app")},
+                lxd_api=True,
+                juju="3.6.4",
             ),
         ]
     )
@@ -177,10 +182,12 @@ def test_build_uses_each_models_features() -> None:
     assert {bundle.model: bundle.platform for bundle in solution.bundles} == {
         "target": "kubernetes",
         "neighbor": "machine",
+        "lxd": "machine",
     }
     assert {call["features"] for call in client.charm_from_store_calls} == {
         frozenset({"k8s-api", "s3-api", "juju"}),
         frozenset({"o7k-api", "juju"}),
+        frozenset({"lxd-api", "juju"}),
     }
     assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 

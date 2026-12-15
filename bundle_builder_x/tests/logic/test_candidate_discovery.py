@@ -68,7 +68,7 @@ def test_model_capabilities_are_offered_and_reported_from_selected_charms() -> N
     assert bundle.model_dump(include={"k8s_api"}, by_alias=True) == {"k8s-api": True}
 
 
-def test_legacy_platform_still_reports_charm_requirements() -> None:
+def test_kubernetes_model_reports_charm_requirements() -> None:
     charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
     bundle = build_single_model(
         BundleBuilder(charmhub_client=StrictChannelCatalog(charm)), {"worker": AppSpec(charm="worker")}
