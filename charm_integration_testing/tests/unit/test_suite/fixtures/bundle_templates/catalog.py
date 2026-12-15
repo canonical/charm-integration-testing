@@ -12,7 +12,6 @@ from bundle_builder_x import (
     CharmhubClient,
     CharmReleaseNotFoundException,
     EndpointType,
-    PlatformMismatchError,
     ReleaseRequest,
     ReleaseUnavailableError,
     ReleaseUnavailableKind,
@@ -23,7 +22,7 @@ from bundle_builder_x import (
 from bundle_builder_x import (
     JujuVersion as BundleJujuVersion,
 )
-from bundle_builder_x.charm import EndpointScope
+from bundle_builder_x.charm import CharmAssumesEntry, EndpointScope
 
 __all__ = ["CharmChannel", "UnexpectedStoreResponseError"]
 
@@ -46,7 +45,6 @@ class Catalog(CharmhubClient):
                 ubuntu_version="24.04",
                 subordinate=not cmr,
                 endpoints={"general-info": endpoint},
-                platforms=["machine"],
             ),
             Charm(
                 name="nrpe",
@@ -56,7 +54,6 @@ class Catalog(CharmhubClient):
                 ubuntu_version="22.04",
                 subordinate=not cmr,
                 endpoints={"general-info": endpoint},
-                platforms=["machine"],
             ),
             Charm(
                 name="nrpe",
@@ -66,7 +63,6 @@ class Catalog(CharmhubClient):
                 ubuntu_version="22.04",
                 subordinate=not cmr,
                 endpoints={"general-info": endpoint},
-                platforms=["machine"],
             ),
             Charm(
                 name="nrpe",
@@ -74,9 +70,9 @@ class Catalog(CharmhubClient):
                 revision=60,
                 ubuntu_arch="amd64",
                 ubuntu_version="22.04",
+                assumes=CharmAssumesEntry(feature="k8s-api"),
                 subordinate=not cmr,
                 endpoints={"general-info": endpoint},
-                platforms=["kubernetes"],
             ),
             Charm(
                 name="ubuntu",
@@ -84,7 +80,6 @@ class Catalog(CharmhubClient):
                 revision=300,
                 ubuntu_arch="amd64",
                 ubuntu_version="22.04",
-                platforms=["machine"],
                 endpoints={
                     "juju-info": CharmEndpoint(
                         type=EndpointType.PROVIDES,
@@ -134,21 +129,7 @@ class Catalog(CharmhubClient):
                 and (charm_revision is None or charm.revision == charm_revision)
                 and (ubuntu_version is None or charm.ubuntu_version == ubuntu_version)
             ):
-                if platform is not None and platform not in charm.platforms:
-                    raise PlatformMismatchError(
-                        request=ReleaseRequest(
-                            charm_name=charm_name,
-                            architecture=ubuntu_arch,
-                            platform=platform,
-                            juju_version=str(juju_version) if juju_version is not None else None,
-                            base=ubuntu_version,
-                            channel=str(charm.channel),
-                            revision=charm.revision,
-                        ),
-                        requested_platform=platform,
-                        supported_platforms=tuple(charm.platforms),
-                    )
-                return charm
+                return self._ensure_compatibility(charm, juju_version, platform, features)
         raise CharmReleaseNotFoundException("No matching synthetic release")
 
     def get_charm_channels(self, charm_name: str) -> list[CharmChannel]:
