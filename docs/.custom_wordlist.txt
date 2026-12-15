@@ -194,3 +194,4 @@ artifacts
 untrusted
 sharding
 subdirectory
+Pydantic
