@@ -10,7 +10,7 @@ Contents
    :maxdepth: 1
 
    environments
-
+   environment-spec
    execution-metadata
    run-spec
    charm-deployment-constraints
