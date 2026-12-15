@@ -73,26 +73,11 @@ test plan are otherwise passed verbatim, not trimmed or tokenized.
 Python and YAML
 ---------------
 
-Install the standalone package from a checkout with
-``pip install ./charm_test_reporter``. For repository development setup and test
-commands, see ``charm_test_reporter/README.md`` and ``CONTRIBUTING.md``.
+For checkout setup and schema test commands, see the
+`package README <https://github.com/canonical/charm-integration-testing/blob/main/charm_test_reporter/README.md>`_.
 
-.. code-block:: python
-
-   from charm_test_reporter import ReportContext
-
-   context = ReportContext(
-       schema_version=1,
-       charm="postgresql-k8s",
-       revision=495,
-       channel="16/edge",
-       architecture="amd64",
-       test_plan="unit",
-   )
-   assert context.effective_version == "495"
-   assert context.environment_name == ""
-
-``ReportContext.model_validate(mapping)`` uses the same strict field validation.
+Construct ``ReportContext(...)`` or use ``ReportContext.model_validate(mapping)``
+for strict Python validation.
 ``ReportContext.from_yaml(text)`` loads exactly one YAML document using PyYAML's
 safe loader and then validates it. Unknown fields, unsupported versions,
 non-string or duplicate mapping keys (including conflicting merge keys), and
@@ -104,7 +89,8 @@ PyYAML uses YAML 1.1 scalar resolution: quote string values such as ``on``,
 applied. Multiline metadata strings are preserved within the 200-character
 limit; multiline token values are rejected, including a block scalar's final
 newline. Omitted/null ``version`` remains ``None`` in the model;
-``effective_version`` supplies the revision string without rewriting input.
+``effective_version`` supplies the revision string without rewriting input, and
+``environment_name`` renders the grouping described below.
 ``track``, ``execution_stage`` and ``branch`` expose channel components.
 
 TO projection and environment rendering
