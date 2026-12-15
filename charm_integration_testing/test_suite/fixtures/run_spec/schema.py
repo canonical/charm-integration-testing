@@ -3,6 +3,8 @@
 
 """The run spec: what a run covers."""
 
+from __future__ import annotations
+
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -13,6 +15,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     StrictStr,
     StringConstraints,
     model_validator,
@@ -28,7 +31,9 @@ _CHANNEL_RE = re.compile(
 ModelTopology = Literal["single-model", "cross-model", "cross-controller"]
 Role = Literal["provider", "requirer"]
 
-STRICT = ConfigDict(extra="forbid", frozen=True, strict=True, validate_by_name=True, validate_by_alias=True)
+STRICT = ConfigDict(
+    extra="forbid", frozen=True, strict=True, allow_inf_nan=False, validate_by_name=True, validate_by_alias=True
+)
 
 _SUBSTRATES = ("k8s_api", "lxd_api", "o7k_api")
 _CAPABILITIES = (*_SUBSTRATES, "s3_api")
@@ -66,25 +71,26 @@ Base = Annotated[StrictStr, StringConstraints(pattern=r"^ubuntu@[0-9]+\.[0-9]+$"
 # A requested capability is either needed (true) or a don't-care (omitted or null); false is not a request.
 Requested = Literal[True] | None
 Revision = Annotated[int, Field(strict=True, ge=1)]
+Deployment = Annotated[dict[str, JsonValue], Field(min_length=1)]
 
 
-def requested_capabilities(role: "TargetAppSpec | NeighborAppSpec") -> frozenset[str]:
+def requested_capabilities(role: AppSpec) -> frozenset[str]:
     """The capability flags a role requests, by field name."""
     return frozenset(name for name in _CAPABILITIES if getattr(role, name) is True)
 
 
-def requested_substrates(role: "TargetAppSpec | NeighborAppSpec") -> frozenset[str]:
+def requested_substrates(role: AppSpec) -> frozenset[str]:
     return requested_capabilities(role) & frozenset(_SUBSTRATES)
 
 
-def _check_single_substrate(role: "TargetAppSpec | NeighborAppSpec") -> None:
+def _check_single_substrate(role: AppSpec) -> None:
     substrates = requested_substrates(role)
     if len(substrates) > 1:
         raise ValueError(f"at most one substrate may be requested, got {sorted(substrates)}")
 
 
-class TargetAppSpec(BaseModel):
-    """The charm under test, optionally pinned to a release."""
+class AppSpec(BaseModel):
+    """A charm and optional constraints on its deployment."""
 
     model_config = STRICT
 
@@ -94,7 +100,9 @@ class TargetAppSpec(BaseModel):
     revision: Revision | None = None
     arch: Token | None = None
     juju: ExplicitChannel | None = None
+    juju_version: Token | None = None
     base: Base | None = None
+    deployment: Deployment | None = None
     endpoint: Token | None = None
     role: Role | None = None
     interface: Token | None = None
@@ -104,42 +112,47 @@ class TargetAppSpec(BaseModel):
     s3_api: Requested = Field(default=None, alias="s3-api")
 
     @model_validator(mode="after")
-    def _check_substrates(self) -> "TargetAppSpec":
+    def _check_substrates(self) -> AppSpec:
         _check_single_substrate(self)
-        if self.endpoint is None and (self.role is not None or self.interface is not None):
-            raise ValueError("target role and interface require an endpoint")
         return self
 
 
-class NeighborAppSpec(BaseModel):
+class TargetAppSpec(AppSpec):
+    """The charm under test."""
+
+    downgrade_revision: Revision | None = None
+
+
+class NeighborAppSpec(AppSpec):
     """The charm the target is integrated with."""
 
+
+class HostSpec(BaseModel):
     model_config = STRICT
 
-    charm: Token
-    application: Token | None = None
-    channel: Channel | None = None
-    revision: Revision | None = None
-    endpoint: Token | None = None
-    k8s_api: Requested = Field(default=None, alias="k8s-api")
-    lxd_api: Requested = Field(default=None, alias="lxd-api")
-    o7k_api: Requested = Field(default=None, alias="o7k-api")
-    s3_api: Requested = Field(default=None, alias="s3-api")
+    arch: Token | None = None
+    juju_version: Token | None = None
+    juju_revision: Revision | None = None
 
-    @model_validator(mode="after")
-    def _check_substrates(self) -> "NeighborAppSpec":
-        _check_single_substrate(self)
-        return self
+
+class JujuClientSpec(BaseModel):
+    model_config = STRICT
+
+    channel: ExplicitChannel | None = None
 
 
 class RunSpec(BaseModel):
-    """Unresolved test intent for one run."""
+    """Test intent and optional resolved details for one run."""
 
     model_config = STRICT
 
     version: Literal[1] = 1
     topology: ModelTopology = "single-model"
     tests: list[Token] | None = Field(default=None, min_length=1)
+    suite_commit: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,64}$")
+    origin: RunSpec | None = None
+    juju: JujuClientSpec | None = None
+    host: HostSpec | None = None
     target: TargetAppSpec
     neighbor: NeighborAppSpec | None = None
 
@@ -160,6 +173,8 @@ class RunSpec(BaseModel):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> "RunSpec":
+        if self.origin is not None and self.origin.origin is not None:
+            raise ValueError("origin must not contain another origin")
         if self.tests is not None and len(set(self.tests)) != len(self.tests):
             raise ValueError("tests must not contain duplicates")
         neighbor = self.neighbor
@@ -170,10 +185,6 @@ class RunSpec(BaseModel):
             if self.target.endpoint is not None:
                 raise ValueError("target endpoint requires a neighbor")
             return self
-        if (self.target.endpoint is None) != (neighbor.endpoint is None):
-            raise ValueError("target and neighbor endpoints must be set together")
-        if multi_model and neighbor.endpoint is None:
-            raise ValueError(f"topology {self.topology!r} requires target and neighbor endpoints")
         if not multi_model and requested_capabilities(neighbor):
             raise ValueError("neighbor capabilities are only allowed when topology is not single-model")
         if not multi_model and self.target_application == self.neighbor_application:
