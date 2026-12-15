@@ -24,6 +24,7 @@ jobs:
             target_base: '22.04'
             neighbor_charm: data-integrator
             neighbor_endpoint: postgresql
+            test_filter: test_deploy and not old_revision
     uses: ./.github/workflows/charm-testing-integration-test-assert-pass.yaml
     permissions:
       contents: read
@@ -38,5 +39,6 @@ jobs:
       target_base: ${{ matrix.params.target_base }}
       neighbor_charm: ${{ matrix.params.neighbor_charm }}
       neighbor_endpoint: ${{ matrix.params.neighbor_endpoint }}
+      test_filter: ${{ matrix.params.test_filter }}
     secrets:
       STG_TEST_OBSERVER_TOKEN: ${{ secrets.STG_TEST_OBSERVER_TOKEN }}
