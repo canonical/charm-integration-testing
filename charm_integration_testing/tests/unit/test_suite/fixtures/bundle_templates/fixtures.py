@@ -18,6 +18,7 @@ from test_suite.conftest import (
     target_bundle,
     target_channel,
     target_charm,
+    target_downgrade_resources,
     target_downgrade_revision,
     target_endpoint,
     target_platform,
@@ -44,6 +45,7 @@ __all__ = [
     "neighbor_platform",
     "neighbor_arch",
     "target_downgrade_revision",
+    "target_downgrade_resources",
 ]
 
 pytest_plugins = [

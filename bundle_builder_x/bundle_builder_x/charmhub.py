@@ -84,6 +84,15 @@ class CharmhubClient:
         info = self.http_client.info(charm_name, include_channel_map=True)
         return sorted({CharmChannel.model_validate(entry.channel.name) for entry in info.channel_map})
 
+    def resource_revisions(self, charm_name: str, charm_revision: int) -> dict[str, int]:
+        """Return the store resource revisions released with a charm revision."""
+        charm = self._get_revision_refresh_info(charm_name, charm_revision).charm
+        if charm is None or charm.resources is None:
+            raise IncompleteCharmInfoException(
+                f"Refresh info for charm {charm_name} revision {charm_revision} returned no resource list"
+            )
+        return {resource.name: resource.revision for resource in charm.resources}
+
     def charm_from_store(
         self,
         charm_name: str,

@@ -6,15 +6,67 @@ import logging
 import sys
 import zipfile
 from dataclasses import dataclass
+from inspect import unwrap
 from pathlib import Path
 from subprocess import CalledProcessError
+from unittest.mock import MagicMock
 
 import pytest
 import requests
 from test_suite.fixtures import charm_source as module
 from utils.git import GitClient
 
+from bundle_builder_x import Charm
+
 pytest_plugins = ["pytester"]
+
+
+@pytest.mark.parametrize("version", ["abcdef0", "abcdef0-dirty"])
+def test_local_source_reads_original_artifact_without_juju(
+    tmp_path: Path, logger: logging.Logger, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    artifact = tmp_path / "example.charm"
+    with zipfile.ZipFile(artifact, "w") as archive:
+        archive.writestr("metadata.yaml", "name: example\nsource: https://example.com/repo")
+        archive.writestr("version", version)
+    original = artifact.read_bytes()
+    target = Charm(
+        name="example",
+        revision=0,
+        channel="1/stable",
+        source_path=artifact,
+        ubuntu_arch="amd64",
+        ubuntu_version="22.04",
+        endpoints={},
+        platforms=["machine"],
+    )
+    request, git = MagicMock(), MagicMock()
+
+    def get_fixture(name: str) -> Charm:
+        assert name == "target_resolved_charm", "Local source lookup must not acquire Juju"
+        return target
+
+    def checkout(repository: str, ref: str, destination: Path) -> str:
+        assert repository == "https://example.com/repo"
+        assert ref == "abcdef0"
+        destination.mkdir()
+        (destination / "metadata.yaml").write_text("name: example\n")
+        return "abcdef0"
+
+    request.getfixturevalue.side_effect = get_fixture
+    git.checkout.side_effect = checkout
+    source = unwrap(module.target_charm_source)(request, logger, git)
+    if version.endswith("-dirty"):
+        with pytest.raises(ValueError, match="clean Git commit"):
+            next(source)
+        git.checkout.assert_not_called()
+    else:
+        checkout_path = next(source)
+        assert checkout_path is not None and (checkout_path / "metadata.yaml").is_file()
+        source.close()
+        assert not checkout_path.exists()
+    assert artifact.read_bytes() == original
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from inspect import unwrap
 from pathlib import Path
 from typing import Callable, Iterator
 from unittest.mock import MagicMock
@@ -13,6 +14,10 @@ from chaos_client.backend import StressEndedEarlyError
 from juju import CharmChannel, JujuApplicationInfo, JujuClient, JujuModelHandle
 from kubernetes import client as k8s  # type: ignore[import-untyped]
 from test_suite import test_live_memory_stress_total as module
+from test_suite.fixtures.integration_spec import local_charm_context
+
+from bundle_builder_x import Charm
+from bundle_builder_x import CharmChannel as CompatibilityChannel
 
 MODEL = JujuModelHandle(controller="controller", model="model")
 NEIGHBOR = JujuModelHandle(controller="other", model="neighbor")
@@ -175,6 +180,7 @@ def test_lifecycle(failure: str | None, neighbor: JujuModelHandle | None, monkey
             timedelta(minutes=15),
             kubernetes,
             neighbor,
+            local_charm_context=lambda *_: None,
         )
 
     if failure == "hold-and-cleanup":
@@ -227,8 +233,9 @@ def test_lifecycle(failure: str | None, neighbor: JujuModelHandle | None, monkey
 
 @pytest.mark.parametrize("match", [True, False])
 @pytest.mark.parametrize("configured_limit", [None, "2Gi"])
+@pytest.mark.parametrize("is_local", [False, True])
 def test_yaml_settings_reach_stress_call(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, match: bool, configured_limit: str | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, match: bool, configured_limit: str | None, is_local: bool
 ) -> None:
     (tmp_path / "postgresql-k8s.yaml").write_text(
         "constraints:\n"
@@ -241,9 +248,27 @@ def test_yaml_settings_reach_stress_call(
         + (f"    memory_exhaustion_limit: '{configured_limit}'\n" if configured_limit is not None else "")
     )
     juju, kubernetes, chaos = MagicMock(), MagicMock(), MagicMock()
+    channel = "14/stable" if match else "16/stable"
+    local = Charm(
+        name="postgresql-k8s",
+        source_path=tmp_path / "local.charm",
+        channel=CompatibilityChannel.model_validate(channel),
+        revision=0,
+        ubuntu_version="22.04",
+        ubuntu_arch="amd64",
+        endpoints={},
+        platforms=["kubernetes"],
+    )
+    request = MagicMock()
+    request.getfixturevalue.return_value = local
+    resolver = unwrap(local_charm_context)(request, MODEL, "target", "amd64")
     juju.backend.list_applications.return_value = {
         "target": JujuApplicationInfo(
-            "postgresql-k8s", 495, CharmChannel.parse("14/stable" if match else "16/stable"), "22.04"
+            "postgresql-k8s",
+            0 if is_local else 495,
+            None if is_local else CharmChannel.parse(channel),
+            "22.04",
+            is_local=is_local,
         )
     }
     kubernetes.get_charm_pods.return_value = [pod()]
@@ -266,7 +291,7 @@ def test_yaml_settings_reach_stress_call(
         module, "observe_memory_stress", lambda chaos, model, unit, seconds, *, oom_detected: hold(seconds)
     )
     constraints = ResourceConstraintsClient(tmp_path)
-    client = MetaChaosClient([chaos], juju.backend, constraints)
+    client = MetaChaosClient([chaos], juju.backend, constraints, local_charm=resolver)
     module.test_live_memory_stress_total(
         juju,
         lambda _: client,
@@ -277,6 +302,7 @@ def test_yaml_settings_reach_stress_call(
         timedelta(minutes=15),
         kubernetes,
         None,
+        local_charm_context=resolver,
     )
     chaos.stress_memory.assert_called_once_with(
         MODEL,
@@ -310,6 +336,7 @@ def test_invalid_yaml_limit_fails_before_mutation(tmp_path: Path, configured_lim
             timedelta(minutes=15),
             kubernetes,
             None,
+            local_charm_context=lambda *_: None,
         )
     kubernetes.get_charm_pods.assert_not_called()
     factory.return_value.stress_memory.assert_not_called()
@@ -330,6 +357,7 @@ def test_skip_before_mutation(kind: str) -> None:
             timedelta(minutes=15),
             None if kind == "machine" else kubernetes,
             None,
+            local_charm_context=lambda *_: None,
         )
     if kind == "machine":
         factory.assert_not_called()
@@ -365,6 +393,7 @@ def test_invalid_configuration_precedes_resource_mutation(problem: str) -> None:
             timedelta(minutes=15),
             kubernetes,
             None,
+            local_charm_context=lambda *_: None,
         )
     kubernetes.get_charm_pods.assert_not_called()
 

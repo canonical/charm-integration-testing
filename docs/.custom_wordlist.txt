@@ -193,3 +193,4 @@ artifact
 artifacts
 untrusted
 sharding
+subdirectory

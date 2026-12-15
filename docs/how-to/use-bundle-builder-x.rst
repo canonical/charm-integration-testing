@@ -157,6 +157,8 @@ config-server integrations require matching peer revisions. Set ``revision`` to
 match the published peer when needed; Juju still assigns its own local revision.
 The solver never replaces the local artifact with a published charm.
 
+To run the integration suite with a local artifact, see :ref:`test-local-charm`.
+
 Using the Python API
 --------------------
 

@@ -1,10 +1,12 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
+import requests
 from pydantic.dataclasses import dataclass
 
 from bundle_builder_x import CharmReleaseNotFoundException, UnexpectedStoreResponseError
@@ -920,6 +922,55 @@ class TestCharmhubClient:
                 charm_revision=519,
                 always_include_base=True,
             )
+
+    class TestResourceRevisions:
+        @pytest.mark.parametrize(
+            "result,expected,error",
+            [
+                (
+                    {"charm": {"revision": 370, "resources": [{"name": "api-image", "revision": 355}]}},
+                    {"api-image": 355},
+                    None,
+                ),
+                ({"charm": {"revision": 370, "resources": []}}, {}, None),
+                ({"charm": {"revision": 370}}, None, IncompleteCharmInfoException),
+                (
+                    {"error": {"code": "revision-not-found", "message": "Not found"}},
+                    None,
+                    CharmReleaseNotFoundException,
+                ),
+            ],
+            ids=["released resources", "no resources", "missing resource list", "unknown revision"],
+        )
+        def test_reads_resources_released_with_revision(
+            self, result: dict[str, object], expected: dict[str, int] | None, error: type[Exception] | None
+        ) -> None:
+            # GIVEN a Charmhub refresh response for a charm revision
+            requests_made: list[dict[str, object]] = []
+
+            class _Session(requests.Session):
+                def post(self, url: str | bytes, *args: object, **kwargs: Any) -> requests.Response:
+                    requests_made.append(kwargs["json"])
+                    response = requests.Response()
+                    response.status_code = 200
+                    response._content = json.dumps({"results": [{"name": "api", **result}]}).encode()
+                    return response
+
+            client = CharmhubClient(http_client=CharmhubHttpClient(session=_Session()))
+
+            # WHEN reading the resource revisions for that charm revision
+            if error is not None:
+                with pytest.raises(error):
+                    client.resource_revisions("api", 370)
+            else:
+                assert client.resource_revisions("api", 370) == expected
+
+            # THEN the exact revision's resources are requested
+            assert len(requests_made) == 1
+            assert requests_made[0]["actions"] == [
+                {"action": "install", "instance-key": "1", "name": "api", "revision": 370, "base": None}
+            ]
+            assert "resources" in cast(list[str], requests_made[0]["fields"])
 
     # ---------------------------------------------------------------------------
     # TestGetUbuntuVersionFromBases

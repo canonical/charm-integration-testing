@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -972,6 +973,10 @@ class TestTrackStateResources:
             pytest_plugins = ["test_suite.fixtures.resource_tracking"]
             client_requests = []
 
+            @pytest.fixture
+            def local_charm_context():
+                return lambda *_: None
+
             def pytest_addoption(parser):
                 parser.addoption("--charm-overrides", default=None)
 
@@ -989,7 +994,7 @@ class TestTrackStateResources:
             def juju_client():
                 client_requests.append(True)
                 application = SimpleNamespace(
-                    charm="postgresql-k8s", channel="14/stable", base="ubuntu@22.04"
+                    charm="postgresql-k8s", channel="14/stable", base="ubuntu@22.04", is_local=False
                 )
                 return SimpleNamespace(
                     backend=SimpleNamespace(kubernetes_cloud_for_model=lambda _: None),
@@ -1030,3 +1035,127 @@ class TestTrackStateResources:
         result = pytester.runpytest("--charm-overrides", str(overrides_dir), "-q")
 
         result.assert_outcomes(passed=2)
+
+    @pytest.mark.parametrize(
+        ("before", "after", "expected"),
+        [
+            pytest.param("published", "local", {"pvc", "secret"}, id="published-to-local"),
+            pytest.param("local", "published", {"pvc", "secret"}, id="local-to-published"),
+            pytest.param(None, "local", {"pvc"}, id="deploy-local"),
+        ],
+    )
+    def test_post_test_skips_follow_live_target_origin(
+        self, pytester: pytest.Pytester, before: str | None, after: str, expected: set[str]
+    ) -> None:
+        overrides_dir = pytester.path / "overrides"
+        overrides_dir.mkdir()
+        (overrides_dir / "postgresql-k8s.yaml").write_text(
+            "overrides:\n"
+            "  - criteria:\n"
+            "      - track: '14'\n"
+            "    resource_tracking:\n"
+            "      skip: [pvc]\n"
+            "  - criteria:\n"
+            "      - track: '16'\n"
+            "    resource_tracking:\n"
+            "      skip: [secret]\n",
+            encoding="utf-8",
+        )
+        pytester.makeconftest(
+            f"""
+            import json
+            import logging
+            from pathlib import Path
+            from types import SimpleNamespace
+
+            import pytest
+            from juju import CharmChannel, JujuApplicationInfo, JujuModelHandle
+
+            from bundle_builder_x import Charm
+
+            pytest_plugins = ["test_suite.fixtures.resource_tracking", "test_suite.fixtures.integration_spec"]
+            MODEL = JujuModelHandle(controller="test-controller", model="test-model")
+            APPS = {{
+                "local": JujuApplicationInfo("postgresql-k8s", 0, None, "22.04", is_local=True),
+                "published": JujuApplicationInfo("postgresql-k8s", 495, CharmChannel.parse("16/edge"), "22.04"),
+            }}
+            LIVE = {{"origin": {before!r}}}
+            HANDLES = [MODEL] if LIVE["origin"] else []
+
+            def pytest_addoption(parser):
+                parser.addoption("--charm-overrides", default=None)
+
+            def pytest_configure(config):
+                config.addinivalue_line("markers", "state(requires, provides): test suite environment state")
+
+            @pytest.fixture
+            def session_resource_registry():
+                return SimpleNamespace(registered_handles=lambda: HANDLES)
+
+            @pytest.fixture(scope="session")
+            def juju_client():
+                return SimpleNamespace(
+                    backend=SimpleNamespace(kubernetes_cloud_for_model=lambda _: None),
+                    list_applications=lambda model: {{"target": APPS[LIVE["origin"]]}},
+                )
+
+            @pytest.fixture(scope="session")
+            def target_model_ref():
+                return MODEL
+
+            @pytest.fixture(scope="session")
+            def target_application():
+                return "target"
+
+            @pytest.fixture(scope="session")
+            def target_arch():
+                return "amd64"
+
+            @pytest.fixture(scope="session")
+            def target_resolved_charm():
+                return Charm(
+                    name="postgresql-k8s",
+                    source_path=Path("/tmp/local.charm"),
+                    channel="14/stable",
+                    revision=0,
+                    ubuntu_version="22.04",
+                    ubuntu_arch="amd64",
+                    endpoints={{}},
+                    platforms=["kubernetes"],
+                )
+
+            @pytest.fixture(scope="session")
+            def state_resource_tracker():
+                def collect(provides, collectors, logger, skips):
+                    recorded = {{str(scope): sorted(kinds) for scope, kinds in skips.items()}}
+                    Path("skips.json").write_text(json.dumps(recorded))
+                return SimpleNamespace(collect=collect)
+
+            @pytest.fixture
+            def kubernetes_client_registry():
+                return object()
+
+            @pytest.fixture
+            def logger():
+                return logging.getLogger("test")
+            """
+        )
+        pytester.makepyfile(
+            f"""
+            import pytest
+            from conftest import HANDLES, LIVE, MODEL
+            from test_suite.scheduler.states import State
+
+            @pytest.mark.state(requires=State.DEPLOYED_WITH_OLD_REVISION, provides=State.DEPLOYED)
+            def test_transition():
+                LIVE["origin"] = {after!r}
+                HANDLES[:] = [MODEL]
+            """
+        )
+
+        result = pytester.runpytest("--charm-overrides", str(overrides_dir), "-q")
+
+        result.assert_outcomes(passed=1)
+        recorded = json.loads((pytester.path / "skips.json").read_text())
+        scope = str(("test-controller", "test-model", "target"))
+        assert set(recorded.get(scope, [])) == expected
