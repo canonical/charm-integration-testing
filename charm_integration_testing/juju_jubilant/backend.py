@@ -846,7 +846,11 @@ class JubilantBackend(JujuBackend):
                         {
                             name: stage_file(value)
                             for name, value in resources.items()
-                            if isinstance(value, str) and value.startswith((".", "/"))
+                            if isinstance(value, str)
+                            and (
+                                value.startswith((".", "/"))
+                                or (not value.isdecimal() and ":" not in value and (path.parent / value).is_file())
+                            )
                         }
                     )
                 path = stage / "bundle.yaml"

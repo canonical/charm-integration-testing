@@ -3486,21 +3486,32 @@ class TestDeployBundleFile:
     @pytest.mark.parametrize(
         ("snap", "fail", "overlay", "relative"),
         [
-            (False, False, False, False),
-            (False, True, False, False),
-            (True, False, False, False),
-            (True, True, False, False),
-            (True, False, True, False),
-            (True, False, True, True),
+            (False, False, False, None),
+            (False, True, False, None),
+            (True, False, False, None),
+            (True, True, False, None),
+            (True, False, True, None),
+            (True, False, True, "./"),
+            (True, False, True, ""),
         ],
     )
     def test_embedded_files_and_cleanup(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, snap: bool, fail: bool, overlay: bool, relative: bool
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        snap: bool,
+        fail: bool,
+        overlay: bool,
+        relative: str | None,
     ) -> None:
         charm = tmp_path / "target.charm"
         charm.write_bytes(b"packed charm")
         resource = tmp_path / "payload.txt"
         resource.write_bytes(b"file resource")
+        # Selectors must remain unchanged even if matching files exist beside the bundle.
+        (tmp_path / "7").write_bytes(b"not a revision resource")
+        (tmp_path / "registry.example").mkdir()
+        (tmp_path / "registry.example" / "image:tag").write_bytes(b"not an image resource")
         (tmp_path / "sibling").mkdir()
         sibling_charm = tmp_path / "sibling" / charm.name
         sibling_charm.write_bytes(b"sibling charm")
@@ -3509,7 +3520,10 @@ class TestDeployBundleFile:
         local_files = {"target": (charm, resource), "sibling": (sibling_charm, sibling_resource)}
         content: dict[str, Any] = {
             "applications": {
-                "target": {"charm": str(charm), "resources": {"payload": str(resource), "published": 7}},
+                "target": {
+                    "charm": str(charm),
+                    "resources": {"payload": str(resource), "published": 7, "published_string": "7"},
+                },
                 "sibling": {"charm": str(sibling_charm), "resources": {"payload": str(sibling_resource)}},
                 "neighbor": {"charm": "postgresql", "resources": {"image": "registry.example/image:tag"}},
             },
@@ -3527,13 +3541,14 @@ class TestDeployBundleFile:
                     }
                 }
             )
-        if relative:
+        if relative is not None:
             for document in documents:
                 for application in document["applications"].values():
                     for values in (application, application.get("resources", {})):
                         for key, value in values.items():
                             if isinstance(value, str) and value.startswith(str(tmp_path)):
-                                values[key] = "./" + str(Path(value).relative_to(tmp_path))
+                                prefix = "./" if key == "charm" else relative
+                                values[key] = prefix + str(Path(value).relative_to(tmp_path))
             elsewhere = tmp_path / "elsewhere"
             elsewhere.mkdir()
             (elsewhere / charm.name).write_bytes(b"wrong charm")
