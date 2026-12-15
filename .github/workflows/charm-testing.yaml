@@ -105,8 +105,8 @@ on:
         options: [DEBUG, INFO, WARNING, ERROR]
         default: INFO
       test_filter:
-        description: Optional pytest -k expression for selecting tests. Required
-          state transitions may also run.
+        description: Optional pytest -k expression for selecting tests. Required state
+          transitions may also run.
         required: false
         type: string
         default: ''
