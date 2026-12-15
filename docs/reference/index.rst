@@ -12,6 +12,7 @@ Contents
    environments
 
    execution-metadata
+   run-spec
    charm-deployment-constraints
    constraint-dsl
    spec-file
