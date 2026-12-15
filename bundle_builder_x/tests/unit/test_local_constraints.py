@@ -120,7 +120,7 @@ def test_local_target_with_published_peer(
         models=[
             ModelSpec(
                 name="test",
-                platform="kubernetes",
+                k8s_api=True,
                 arch="amd64",
                 juju="3.6.30",
                 applications={

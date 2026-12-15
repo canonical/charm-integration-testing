@@ -256,18 +256,16 @@ _CATALOG = (_TEMPLATES / "catalog.py").read_text() + "\n"
 
 
 @pytest.mark.parametrize(
-    ("target_substrate", "neighbor_substrate", "target_platform", "neighbor_platform"),
+    ("target_substrate", "neighbor_substrate"),
     [
-        ("o7k-api", "k8s-api", "machine", "kubernetes"),
-        ("k8s-api", "o7k-api", "kubernetes", "machine"),
+        ("o7k-api", "k8s-api"),
+        ("k8s-api", "o7k-api"),
     ],
 )
 def test_bundle_preserves_each_requested_substrate(
     pytester: pytest.Pytester,
     target_substrate: str,
     neighbor_substrate: str,
-    target_platform: str,
-    neighbor_platform: str,
 ) -> None:
     pytester.makeconftest(_FIXTURES + _CATALOG)
     spec = pytester.path / "spec.yaml"
@@ -301,12 +299,10 @@ neighbor:
 
         def test_bundle(bundle_solution):
             target, neighbor = bundle_solution.models
-            assert target.platform == {target_platform!r}
-            assert {target_substrate!r} in target.features
-            assert "lxd-api" not in target.features
-            assert neighbor.platform == {neighbor_platform!r}
-            assert {neighbor_substrate!r} in neighbor.features
-            assert "lxd-api" not in neighbor.features
+            assert {target_substrate!r} in target.offered_features()
+            assert "lxd-api" not in target.offered_features()
+            assert {neighbor_substrate!r} in neighbor.offered_features()
+            assert "lxd-api" not in neighbor.offered_features()
             assert neighbor.applications["ubuntu"].channel == "1/stable"
             assert neighbor.applications["ubuntu"].revision == 41
         """

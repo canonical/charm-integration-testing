@@ -57,7 +57,7 @@ def _spec(apps: dict[str, AppSpec], integrations: list[IntegrationSpec] | None =
         models=[
             ModelSpec(
                 name="test",
-                platform="machine",
+                lxd_api=True,
                 arch="amd64",
                 juju="3.6.30",
                 applications=apps,
@@ -127,9 +127,9 @@ def test_local_bundle_checks_model_features(
         models=[
             ModelSpec(
                 name="test",
-                platform="machine",
+                lxd_api=True,
                 juju="3.6.30",
-                features=features,
+                s3_api=features is not None and "s3-api" in features,
                 applications={"target": AppSpec(charm="local-test", local_charm=artifact, channel="8/stable")},
             )
         ]
@@ -323,7 +323,8 @@ def test_local_base_discovery(tmp_path: Path, versions: list[str], pin: str | No
         models=[
             ModelSpec(
                 name="test",
-                features=frozenset({"lxd-api", "arch=amd64", "juju=3.6.30", "s3-api"}),
+                lxd_api=True,
+                s3_api=True,
                 applications={
                     "principal": AppSpec(charm="principal", local_charm=principal, channel="8/stable"),
                     "sub": AppSpec(

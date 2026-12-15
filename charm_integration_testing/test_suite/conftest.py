@@ -105,6 +105,7 @@ pytest_plugins = [
     "test_suite.fixtures.chaos_tools",
     "test_suite.fixtures.resource_tracking",
     "test_suite.fixtures.run_spec.plugin",
+    "test_suite.fixtures.plan_only",
     "test_suite.fixtures.s3",
 ]
 
