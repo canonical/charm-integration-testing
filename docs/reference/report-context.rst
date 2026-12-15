@@ -109,7 +109,10 @@ version, without silently reinterpreting existing v1 documents.
 
 The client identifies SQA by the
 authenticated application's name, ``solutions-qa``. SQA must omit ``origin``;
-all other applications must provide it. ``origin`` maps to ``source:<origin>``
-for provenance/grouping only. These client checks do not provide authorisation
-or guarantee isolation: TO itself does not enforce source isolation, and shared
-artefact views or reviews may still include external reports.
+all other applications must provide it. Omitting ``source`` for SQA, like
+rendering topology without its key, preserves the legacy environment name.
+``source:<origin>`` is an interim grouping mechanism that should eventually be
+replaced by Test Observer tracking the reporter explicitly. These client checks
+do not provide authorisation or guarantee isolation: TO itself does not enforce
+source isolation, and shared artefact views or reviews may still include
+external reports.
