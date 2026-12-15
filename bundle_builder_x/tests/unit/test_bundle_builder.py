@@ -157,12 +157,17 @@ def test_build_uses_each_models_features() -> None:
             ModelSpec(
                 name="target",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+                k8s_api=True,
+                s3_api=True,
+                juju="3.6.4",
             ),
             ModelSpec(
                 name="neighbor",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"o7k-api", "arch=arm64", "juju=4.0.0"}),
+                o7k_api=True,
+                arch="arm64",
+                juju="4.0.0",
+                platform="machine",
             ),
         ]
     )
@@ -174,8 +179,8 @@ def test_build_uses_each_models_features() -> None:
         "neighbor": "machine",
     }
     assert {call["features"] for call in client.charm_from_store_calls} == {
-        frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "juju"}),
-        frozenset({"o7k-api", "arch=arm64", "juju=4.0.0", "juju"}),
+        frozenset({"k8s-api", "s3-api", "juju"}),
+        frozenset({"o7k-api", "juju"}),
     }
     assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 

@@ -11,10 +11,6 @@ from typing import cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .juju_version import JujuVersion
-
-_SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
-
 
 def _offer_name_from_url(url: str) -> str:
     """Extract the offer name from a Juju offer URL.
@@ -91,13 +87,12 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True, populate_by_name=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
-    features: frozenset[str] | None = None
     k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
     lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
     o7k_api: bool | None = Field(default=None, alias="o7k-api", strict=True)
@@ -106,21 +101,6 @@ class ModelSpec(BaseModel):
     admin: str = "admin"
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _validate_features(self) -> ModelSpec:
-        if self.features is None:
-            return self
-        substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
-        if len(substrates) != 1:
-            raise ValueError("features must contain exactly one substrate")
-        for key in ("arch", "juju"):
-            values = [feature.removeprefix(f"{key}=") for feature in self.features if feature.startswith(f"{key}=")]
-            if len(values) != 1 or not values[0]:
-                raise ValueError(f"features must contain exactly one non-empty {key}= value")
-            if key == "juju":
-                JujuVersion.parse(values[0])
-        return self
 
     def offered_features(self) -> frozenset[str] | None:
         """Convert first-class capabilities to Juju assumption features."""
@@ -131,26 +111,8 @@ class ModelSpec(BaseModel):
             "s3-api": self.s3_api,
         }
         if all(value is None for value in flags.values()):
-            return self.features
+            return None
         return frozenset({"juju", *(name for name, enabled in flags.items() if enabled)})
-
-    @property
-    def effective_platform(self) -> str:
-        if self.features is None:
-            return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
-
-    @property
-    def effective_arch(self) -> str:
-        if self.features is None:
-            return self.arch
-        return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
-
-    @property
-    def effective_juju(self) -> str:
-        if self.features is None:
-            return self.juju
-        return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
 
     @property
     def key(self) -> str:

@@ -77,20 +77,12 @@ Model
      - no
      - ``3/stable``
      - Juju snap channel for version resolution.
-   * - ``features``
-     - no
-     - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
    * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
      - no
      - --
-     - Boolean capabilities offered by the model. If any is set, these fields
-       replace ``features`` for charm assumption checks. Until the legacy
-       platform field is removed, it still controls bundle rendering and
-       callers must ensure it matches the offered substrate.
+     - Boolean capabilities offered by the model for charm assumption checks.
+       Until the legacy platform field is removed, it still controls bundle
+       rendering and callers must ensure it matches the offered substrate.
    * - ``controller``
      - no
      - --
