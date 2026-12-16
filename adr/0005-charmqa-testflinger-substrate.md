@@ -111,8 +111,9 @@ and search results do not replace that admission authority.
 ### Job definition
 
 A Python renderer, exposed through a thin `mise` wrapper, creates native Testflinger YAML from the
-admitted batch, accepted plans, pinned implementation and declared input manifest. The following
-is a job skeleton, not an executable implementation:
+executor recipe, admitted batch, saved `plan/suite.yaml` and `plan/provisioning.yaml`, pinned
+implementation and declared input manifest. These are ADR 0002's two planning outputs, not a
+combined execution-plan schema. The following is a job skeleton, not an executable implementation:
 
 ```yaml
 job_queue: <executor.backend.queue>
@@ -200,8 +201,8 @@ reimaging when verification fails; an entrypoint trap alone cannot enforce this 
 ### DUT execution, identity and recovery
 
 The DUT invokes provisioning and suite operations through their `mise` entrypoints. Provisioning
-consumes the accepted provisioning plan and returns `environment.yaml` using the suite-owned
-connection schema; the suite receives its accepted suite plan and those runtime connections.
+consumes `plan/provisioning.yaml` and returns `environment.yaml` using the suite-owned connection
+schema; the suite receives `plan/suite.yaml` and those runtime connections.
 Runtime cloud names are outputs, not evidence that a reused DUT is clean.
 
 Provisioning intents must be durable before side effects, with observed identifiers recorded as
