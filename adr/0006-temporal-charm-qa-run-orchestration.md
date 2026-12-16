@@ -4,7 +4,7 @@
 
 This proposal complements the
 [charm-test-reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) and
-[Testflinger environment ADR](https://github.com/canonical/charm-integration-testing/pull/1462), as
+[Testflinger environment ADR](https://github.com/canonical/charm-integration-testing/pull/1488), as
 well as the scheduler's
 [environment and planning ADRs](https://github.com/canonical/test-scheduler/pull/169). These
 proposals are not yet accepted.
@@ -172,7 +172,7 @@ unknown outcomes; an upload failure must not discard evidence before collection 
 ### Execution and staging
 
 Testflinger runs the provisioner, suite and Juju on its DUT; the
-[Testflinger ADR](https://github.com/canonical/charm-integration-testing/pull/1462) describes the
+[Testflinger ADR](https://github.com/canonical/charm-integration-testing/pull/1488) describes the
 agent/DUT handoff. GitHub may execute directly on its runner. Neither backend is the lifecycle
 owner.
 
