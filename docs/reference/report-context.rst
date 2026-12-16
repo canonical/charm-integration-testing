@@ -57,6 +57,10 @@ from ``base``, then the bare ``topology``. SQA omits ``source:`` even when
 ``source:`` identifies the official SQA grouping; an external application
 must use ``source:<origin>``.
 
+The environment decoder requires a separately known base OS to interpret a
+base token; otherwise it rejects that token as ambiguous. Omitted values,
+including an SQA origin, cannot be recovered.
+
 These are grouping conventions, not authorisation. TO must enforce protection
 of official executions and approval decisions before external rollout. The
 context is not yet stored as execution metadata: in particular, an SQA origin
