@@ -72,8 +72,8 @@ flowchart LR
     R --> P["Provisioning"] --> E["Running"]
     E --> C["Collect / reconcile"]
     P -->|Interrupted| C
-    C --> K["Cleanup"] -->|Confirmed safe| A["Release eligible claims"]
-    C -->|Known outcome| F["Finalize reporting"] -->|Reported| T["Terminal"]
+    C -->|Safe to clean| K["Cleanup"] -->|Confirmed safe| A["Release eligible claims"]
+    C -->|Known outcome| F["Finalize reporting"] -->|Reported| T["Terminal result"]
     C -->|Uncertain| U["Unknown / escalate"] -->|Recoverable| C
 ```
 
@@ -131,11 +131,11 @@ job and one permit per attempt for each distinct capacity-limited environment. T
 the same environment cost one permit per attempt; a batch of N such attempts costs N environment
 permits and one executor permit. A Temporal task queue or worker limit is not a reservation.
 
-The authority and fencing cover every supported managed-resource path, including manual dispatch and
-scheduler or Test Observer instances sharing resources. Restrict managed credentials to admitted
-executors and use a documented fair, non-starving policy. Caller-owned unmanaged infrastructure can
-still use the standalone suite without Temporal; unrelated administrative access cannot be assumed
-to obey these limits.
+The authority and fencing cover every supported managed-resource path, including manual dispatch,
+across scheduler instances and Test Observer environments sharing resources. Restrict managed
+credentials to admitted executors and use a documented fair, non-starving policy. Caller-owned
+unmanaged infrastructure can still use the standalone suite without Temporal; unrelated
+administrative access cannot be assumed to obey these limits.
 
 ### Batch execution
 
