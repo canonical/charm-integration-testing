@@ -1,5 +1,5 @@
 Provisioning planning contracts
-==============================
+===============================
 
 The ``charm-provisioner`` distribution owns provisioning recipes. Its
 ``charm_provisioner.models`` module depends only on Pydantic, not pytest, the
@@ -68,11 +68,11 @@ validation is not a secret scanner.
 
 The caller loads YAML and passes the resulting mapping to
 ``Provisioning.model_validate()`` or ``EnvironmentRecipe.model_validate()``.
-Serialize YAML-facing data with
+Export YAML-facing data with
 ``model_dump(mode="json", by_alias=True, exclude_none=True)``.
 
 Selecting provisioning
----------------------
+-----------------------
 
 Selected provisioning retains the offered recipe's structure. A composer
 may remove a role or service only after proving it unused, retaining explicit

@@ -69,6 +69,7 @@ otf
 plantuml
 PNG
 Pygments
+Pydantic
 QEMU
 Rockcraft
 readthedocs
