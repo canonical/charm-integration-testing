@@ -6,12 +6,14 @@
 from .client import TestObserverClient, TestObserverClientError, TestObserverQueryError, build_default_retries
 from .context import ReportContext
 from .models import Link, ReportError, ReportResult
+from .reporter import Reporter
 
 __all__ = [
     "Link",
     "ReportContext",
     "ReportError",
     "ReportResult",
+    "Reporter",
     "TestObserverClient",
     "TestObserverClientError",
     "TestObserverQueryError",
