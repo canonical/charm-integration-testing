@@ -30,10 +30,13 @@ from bundle_builder_x import (
 from ..scheduler.states import State
 
 
-def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
-    # Explicit offered features will replace this adapter in #1431.
+def _offered_features(platform: str) -> frozenset[str]:
     substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, f"arch={arch}", f"juju={juju_version}", "juju", "s3-api"})
+    return frozenset({substrate, "juju", "s3-api"})
+
+
+def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
+    return _offered_features(platform) | {f"arch={arch}", f"juju={juju_version}"}
 
 
 @pytest.fixture(scope="session")
@@ -98,10 +101,9 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    features=_offered_features(target_platform),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -125,10 +127,9 @@ def bundle_solution(
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    features=_offered_features(target_platform),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -144,10 +145,9 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
+                    features=_offered_features(neighbor_platform),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
                 ),
