@@ -119,9 +119,9 @@ class ModelSpec(BaseModel):
         if self.features is None:
             return self
         valued = {feature for feature in self.features if "=" in feature}
+        if any(not _MODEL_FEATURE_RE.fullmatch(feature) for feature in self.features - valued):
+            raise ValueError("features must be non-empty capability names")
         if not valued:
-            if any(not _MODEL_FEATURE_RE.fullmatch(feature) for feature in self.features):
-                raise ValueError("features must be non-empty capability names")
             return self
         if any(not feature.startswith(("arch=", "juju=")) for feature in valued):
             raise ValueError("versioned capabilities are not supported")

@@ -184,6 +184,7 @@ class TestModelSpec:
             {"k8s-api", "arch=amd64", "juju=3/stable"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
             {"k8s-api=1.31"},
+            {"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api "},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:

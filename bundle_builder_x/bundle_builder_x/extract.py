@@ -2,13 +2,12 @@
 # See LICENSE file for licensing details.
 
 import logging
-from itertools import combinations
 from pathlib import Path
 
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
-from .charm import _PLATFORM_FEATURES, CharmAssumesEntry, EndpointType
+from .charm import _PLATFORM_FEATURES, ASSUMES_OPS, CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 from .juju_version import JujuVersion
 
@@ -33,14 +32,37 @@ def _required_capabilities(
     for app in applications.values():
         needed.update(_assumed_features(app.charm.assumes))
     offered = sorted((features & needed) - facts - fixed)
-    for size in range(len(offered) + 1):
-        for selected in combinations(offered, size):
-            selected_features = frozenset(facts | fixed | set(selected))
-            if all(
-                app.charm.assumes.satisfied_by(juju_version, selected_features) for app in applications.values()
-            ) and assumes.satisfied_by(juju_version, selected_features):
-                return fixed | set(selected)
-    raise ValueError("Selected charms have unsatisfied model assumptions")
+    variables = {name: z3.Bool(f"capability_{i}") for i, name in enumerate(offered)}
+
+    def constraint(entry: CharmAssumesEntry) -> z3.BoolRef:
+        terms = []
+        if entry.all_of is not None:
+            terms.append(z3.And(*(constraint(child) for child in entry.all_of)))
+        if entry.any_of is not None:
+            terms.append(z3.Or(*(constraint(child) for child in entry.any_of)))
+        if entry.op is not None and entry.required_version is not None:
+            terms.append(z3.BoolVal(ASSUMES_OPS[entry.op](juju_version, entry.required_version)))
+        if entry.feature is not None:
+            if entry.feature in facts or entry.feature in fixed:
+                terms.append(z3.BoolVal(True))
+            else:
+                terms.append(variables.get(entry.feature, z3.BoolVal(False)))
+        return z3.And(*terms)
+
+    optimizer = z3.Optimize()
+    optimizer.add(constraint(assumes))
+    for app in applications.values():
+        optimizer.add(constraint(app.charm.assumes))
+    optimizer.minimize(z3.Sum([z3.IntVal(0), *(z3.If(variable, 1, 0) for variable in variables.values())]))
+    for variable in variables.values():
+        optimizer.maximize(z3.If(variable, 1, 0))
+    result = optimizer.check()
+    if result == z3.unsat:
+        raise ValueError("Selected charms have unsatisfied model assumptions")
+    if result != z3.sat:
+        raise RuntimeError(f"Unable to select model capabilities: {optimizer.reason_unknown()}")
+    model = optimizer.model()
+    return fixed | {name for name, variable in variables.items() if z3.is_true(model.eval(variable))}
 
 
 def _active_charm_integration_for_app_int(

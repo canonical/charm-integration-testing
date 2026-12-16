@@ -9,7 +9,7 @@ import pytest
 import yaml
 import z3  # type: ignore[import-untyped]
 
-from bundle_builder_x.charm import Charm, CharmChannel, CharmEndpoint, EndpointType
+from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointType
 from bundle_builder_x.constraints import add_constraints
 from bundle_builder_x.domain import (
     Domain,
@@ -19,11 +19,39 @@ from bundle_builder_x.domain import (
     DomainModel,
     ModelRef,
 )
-from bundle_builder_x.extract import extract_solution
+from bundle_builder_x.extract import _required_capabilities, extract_solution
 from bundle_builder_x.juju_version import JujuVersion
 
 _JUJU = JujuVersion(major=3, minor=6, patch=0)
 _LOGGER = logging.getLogger("test_extract")
+
+
+def test_required_capabilities_handles_many_mandatory_features() -> None:
+    features = frozenset(f"capability-{i}" for i in range(32))
+    assumes = CharmAssumesEntry(all_of=frozenset(CharmAssumesEntry(feature=feature) for feature in features))
+
+    assert _required_capabilities({}, features, _JUJU, assumes, "machine") == features
+
+
+def test_required_capabilities_rejects_unsatisfied_assumptions() -> None:
+    with pytest.raises(ValueError, match="unsatisfied model assumptions"):
+        _required_capabilities({}, frozenset(), _JUJU, CharmAssumesEntry(feature="s3-api"), "machine")
+
+
+def test_required_capabilities_minimizes_overlapping_alternatives() -> None:
+    def feature(name: str) -> CharmAssumesEntry:
+        return CharmAssumesEntry(feature=name)
+
+    assumes = CharmAssumesEntry(
+        all_of=frozenset(
+            {
+                CharmAssumesEntry(any_of=frozenset({feature("a"), feature("b")})),
+                CharmAssumesEntry(any_of=frozenset({feature("b"), feature("c")})),
+            }
+        )
+    )
+
+    assert _required_capabilities({}, frozenset({"a", "b", "c"}), _JUJU, assumes, "machine") == {"b"}
 
 
 def _make_domain(models: dict[ModelRef, DomainModel]) -> Domain:
