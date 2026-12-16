@@ -48,10 +48,12 @@ flowchart LR
 - Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner
   transforms Spec into Plan; neither inherits the other or uses a shared base to juggle optional
   and required fields. Small identical semantic value types and validators may be shared.
-- The composer translates the provisioner's typed recipes into explicit per-model builder inputs
-  such as `arch`, `k8s`, `lxd`, `openstack`, and `s3`, and supplies the selected model `platform`
-  and `juju` version. It validates selected provisioning with the provisioner-owned model. The
-  provisioner does not own a builder feature vocabulary.
+- The composer translates the provisioner's typed recipes into per-model builder offers: typed
+  `arch` and `juju`, plus presence-only `features` such as `k8s-api` and `s3-api`. It passes
+  suite requirements as model `assumes` alongside charm assumptions; they are not added to charm
+  metadata. The builder returns the selected features and bundle, not a second list of requirements.
+  The composer validates selected provisioning with the provisioner-owned model. The provisioner
+  does not own the builder feature vocabulary.
   Suite planning and composition live outside `charm_integration_testing/test_suite/fixtures`. The
   independently usable provisioner imports the suite-owned connection model, but not suite planning
   or pytest.
@@ -64,6 +66,19 @@ flowchart LR
 - The bundle is authoritative for deployment facts; charm revisions and configuration are not
   duplicated in an envelope. Scheduler and executor selection, catalogue provenance, and attempt
   and batch bookkeeping are orchestration records, not a third planning schema.
+
+The builder treats capabilities independently. A selected `k8s-api` produces a Kubernetes bundle;
+otherwise it produces a machine bundle. Catalogue recipes select the offered model environment,
+so no new public platform field is needed. The composer must retain explicit requests and
+infrastructure prerequisites even when no charm assumes them. The builder's selected features
+alone do not prove that other recipe services are unnecessary.
+
+In the future, a recipe could offer installable Kubernetes or Juju versions, and a builder could
+select a concrete version satisfying both suite and charm constraints. A versioned `k8s-api`
+fact would need defined presence and comparison semantics; a list of installable versions is a
+set of alternatives, not a claim that all are installed. This is not implemented: API features
+currently indicate presence only, and the provisioner realizes a concrete recipe rather than
+choosing a version independently.
 
 ### Proposed toolchain
 

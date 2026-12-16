@@ -55,10 +55,14 @@ executors:
     backend: {type: testflinger, queue: large-amd64, template: jobs/local.yaml}
 
 environments:
-  github-local:
+  local-k8s:
     provisioning:
       arch: amd64
       k8s: {mode: local}
+      s3: {mode: local}
+  local-lxd:
+    provisioning:
+      arch: amd64
       lxd: {mode: local}
       s3: {mode: local}
   ps7-lxd:
@@ -73,14 +77,20 @@ environments:
       k8s: {mode: remote, kubeconfig: 'env:PROD_PS7_KUBECONFIG'}
 
 topologies:
-  - {executor: github-local, target: github-local}
-  - {executor: github-local, target: github-local, neighbor: github-local}
+  - {executor: github-local, target: local-k8s}
+  - {executor: github-local, target: local-lxd}
+  - {executor: github-local, target: local-k8s, neighbor: local-k8s}
+  - {executor: github-local, target: local-k8s, neighbor: local-lxd}
+  - {executor: github-local, target: local-lxd, neighbor: local-k8s}
+  - {executor: github-local, target: local-lxd, neighbor: local-lxd}
   - {executor: private-github, target: ps7-lxd, neighbor: ps7-k8s}
-  - {executor: large-local, target: github-local}
+  - {executor: large-local, target: local-k8s}
 ```
 
-The local recipe offers Kubernetes, LXD, and S3 and has no global environment cap because it creates
-per-job instances. The local GitHub executor budget of five is policy, not a physical inventory of
+The local recipes offer either Kubernetes or LXD, and both offer S3. They have no global environment
+cap because they create per-job instances. This separation is catalogue configuration, not a
+general rule that API capabilities are mutually exclusive. Provisioning a service's own
+prerequisites is the provisioner's responsibility. The local GitHub executor budget of five is policy, not a physical inventory of
 five runners. A GitHub executor's workflow, ref, and runner profile are part of its configured
 recipe. These are proposed configurations, not existing executor implementations.
 
