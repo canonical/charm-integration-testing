@@ -3,6 +3,7 @@
 
 """Tests for charm reporting and the Test Observer transport boundary."""
 
+import argparse
 import json
 import logging
 import threading
@@ -16,6 +17,7 @@ from urllib3.connection import HTTPConnection
 from urllib3.exceptions import NewConnectionError
 from urllib3.util.retry import Retry
 
+import charm_test_reporter.cli as cli
 from charm_test_reporter import Link, ReportContext, Reporter, ReportError, build_default_retries
 from charm_test_reporter import TestObserverClient as ObserverClient
 from charm_test_reporter import TestObserverQueryError as ObserverQueryError
@@ -258,6 +260,29 @@ def test_resume_without_ci_link_rejects_execution_with_link(context: ReportConte
     with pytest.raises(ReportError, match="CI link does not match"):
         Reporter(transport).report(context, b"<x/>", execution_id=42)
     assert all(method != "PATCH" and not path.endswith("/junit") for method, path, _, _ in transport.calls)
+
+
+@pytest.mark.parametrize("operation", ["create", "resume"])
+def test_report_without_ci_link_accepts_explicit_null(context: ReportContext, operation: str) -> None:
+    transport = FakeTransport(existing=request(context) if operation == "resume" else None)
+    result = Reporter(transport).report(context, b"<x/>", execution_id=42 if operation == "resume" else None)
+    assert result.execution_id == 42
+    assert transport.calls[-1][2] == {"status": "COMPLETED"}
+
+
+def test_missing_ci_link_in_execution_response_fails_closed(context: ReportContext) -> None:
+    class MissingLinkTransport(FakeTransport):
+        def request(self, method: str, path: str, body: bytes | None = None, content_type: str = "") -> Any:
+            response = super().request(method, path, body, content_type)
+            if method == "GET" and path == "/v1/test-executions/42":
+                del response["ci_link"]
+            return response
+
+    transport = MissingLinkTransport()
+    with pytest.raises(ReportError, match="CI link does not match") as error:
+        Reporter(transport).report(context, b"<x/>")
+    assert error.value.stage == "verify execution"
+    assert all(not path.endswith("/junit") for _, path, _, _ in transport.calls)
 
 
 @pytest.mark.parametrize("ci_link", ["https://CI.example", "https://ci.example/a/../b", "https://ci.example/café"])
@@ -675,6 +700,25 @@ def test_link_urls_allow_query_and_fragment(context: ReportContext) -> None:
     transport = FakeTransport()
     Reporter(transport).report(context, b"<x/>", links=(Link("Logs", "https://logs.example/run?x=1#results"),))
     assert transport.links == [{"label": "Logs", "url": "https://logs.example/run?x=1#results"}]
+
+
+def test_cli_dispatches_selected_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--api-url")
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("other")
+    calls: list[tuple[str, str]] = []
+
+    def handler(args: argparse.Namespace, token: str) -> int:
+        calls.append((args.api_url, token))
+        return 7
+
+    command.set_defaults(handler=handler)
+    monkeypatch.setattr(cli, "_parser", lambda: parser)
+    monkeypatch.setenv("TEST_OBSERVER_TOKEN", "test-token")
+
+    assert main(["--api-url", "https://to.example", "other"]) == 7
+    assert calls == [("https://to.example", "test-token")]
 
 
 def test_cli_resume_displays_warnings(

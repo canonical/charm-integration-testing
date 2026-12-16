@@ -6,6 +6,7 @@
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -31,7 +32,15 @@ def _parser() -> argparse.ArgumentParser:
     report.add_argument("--junit", type=Path, required=True)
     report.add_argument("--execution-id", type=int, help="resume an existing execution")
     report.add_argument("--link", type=_pair, action="append", default=[], metavar="LABEL=URL")
+    report.set_defaults(handler=_report)
     return parser
+
+
+def _show_warnings(warnings: tuple[str, ...], truncated: int) -> None:
+    for warning in warnings:
+        print(f"Test Observer warning: {warning}", file=sys.stderr)
+    if truncated:
+        print(f"Test Observer truncated {truncated} field(s)", file=sys.stderr)
 
 
 def _report(args: argparse.Namespace, token: str) -> int:
@@ -43,19 +52,13 @@ def _report(args: argparse.Namespace, token: str) -> int:
                 context, junit, links=tuple(Link(*link) for link in args.link), execution_id=args.execution_id
             )
     except ReportError as exc:
-        for warning in exc.warnings:
-            print(f"Test Observer warning: {warning}", file=sys.stderr)
-        if exc.truncated:
-            print(f"Test Observer truncated {exc.truncated} field(s)", file=sys.stderr)
+        _show_warnings(exc.warnings, exc.truncated)
         print(f"charm-test-reporter: {exc}", file=sys.stderr)
         return 1
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"charm-test-reporter: {exc}", file=sys.stderr)
         return 1
-    for warning in result.warnings:
-        print(f"Test Observer warning: {warning}", file=sys.stderr)
-    if result.truncated:
-        print(f"Test Observer truncated {result.truncated} field(s)", file=sys.stderr)
+    _show_warnings(result.warnings, result.truncated)
     print(result.execution_id)
     return 0
 
@@ -67,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     token = os.environ.get("TEST_OBSERVER_TOKEN")
     if not args.api_url or not token:
         parser.error("--api-url (or TEST_OBSERVER_API) and TEST_OBSERVER_TOKEN are required")
-    return _report(args, token)
+    handler: Callable[[argparse.Namespace, str], int] = args.handler
+    return handler(args, token)
 
 
 if __name__ == "__main__":
