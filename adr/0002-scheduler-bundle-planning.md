@@ -63,7 +63,7 @@ infrastructure may provide connections and skip provisioning. Neither plan nor r
 secret contents. Workers obtain secrets from their environment or private references; secrets do not
 enter Temporal history or public artifacts.
 
-Pin each domain's implementation and inputs in its own plan: resolve mutable source references to
+Execution must use pinned implementations and inputs: resolve mutable source references to
 immutable commits or digests and verify the exact code and artifacts. Orchestration records the exact
 topology tuple rather than its list index, the catalogue-snapshot digest, and the versions of
 catalogue and shared contract inputs. Persist the accepted suite and provisioning plans without
