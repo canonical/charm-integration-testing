@@ -34,8 +34,8 @@ imports from this repository.
   `<testsuite><properties>` with no intermediate `CharmTestIdentity` model. A CIT-owned adapter
   uses the same codec before dispatch.
 - **Single-ref CLI boundary.** `test-scheduler` imports nothing from this repository and invokes
-  commands via `mise` in its selected checkout; authoritative execution requires verification of
-  the exact suite commit.
+  commands via `mise` in its selected checkout, verifying its exact suite commit. Other callers
+  can use pinned distributions.
 - **Separation of spec, environment, and plan.** A spec records unresolved intent, a plan records
   resolved work, and runtime connections are separate from both.
 - **Token-derived provenance and shared triage.** Role comes from `GET /v1/applications/me`, not a
@@ -198,8 +198,9 @@ provisioning emits connections separately from both documents. The caller record
 pinned implementation artifacts outside the plan. The reporter transports metadata without
 interpreting the spec or plan. Planning and provisioning are separate from reporting; existing
 CLI compatibility remains. Authoritative recorded-bundle execution requires
-[#1418](https://github.com/canonical/charm-integration-testing/issues/1418) and exact suite commit
-verification.
+[#1418](https://github.com/canonical/charm-integration-testing/issues/1418) and caller or executor
+verification of pinned implementation and dependency artifact identities, including the exact suite
+commit for checkout-based execution.
 
 Each suite attempt has its own identity, results, artifacts, and rerun, even when jobs are batched.
 Workers provide per-attempt evidence; [ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469)
