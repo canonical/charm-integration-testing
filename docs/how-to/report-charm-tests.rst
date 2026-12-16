@@ -31,10 +31,9 @@ Python callers can use the same context and separate JUnit bytes:
        result = reporter.report(context, junit_bytes, links=(Link("CI", ci_url),))
    print(result.execution_id, result.warnings, result.truncated)
 
-``report`` starts or resumes, uploads and finalizes in one operation. The
-package also exports ``TestObserverClient`` for historical revision lookups.
-Clients support configurable GET retries; writes, including connection errors,
-are never automatically retried. Redirects are rejected.
+``report`` starts or resumes, uploads and finalizes in one operation.
+The client supports configurable GET retries; writes, including connection
+errors, are never automatically retried. Redirects are rejected.
 HTTP failures include bounded, sanitized JSON diagnostics where safe; encoded
 or otherwise unsafe details may be withheld.
 
