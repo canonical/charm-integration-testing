@@ -60,12 +60,13 @@ strings of at most 200 characters; TO merges values and removes duplicates.
 
 Environment values and origin use alphanumeric-first ASCII tokens containing
 letters, digits, ``.``, ``_``, ``/`` or ``-``; environment keys omit ``/``.
+The Juju descriptor and base series use the value alphabet; the base OS uses
+the key alphabet and cannot be ``source`` or ``juju``.
 Whitespace and colons cannot be escaped into these tokens. Reserve environment
 keys ``source``, ``juju`` and the base OS when supplied, avoiding duplicate tokens.
 
-Charm and architecture use the same token alphabet. Channel components and the
-base OS use the key alphabet (no ``/``); the base series and Juju descriptor use
-the token alphabet. The base OS cannot be ``source`` or ``juju``.
+Charm and architecture use the value alphabet; channel components use the key
+alphabet.
 Charm, effective version, test plan, channel track and branch are limited to
 200 characters; architecture and channel risk are limited to 100. Version and
 test plan are otherwise passed verbatim, not trimmed or tokenized.
@@ -121,7 +122,8 @@ The full example renders exactly:
 
    source:my-ci juju:3/stable ubuntu:24.04 cmr/kubernetes/lxd python:3.12
 
-For SQA, omit ``origin`` and ``environment.python``; the name is exactly:
+For SQA, omit ``origin`` and all ``environment`` entries other than
+``topology``; the name is exactly:
 
 .. code-block:: text
 
