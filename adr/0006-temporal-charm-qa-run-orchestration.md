@@ -84,16 +84,21 @@ or step DSL. Standalone suite use remains available without Temporal.
 
 ### Planning and intake boundary
 
-Temporal invokes the executor-independent planner against selected provisioning definitions. The
-[scheduler planning ADR](https://github.com/canonical/charm-integration-testing/pull/1489) describes
-candidate selection and the resulting suite and provisioning plans.
+Temporal invokes the executor-independent planner with `suite-spec.yaml` and
+`provisioning-spec.yaml`; it produces `plan/suite.yaml` and `plan/provisioning.yaml` together. The
+provisioner consumes the provisioning plan and emits `environment.yaml` connections for the suite to
+use with its plan. The
+[scheduler planning ADR](https://github.com/canonical/charm-integration-testing/pull/1489) defines
+these outputs; `plan/` is an artifact directory, not a combined execution contract. Bundles remain
+the authority for deployment facts.
 
-Persist the unresolved spec, immutable suite commit, topology/catalogue snapshot, accepted
-per-attempt plans and artifact digests before dispatch. Store sensitive snapshots outside Temporal
-history, retaining protected references and digests. Recover an accepted plan after a retry rather
-than silently resolving it again. Planning need not hold a reservation, but admission and execution
-must verify the allocation still satisfies its assumptions; stale configurations fail closed for an
-explicit replan or new attempt.
+Persist the unresolved specs and both accepted outputs per attempt before dispatch. Separately
+persist orchestration bookkeeping: the topology/catalogue snapshot, immutable suite commit, artifact
+digests, batch membership and admission, operation and resource state. Store sensitive snapshots
+outside Temporal history, retaining protected references and digests. Recover the same two outputs
+after a retry rather than silently resolving them again. Planning need not hold a reservation, but
+admission and execution must verify the allocation still satisfies its assumptions; stale
+configurations fail closed for an explicit replan or new attempt.
 
 Busy compatible capacity means wait, not unschedulable; preserve priority and age. Candidate
 rejection is not a failed test. Distinguish invalid inputs, retryable failures and exhausted
@@ -132,12 +137,13 @@ execution order. The safe baseline is serial attempts with verified cleanup; par
 require demonstrated isolation of Juju homes, clouds, controllers, files, logging, tools and
 workloads on that backend. No existing GitHub or Testflinger template is assumed to provide it.
 
-Each member retains its own plan, results, diagnostics, finalization and rerun identity. A failed
-member does not automatically fail its siblings. Track started, unstarted, completed and uncertain
-members separately. Stop or skip a member only with executor acknowledgement; if the backend can
-cancel only a whole job, reconcile every affected member. Release an unstarted member's claim only
-when it cannot start. Release a member's environment claims only after its resources are confirmed
-clean, and the executor permit only after the job safely ends and is cleaned up.
+Each member retains its own suite and provisioning plans, results, diagnostics, finalization and
+rerun identity. A failed member does not automatically fail its siblings. Track started, unstarted,
+completed and uncertain members separately. Stop or skip a member only with executor
+acknowledgement; if the backend can cancel only a whole job, reconcile every affected member.
+Release an unstarted member's claim only when it cannot start. Release a member's environment claims
+only after its resources are confirmed clean, and the executor permit only after the job safely ends
+and is cleaned up.
 
 ### Failures, retries and finalization
 
