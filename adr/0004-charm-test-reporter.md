@@ -89,7 +89,8 @@ test_observer_client  <-  charm_test_reporter  <-  charm_integration_testing
 - `test_observer_client/` moves out of `charm_integration_testing` into its own uv workspace
   package. It adds the write endpoints (`PUT /v1/test-executions/start-test`,
   `PATCH /v1/test-executions/{id}`, `POST /v1/test-executions/{id}/junit`, events, links, reruns,
-  and `GET /v1/applications/me`) and retries only idempotent requests.
+  and `GET /v1/applications/me`). Only idempotent operations are retried; eligibility is
+  operation-aware, so an uncertain `start-test` without `ci_link` must not be retried.
 - `charm_test_reporter/` provides generic reporting context, extras, JUnit upload, links, events,
   and lifecycle operations. It does not import, invoke, parse, or validate CIT's `RunSpec`.
 - `charm_integration_testing/` depends on `charm_test_reporter` and `test_observer_client`. It owns
@@ -191,19 +192,21 @@ non-`integration/`, or unparseable executions without
 ### Planning and orchestration boundary
 
 A spec is unresolved input; a suite plan is resolved output. CIT owns their schemas and emits
-`charm_qa:spec:*` from the original spec. The reporter transports this metadata without interpreting
-either document. Planning and provisioning are separate from reporting; existing CLI compatibility
-remains. Authoritative recorded-bundle execution requires
+`charm_qa:spec:*` from the original spec. The suite also owns the runtime connection schema;
+provisioning emits connections separately from both documents. The reporter transports metadata
+without interpreting the spec or plan. Planning and provisioning are separate from reporting;
+existing CLI compatibility remains. Authoritative recorded-bundle execution requires
 [#1418](https://github.com/canonical/charm-integration-testing/issues/1418) and exact suite commit
 verification.
 
 Each suite attempt has its own identity, results, artifacts, and rerun, even when jobs are batched.
 Workers provide per-attempt evidence; [ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469)
 owns managed single-writer TO finalization, reruns, and reconciliation. The evidence identifies
-the batch, job, attempt, catalogue revision, directed tuple, and plan, code, and artifact digests;
-it excludes private connections and secret contents. Exact reporting and status mechanics remain
-to be designed and verified. Direct maintainer CI can report without Temporal when it is the sole
-writer. Scheduling and provisioning are covered by
+the batch, job, attempt, catalogue revision, directed tuple, and plan, code, and artifact digests.
+Callers and workers must keep private connections and secret contents out of TO extras, workflow
+history, and public artifacts. A reporting outage must not retain capacity after cleanup. Exact
+reporting and status mechanics remain to be designed and verified. Direct maintainer CI can report
+without Temporal when it is the sole writer. Scheduling and provisioning are covered by
 [ADRs 0001 and 0002](https://github.com/canonical/charm-integration-testing/pull/1489) and
 [ADR 0005](https://github.com/canonical/charm-integration-testing/pull/1488).
 
@@ -249,6 +252,7 @@ commands:
              unclaimed; prints execution id
   report     upload --junit FILE(s), attach links, and mark COMPLETED; starts
              an execution first when --execution-id is not given
+             --fail-on-test-failure returns 1 if TO derives FAILED
   event      append a status event to an execution (--execution-id)
   upload     upload --junit FILE(s) to an execution (--execution-id)
   link       add deduplicated links to an execution (--execution-id)
@@ -304,7 +308,9 @@ Inputs and producer workflows:
   projected TO v1 columns but differ in their unresolved fields. After `start-test`, the reporter
   verifies the returned execution's artefact,
   environment, test plan, and identity extras match the request and exits 2 on mismatch. The exact
-  identity-extra selection and canonicalization are not yet designed.
+  identity-extra selection and canonicalization are not yet designed and must be settled before
+  enabling matrix-leg reuse. Caller-supplied fragments must also distinguish CI attempts and matrix
+  legs.
 - **Upload validation.** CIT validates its own spec and compares its canonical extras with the
   execution before uploading. The reporter transports generic properties to
   `POST /v1/test-executions/{id}/junit` in merge mode; zero-testcase planning JUnits are valid.
@@ -366,8 +372,10 @@ In this sketch, the workflow no longer parses JUnit XML and the old TO actions c
    omitted `endpoint`/`role`/`interface`, input overrides on `neighbor.{arch, juju, base}`, and
    mixed `major.minor` Juju controller versions.
 1. **TO auth, UI, and review scoping.** Scoped application tokens / OIDC, default UI filtering of
-   `source:` environments, excluding `source:` environments from artefact approval reviews, and
-   defining the authoritative SQA application list in TO rather than in `charm-test-reporter`.
+   `source:` environments, and defining the authoritative SQA application list in TO rather than
+   in `charm-test-reporter`. Excluding external environments from artefact approval and protecting
+   official results from unauthorized writes are prerequisites for external rollout
+   ([ADR 0003](https://github.com/canonical/charm-integration-testing/pull/1490)).
 
 ## Consequences
 
