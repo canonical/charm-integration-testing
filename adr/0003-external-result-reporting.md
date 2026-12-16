@@ -167,9 +167,9 @@ the existing SQA projection must remain byte-identical:
    `charm_qa:test_suite` and `charm_qa:spec:*` from `pytest --spec`
    ([CIT ADR 0004](https://github.com/canonical/charm-integration-testing/pull/1458)), and report
    `charm-testing.yaml` through `charm-test-reporter --expect-role sqa`.
-1. Update `test-scheduler` to invoke `mise` tasks in its cloned CIT `main` checkout with zero Python
-   imports from CIT ([ADR 0002](https://github.com/canonical/charm-integration-testing/pull/1489)), and delete `source:` and
-   non-`integration/` reruns before candidate matching.
+1. Update `test-scheduler` to invoke CIT-owned codec entrypoints through `mise` in the verified,
+   pinned CIT checkout, with zero Python imports from CIT. Delete `source:` and non-`integration/`
+   reruns before candidate matching ([ADR 0002](https://github.com/canonical/charm-integration-testing/pull/1489)).
 1. Before external rollout, change TO so that environments whose name starts with `source:` are
    excluded from artefact-approval review requirements and the approval predicate. TO must also
    protect official executions and approval decisions from unauthorized writes; the prefix alone
