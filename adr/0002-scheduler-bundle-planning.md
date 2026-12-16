@@ -48,10 +48,13 @@ flowchart LR
 - Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner
   transforms Spec into Plan; neither inherits the other or uses a shared base to juggle optional
   and required fields. Small identical semantic value types and validators may be shared.
-- The composer calls the pure domain planners and the provisioner's pure same-model capability
-  projection, then validates selected provisioning with the provisioner-owned model. Suite planning
-  and composition live outside `charm_integration_testing/test_suite/fixtures`. The independently
-  usable provisioner imports the suite-owned connection model, but not suite planning or pytest.
+- The composer translates the provisioner's typed recipes into explicit per-model builder inputs
+  such as `arch`, `k8s`, `lxd`, `openstack`, and `s3`, and supplies the selected model `platform`
+  and `juju` version. It validates selected provisioning with the provisioner-owned model. The
+  provisioner does not own a builder feature vocabulary.
+  Suite planning and composition live outside `charm_integration_testing/test_suite/fixtures`. The
+  independently usable provisioner imports the suite-owned connection model, but not suite planning
+  or pytest.
 - Planning has no provisioning side effects, `describe/offers` step, applicability evaluation, or
   test execution. It removes only roles or services proven `UNUSED` and retains the union of
   charm-derived requirements, explicit service requests, and backend/executor, provisioner, and

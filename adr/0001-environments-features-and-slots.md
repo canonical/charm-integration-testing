@@ -24,10 +24,10 @@ Use one versioned `catalogue.yaml` with three sections:
   tuples. Omitting `neighbor` means a single-model run. There are no pools, profiles, named slots,
   numbered slots, or wildcard matches.
 
-Ownership follows those boundaries: the provisioner owns nested provisioning recipes and their
-capability projection; the suite planner owns deployment requirements; backend adapters own executor
-fields; the scheduler owns composite references, the exact topology allowlist, and admission.
-Capabilities are not duplicated as topology flags.
+Ownership follows those boundaries: the environment provisioner owns validated nested provisioning
+recipes; the planner translates recipe fields to explicit builder inputs and owns deployment
+requirements; backend adapters own executor fields; the scheduler owns composite references, the
+exact topology allowlist, and admission. Capabilities are not duplicated as topology flags.
 
 The following `catalogue.yaml` is representative, not an implemented schema. Its version denotes
 schema compatibility, not a package version or reproducibility. Recipes are inline; there is no
