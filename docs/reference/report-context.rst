@@ -69,7 +69,7 @@ Charm and architecture use the value alphabet; channel components use the key
 alphabet.
 Charm, effective version, test plan, channel track and branch are limited to
 200 characters; architecture and channel risk are limited to 100. Version and
-test plan are otherwise passed verbatim, not trimmed or tokenized.
+test plan are otherwise passed verbatim, not trimmed or split into tokens.
 
 Python and YAML
 ---------------
@@ -79,17 +79,18 @@ For checkout setup and schema test commands, see the
 
 Construct ``ReportContext(...)`` or use ``ReportContext.model_validate(mapping)``
 for strict Python validation.
-``ReportContext.from_yaml(text)`` loads exactly one YAML document using PyYAML's
+``ReportContext.from_yaml(text)`` loads exactly one YAML document using the ``PyYAML``
 safe loader and then validates it. Unknown fields, unsupported versions,
 non-string or duplicate mapping keys (including conflicting merge keys), and
 multiple documents are rejected. YAML syntax/constructor errors raise
 ``yaml.YAMLError``; schema errors raise ``pydantic.ValidationError``.
 
-PyYAML uses YAML 1.1 scalar resolution: quote string values such as ``on``,
+``PyYAML`` uses YAML 1.1 scalar resolution: quote string values such as ``on``,
 ``yes`` and numeric-looking strings. No custom scalar parser or coercion is
-applied. Multiline metadata strings are preserved within the 200-character
-limit; multiline token values are rejected, including a block scalar's final
-newline. Omitted/null ``version`` remains ``None`` in the model;
+applied. Metadata strings spanning multiple lines are preserved within the
+200-character limit; token values spanning multiple lines are rejected,
+including the final newline of a block scalar. Omitted/null ``version`` remains
+``None`` in the model;
 ``effective_version`` supplies the revision string without rewriting input, and
 ``environment_name`` renders the grouping described below.
 ``track``, ``execution_stage`` and ``branch`` expose channel components.
