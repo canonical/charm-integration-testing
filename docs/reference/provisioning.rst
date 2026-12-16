@@ -14,8 +14,10 @@ Recipes
 -------
 
 ``EnvironmentRecipe`` validates a catalogue environment's nested
-``provisioning`` mapping. Executor selection, environment identity, capacity,
-and topology remain scheduler-owned and are not recipe fields.
+``provisioning`` mapping. Catalogue executor selection, environment identity,
+capacity, and topology are not recipe fields. The proposed suite calling
+contract supplies runtime environment names and ``--target-environment`` /
+``--neighbor-environment`` bindings; these are not provisioning-model fields.
 
 ``Provisioning`` validates both offered and selected ``provisioning.yaml``
 documents using the same schema:
