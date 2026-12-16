@@ -80,6 +80,9 @@ The example is a multi-model run. A single-model run omits `--neighbor-environme
 includes a neighbor application. The scheduler passes bindings for scheduled runs; an unmanaged
 caller passes them directly. The suite validates all required bindings and rejects unknown names
 before infrastructure mutation; it does not select an environment or consult the catalogue.
+Cross-controller roles cannot bind the same context. Different names or reference strings do not
+establish distinct controllers: before mutation, the runner must resolve actual controller
+identities and reject a shared controller. Pure binding validation alone cannot prove this.
 
 ### Reproducibility and runtime access
 
