@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, field_validator, model_validator
 
 Token = Annotated[str, StringConstraints(strict=True, min_length=1, pattern=r"^\S+$")]
 Reference = Annotated[str, StringConstraints(strict=True, min_length=1)]
@@ -29,12 +29,27 @@ class CharmSpec(BaseModel):
     endpoint: Token | None = None
     arch: Token | None = None
     juju: Token | None = None
-    k8s_api: StrictBool | None = Field(default=None, alias="k8s-api")
-    lxd_api: StrictBool | None = Field(default=None, alias="lxd-api")
-    o7k_api: StrictBool | None = Field(default=None, alias="o7k-api")
-    s3_api: StrictBool | None = Field(default=None, alias="s3-api")
+    assumes: list[JsonValue] = Field(default_factory=list)
     local_charm: Reference | None = None
     local_resources: dict[Token, Reference] = Field(default_factory=dict)
+
+    @field_validator("assumes")
+    @classmethod
+    def _check_assumes(cls, entries: list[JsonValue]) -> list[JsonValue]:
+        def check(entry: JsonValue) -> None:
+            if isinstance(entry, str) and entry.strip():
+                return
+            if isinstance(entry, dict) and len(entry) == 1:
+                key, children = next(iter(entry.items()))
+                if key in ("all-of", "any-of") and isinstance(children, list) and children:
+                    for child in children:
+                        check(child)
+                    return
+            raise ValueError(f"Invalid assumes entry: {entry!r}")
+
+        for entry in entries:
+            check(entry)
+        return entries
 
     @model_validator(mode="after")
     def _check_local_resources(self) -> "CharmSpec":

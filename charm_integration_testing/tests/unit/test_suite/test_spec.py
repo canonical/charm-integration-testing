@@ -16,10 +16,11 @@ def test_single_model_keeps_neighbor_capability_requests(tmp_path: Path) -> None
 version: 1
 target:
   charm: target
-  k8s-api: true
+  assumes: [k8s-api]
 neighbor:
   charm: neighbor
-  s3-api: true
+  assumes:
+    - any-of: [s3-api, lxd-api]
 """,
         encoding="utf-8",
     )
@@ -27,10 +28,9 @@ neighbor:
     spec = Spec.from_file(path)
 
     assert spec.topology == "single-model"
-    assert spec.target.k8s_api is True
+    assert spec.target.assumes == ["k8s-api"]
     assert spec.neighbor is not None
-    assert spec.neighbor.s3_api is True
-    assert spec.model_dump(by_alias=True)["neighbor"]["s3-api"] is True
+    assert spec.neighbor.assumes == [{"any-of": ["s3-api", "lxd-api"]}]
     path.write_text(yaml.safe_dump(spec.model_dump(mode="json", by_alias=True)), encoding="utf-8")
     assert Spec.from_file(path) == spec
 
@@ -47,6 +47,8 @@ def test_cross_model_requires_neighbor(topology: str) -> None:
         {"version": 2, "target": {"charm": "target"}},
         {"version": True, "target": {"charm": "target"}},
         {"target": {"charm": "target", "s3-api": "true"}},
+        {"target": {"charm": "target", "assumes": [{"any-of": []}]}},
+        {"target": {"charm": "target", "assumes": [False]}},
         {"target": {"charm": "target", "revision": 0}},
         {"target": {"charm": "target", "local_resources": {"resource": "image"}}},
         {"target": {"charm": "target"}, "bundles": {"neighbor": "neighbor.yaml"}},
