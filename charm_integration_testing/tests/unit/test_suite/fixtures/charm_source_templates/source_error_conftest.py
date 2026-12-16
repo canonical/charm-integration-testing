@@ -66,7 +66,7 @@ def target_resolved_charm() -> SimpleNamespace:
                 )
             )
         raise UncompletableBundleError(diagnostics)
-    return SimpleNamespace(name="example", revision=1)
+    return SimpleNamespace(name="example", revision=1, source_path=None)
 
 
 class JujuStub:

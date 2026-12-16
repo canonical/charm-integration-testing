@@ -25,6 +25,12 @@ on:
           Replaces the implicit runner label.
         required: true
         type: string
+      runner_labels:
+        description: Runner labels as a JSON array. Empty selects labels from the
+          target environment.
+        required: false
+        type: string
+        default: ''
       reservation_id:
         description: Opaque scheduler reservation ID to include in the run name.
         required: false
@@ -104,16 +110,19 @@ on:
         type: choice
         options: [DEBUG, INFO, WARNING, ERROR]
         default: INFO
+      test_filter:
+        description: Optional pytest -k expression for selecting tests. Required state
+          transitions may also run.
+        required: false
+        type: string
+        default: ''
 jobs:
-  # TODO: Let the dispatcher resolve runner settings and pass them with the run plan,
-  # removing this job. See https://github.com/canonical/test-scheduler/pull/169
   determine-runner:
     name: Determine GitHub Actions runner to use for the environment
+    if: ${{ inputs.runner_labels == '' }}
     runs-on: ubuntu-24.04
     outputs:
       runner: ${{ steps.pick.outputs.runner-labels }}
-      debug-mode: ${{ steps.pick.outputs.debug-mode }}
-      pip-proxy: ${{ steps.pick.outputs.pip-proxy }}
     steps:
       - name: Clone Repo
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -126,6 +135,7 @@ jobs:
           target_environment: ${{ inputs.target_environment }}
           neighbor_environment: ${{ inputs.neighbor_environment }}
       - name: Trigger rerun on Test Observer if failure
+        # A failed lookup prevents the test job from starting.
         if: ${{ failure() && inputs.execution_id != '' && ((inputs.test_observer_environment == 'production' && vars.PROD_TEST_OBSERVER_API != '') || (inputs.test_observer_environment == 'staging' && vars.STG_TEST_OBSERVER_API != '')) }}
         uses: ./.github/actions/test-observer/trigger-rerun
         with:
@@ -135,7 +145,8 @@ jobs:
   execute-charm-test:
     name: Execute integration tests against the charms
     needs: determine-runner
-    runs-on: ${{ fromJSON(needs.determine-runner.outputs.runner) }}
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ${{ fromJSON(inputs.runner_labels || needs.determine-runner.outputs.runner) }}
     env:
       TEST_OBSERVER_API: ${{ inputs.test_observer_environment == 'production' && vars.PROD_TEST_OBSERVER_API || (inputs.test_observer_environment == 'staging' && vars.STG_TEST_OBSERVER_API || '') }}
       TEST_OBSERVER_TOKEN: ${{ inputs.test_observer_environment == 'production' && secrets.PROD_TEST_OBSERVER_TOKEN || (inputs.test_observer_environment == 'staging' && secrets.STG_TEST_OBSERVER_TOKEN || '') }}
@@ -153,16 +164,20 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Look up runner configuration
+        id: runner
+        uses: ./.github/actions/pick-runner
+        with:
+          target_environment: ${{ inputs.target_environment }}
+          neighbor_environment: ${{ inputs.neighbor_environment }}
       - name: Set up project tools
         uses: ./.github/actions/setup-mise
         with:
           groups: integration
           # Remove once 4/stable serves stable 4.1: https://github.com/canonical/charm-integration-testing/issues/1309
           juju-channel: ${{ inputs.juju_channel == '4/stable' && '4.1/edge' || inputs.juju_channel }}
-        env:
-          HTTPS_PROXY: ${{ needs.determine-runner.outputs.pip-proxy }}
       - name: Enable Debug Session
-        if: ${{ inputs.debug_sleep_after != 'none' && !cancelled() && needs.determine-runner.outputs.debug-mode == 'ssh' }}
+        if: ${{ inputs.debug_sleep_after != 'none' && !cancelled() && steps.runner.outputs.debug-mode == 'ssh' }}
         shell: bash
         env:
           SSH_IDS: ${{ inputs.debug_extra_ssh_imports }}
@@ -194,6 +209,7 @@ jobs:
           debug_extra_ssh_imports: ${{ inputs.debug_extra_ssh_imports }}
           debug_sleep_seconds: ${{ inputs.debug_sleep_seconds }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
         run: |
           echo "### Job inputs" >> $GITHUB_STEP_SUMMARY
           echo "| Input | Value |" >> $GITHUB_STEP_SUMMARY
@@ -216,6 +232,7 @@ jobs:
           echo "| \`debug_extra_ssh_imports\` | \`${debug_extra_ssh_imports}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`debug_sleep_seconds\` | \`${debug_sleep_seconds}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| \`log_level\` | \`${log_level}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`test_filter\` | \`${test_filter}\` |" >> $GITHUB_STEP_SUMMARY
       - name: Validate CMR inputs
         if: ${{ inputs.same_controller }}
         env:
@@ -293,13 +310,13 @@ jobs:
           event_name: setup_neighbor_failed
           detail: Setup of neighbor cloud failed.
       - name: Debug Setup
-        if: ${{ inputs.debug_sleep_after == 'setup' && !cancelled() && needs.determine-runner.outputs.debug-mode == 'ssh' }}
+        if: ${{ inputs.debug_sleep_after == 'setup' && !cancelled() && steps.runner.outputs.debug-mode == 'ssh' }}
         shell: bash
         env:
           DEBUG_SLEEP_SECONDS: ${{ inputs.debug_sleep_seconds }}
         run: sleep ${DEBUG_SLEEP_SECONDS}
       - name: Debug Setup
-        if: ${{ inputs.debug_sleep_after == 'setup' && !cancelled() && needs.determine-runner.outputs.debug-mode == 'tmate' }}
+        if: ${{ inputs.debug_sleep_after == 'setup' && !cancelled() && steps.runner.outputs.debug-mode == 'tmate' }}
         uses: canonical/action-tmate@main  # zizmor: ignore[unpinned-uses] no releases in the repo
       - name: Post 'test_start' event
         if: ${{ env.TEST_OBSERVER_API != '' && inputs.execution_id != '' }}
@@ -329,6 +346,7 @@ jobs:
           neighbor: ${{ inputs.neighbor }}
           platform: ${{ steps.setup_target.outputs.platform }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
           bootstrap_config: ${{ steps.setup_target.outputs.bootstrap-config }}
           bootstrap_constraints: ${{ steps.setup_target.outputs.bootstrap-constraints }}
           model_config: ${{ steps.setup_target.outputs.model-config }}
@@ -393,6 +411,7 @@ jobs:
             --log-level "${log_level}" \
             --log-dir "./test-logs" \
             --prefix "charmqa-${run_id}" \
+            -k "${test_filter}" \
             --junit-xml=junit.xml
       - name: Run charm tests
         id: run_tests
@@ -411,6 +430,7 @@ jobs:
           neighbor: ${{ inputs.neighbor }}
           platform: ${{ steps.setup_target.outputs.platform }}
           log_level: ${{ inputs.log_level }}
+          test_filter: ${{ inputs.test_filter }}
           bootstrap_config: ${{ steps.setup_target.outputs.bootstrap-config }}
           bootstrap_constraints: ${{ steps.setup_target.outputs.bootstrap-constraints }}
           model_config: ${{ steps.setup_target.outputs.model-config }}
@@ -451,6 +471,7 @@ jobs:
             --log-level "${log_level}" \
             --log-dir "./test-logs" \
             --prefix "charmqa-${{ github.run_id }}" \
+            -k "${test_filter}" \
             --junit-xml=junit.xml
       - name: Post 'test_end' event
         if: ${{ env.TEST_OBSERVER_API != '' && inputs.execution_id != '' }}
@@ -543,13 +564,13 @@ jobs:
           event_name: log_collection_finished
           detail: Log collection has completed.
       - name: Debug Post Log Collection
-        if: ${{ inputs.debug_sleep_after == 'log_collection' && !cancelled() && needs.determine-runner.outputs.debug-mode == 'ssh' }}
+        if: ${{ inputs.debug_sleep_after == 'log_collection' && !cancelled() && steps.runner.outputs.debug-mode == 'ssh' }}
         shell: bash
         env:
           DEBUG_SLEEP_SECONDS: ${{ inputs.debug_sleep_seconds }}
         run: sleep ${DEBUG_SLEEP_SECONDS}
       - name: Debug Post Log Collection
-        if: ${{ inputs.debug_sleep_after == 'log_collection' && !cancelled() && needs.determine-runner.outputs.debug-mode == 'tmate' }}
+        if: ${{ inputs.debug_sleep_after == 'log_collection' && !cancelled() && steps.runner.outputs.debug-mode == 'tmate' }}
         uses: canonical/action-tmate@main  # zizmor: ignore[unpinned-uses] no releases in the repo
       - name: Post links to Test Observer
         if: ${{ !cancelled() && steps.post_logs_to_swift.outcome == 'success' && env.TEST_OBSERVER_API != '' && inputs.execution_id != '' }}

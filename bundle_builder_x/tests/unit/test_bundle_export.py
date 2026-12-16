@@ -3,6 +3,9 @@
 
 """Unit tests for Bundle.export() and Solution.export_mermaid()."""
 
+from pathlib import Path
+
+import pytest
 import yaml
 
 from bundle_builder_x.bundle import (
@@ -130,18 +133,26 @@ class TestBundleExport:
         # THEN None values are excluded from options
         assert exported["applications"]["app"]["options"] == {}
 
-    def test_resources_included(self) -> None:
+    @pytest.mark.parametrize("local", [False, True])
+    def test_resources_included(self, local: bool) -> None:
         # GIVEN an application with resources
         charm = _make_charm("app")
+        if local:
+            charm.source_path = Path("/tmp/app.charm")
         bundle = _make_bundle(
-            applications={"app": Application(charm=charm, resources={"my-image": "ghcr.io/foo:latest"})},
+            applications={
+                "app": Application(charm=charm, resources={"my-image": "ghcr.io/foo:latest", "published": "7"})
+            },
         )
 
         # WHEN exporting
         exported = yaml.safe_load(bundle.export())
 
         # THEN resources appear under the resources key
-        assert exported["applications"]["app"]["resources"]["my-image"] == "ghcr.io/foo:latest"
+        assert exported["applications"]["app"]["resources"] == {
+            "my-image": "ghcr.io/foo:latest",
+            "published": "7",
+        }
 
     def test_empty_resources_omitted(self) -> None:
         # GIVEN an application with no resources

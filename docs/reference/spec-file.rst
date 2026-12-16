@@ -12,9 +12,10 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
        arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       juju: 3.6.4                # concrete Juju version or snap channel
+       features: [k8s-api, s3-api] # services available to this model
+       assumes: [s3-api]          # requirements for this model
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -68,7 +69,7 @@ Model
    * - ``platform``
      - no
      - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
+     - Legacy input used only when ``features`` is omitted.
    * - ``arch``
      - no
      - ``amd64``
@@ -76,21 +77,25 @@ Model
    * - ``juju``
      - no
      - ``3/stable``
-     - Juju snap channel for version resolution.
+     - Concrete Juju version or snap channel for version resolution.
    * - ``features``
      - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
-   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
+     - Available presence-only features. ``k8s-api`` selects a Kubernetes
+       bundle; without it the bundle is for a machine model. An empty list
+       offers no API features. For compatibility, legacy lists may instead
+       include exactly one of ``k8s-api``, ``lxd-api``, or ``o7k-api``, plus
+       one ``arch=<architecture>`` and concrete ``juju=<version>``. These
+       legacy values override the corresponding explicit fields.
+   * - ``assumes``
      - no
-     - --
-     - Boolean capabilities offered by the model. If any is set, these fields
-       replace ``features`` for charm assumption checks. Until the legacy
-       platform field is removed, it still controls bundle rendering and
-       callers must ensure it matches the offered substrate.
+     - ``[]``
+     - Model requirements evaluated alongside the selected charms' assumptions.
+       Entries can be feature names, Juju version comparisons, or nested
+       ``all-of`` and ``any-of`` lists. Versioned API features are not supported.
+       The selected features are returned on each built ``Bundle``; they are
+       not included in its Juju bundle export. Callers must also retain
+       explicit requests and provisioning prerequisites.
    * - ``controller``
      - no
      - --
@@ -107,11 +112,6 @@ Model
      - no
      - ``[]``
      - List of explicit integrations.
-
-The built model reports the capabilities required by its selected charms.
-An unset requirement does not mean the capability is forbidden, and
-undeclared charm requirements cannot be inferred. These fields are model
-metadata, not part of the Juju bundle YAML.
 
 Application
 ~~~~~~~~~~~
@@ -198,6 +198,7 @@ Validation rules
 The spec is validated on load. The following rules are enforced:
 
 - At least one model must be defined.
+- Unknown model fields are rejected.
 - Every model must have a unique, non-empty name.
 - Every model must have at least one application.
 - Application names within a model must be unique (enforced by YAML map keys).
@@ -241,7 +242,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api]
        applications:
          pg:
            charm: postgresql-k8s

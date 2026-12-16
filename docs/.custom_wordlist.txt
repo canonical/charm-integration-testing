@@ -192,3 +192,5 @@ OpenRouter
 artifact
 artifacts
 untrusted
+sharding
+subdirectory

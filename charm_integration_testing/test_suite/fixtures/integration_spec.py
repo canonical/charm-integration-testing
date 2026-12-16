@@ -7,6 +7,7 @@ from typing import Literal
 import pytest
 import yaml
 from juju import JujuApplicationInfo, JujuClient, JujuIntegrationApplication, JujuModelHandle
+from utils.charm_context import LocalCharmResolver
 
 from bundle_builder_x import Charm, CharmChannel, CharmhubClient
 
@@ -190,11 +191,17 @@ def _resolve_deployed_charm(
     application: str,
     cache: dict[JujuModelHandle, dict[str, JujuApplicationInfo]],
     arch: str,
+    local_charm: LocalCharmResolver,
 ) -> Charm | None:
     if model_ref not in cache:
         cache[model_ref] = juju_client.list_applications(model=model_ref)
     info = cache[model_ref].get(application)
-    if info is None or info.channel is None:
+    if info is None:
+        return None
+    if info.is_local:
+        # Keep the compatibility revision; Juju's observed revision is in info.
+        return local_charm(model_ref, application, info)
+    if info.channel is None:
         return None
     channel = CharmChannel.model_validate(str(info.channel))
     return charmhub_client.charm_from_store(
@@ -208,6 +215,32 @@ def _resolve_deployed_charm(
     )
 
 
+@pytest.fixture(scope="session")
+def local_charm_context(
+    request: pytest.FixtureRequest,
+    target_model_ref: JujuModelHandle,
+    target_application: str,
+    target_arch: str,
+) -> LocalCharmResolver:
+    """Match live local applications to saved compatibility inputs, loading them only when needed."""
+
+    def resolve(model: JujuModelHandle, application: str, info: JujuApplicationInfo) -> Charm | None:
+        if not info.is_local or (model, application) != (target_model_ref, target_application):
+            return None
+        local: Charm | None = request.getfixturevalue("target_resolved_charm")
+        if (
+            local is not None
+            and local.source_path is not None
+            and local.name == info.charm
+            and local.ubuntu_arch == target_arch
+            and (info.base is None or info.base == local.ubuntu_version)
+        ):
+            return local
+        return None
+
+    return resolve
+
+
 @pytest.fixture
 def target_deployed_charm(
     charmhub_client: CharmhubClient,
@@ -216,9 +249,10 @@ def target_deployed_charm(
     target_application: str,
     target_arch: str,
     _applications_cache: dict[JujuModelHandle, dict[str, JujuApplicationInfo]],
+    local_charm_context: LocalCharmResolver,
 ) -> Charm | None:
     """Canonical charm metadata (with overrides merged) for whatever is actually deployed as the
-    target application, or ``None`` if the application isn't found or has no resolvable channel.
+    target application. Local targets reuse the supplied artifact's metadata.
     """
     return _resolve_deployed_charm(
         charmhub_client,
@@ -227,6 +261,7 @@ def target_deployed_charm(
         target_application,
         _applications_cache,
         target_arch,
+        local_charm_context,
     )
 
 
@@ -248,6 +283,7 @@ def neighbor_deployed_charm(
     neighbor_application: str,
     neighbor_arch: str,
     _applications_cache: dict[JujuModelHandle, dict[str, JujuApplicationInfo]],
+    local_charm_context: LocalCharmResolver,
 ) -> Charm | None:
     """Canonical charm metadata for whatever is actually deployed as the neighbor application, or
     ``None`` if the application isn't found or has no resolvable channel.
@@ -256,7 +292,13 @@ def neighbor_deployed_charm(
     """
     model_ref = neighbor_model_ref or target_model_ref
     return _resolve_deployed_charm(
-        charmhub_client, juju_client, model_ref, neighbor_application, _applications_cache, neighbor_arch
+        charmhub_client,
+        juju_client,
+        model_ref,
+        neighbor_application,
+        _applications_cache,
+        neighbor_arch,
+        local_charm_context,
     )
 
 

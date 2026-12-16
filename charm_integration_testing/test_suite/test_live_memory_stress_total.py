@@ -12,8 +12,7 @@ from juju import JujuClient, JujuModelHandle
 from kubernetes.utils.quantity import parse_quantity  # type: ignore[import-untyped]
 from kubernetes_client import KubernetesClient
 from kubernetes_client.memory_limit import temporary_memory_limit
-
-from bundle_builder_x.charm import CharmChannel
+from utils.charm_context import LocalCharmResolver, override_context
 
 from .scheduler.states import State
 
@@ -69,6 +68,7 @@ def test_live_memory_stress_total(
     memory_recovery_timeout: timedelta,
     kubernetes_client: KubernetesClient | None,
     neighbor_model_ref: JujuModelHandle | None,
+    local_charm_context: LocalCharmResolver,
 ) -> None:
     backend = juju_client.backend
     kubernetes = kubernetes_client
@@ -79,11 +79,11 @@ def test_live_memory_stress_total(
         pytest.skip("Total memory stress requires a supported memory stress tool.")
 
     info = backend.list_applications(target_model_ref)[target_application]
-    if info.channel is None or info.base is None:
+    context = override_context(target_model_ref, target_application, info, local_charm_context)
+    if context is None:
         pytest.fail("Deployed charm channel and Ubuntu base are required to resolve memory settings.")
-    settings = resource_constraints_client.get_charm_resource_constraints(
-        info.charm, CharmChannel.model_validate(str(info.channel)), info.base
-    )
+    channel, base = context
+    settings = resource_constraints_client.get_charm_resource_constraints(info.charm, channel, base)
     workers = settings.memory_exhaustion_workers or 1
     size_mb = settings.memory_exhaustion_size_mb or 2048
     memory_stress_duration = timedelta(seconds=settings.memory_exhaustion_duration_seconds or 600)

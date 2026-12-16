@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from .charm import _MODEL_FEATURE_RE, parse_model_assumes
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
@@ -26,7 +27,7 @@ def _offer_name_from_url(url: str) -> str:
 
 
 class AppSpec(BaseModel):
-    """Specification for a single application in a model."""
+    """Application inputs; local channel/revision are test compatibility context."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -34,6 +35,14 @@ class AppSpec(BaseModel):
     channel: str | None = None
     revision: int | None = None
     base: str | None = None
+    local_charm: Path | None = None
+    local_resources: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_local_resources(self) -> AppSpec:
+        if self.local_resources and self.local_charm is None:
+            raise ValueError("local_resources requires local_charm")
+        return self
 
 
 class IntegrationSpec(BaseModel):
@@ -91,17 +100,14 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True, populate_by_name=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
-    k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
-    lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
-    o7k_api: bool | None = Field(default=None, alias="o7k-api", strict=True)
-    s3_api: bool | None = Field(default=None, alias="s3-api", strict=True)
+    assumes: list[JsonValue] = Field(default_factory=list)
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -109,8 +115,16 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
+        parse_model_assumes(self.assumes)
         if self.features is None:
             return self
+        valued = {feature for feature in self.features if "=" in feature}
+        if not valued:
+            if any(not _MODEL_FEATURE_RE.fullmatch(feature) for feature in self.features):
+                raise ValueError("features must be non-empty capability names")
+            return self
+        if any(not feature.startswith(("arch=", "juju=")) for feature in valued):
+            raise ValueError("versioned capabilities are not supported")
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
@@ -122,33 +136,21 @@ class ModelSpec(BaseModel):
                 JujuVersion.parse(values[0])
         return self
 
-    def offered_features(self) -> frozenset[str] | None:
-        """Convert first-class capabilities to Juju assumption features."""
-        flags = {
-            "k8s-api": self.k8s_api,
-            "lxd-api": self.lxd_api,
-            "o7k-api": self.o7k_api,
-            "s3-api": self.s3_api,
-        }
-        if all(value is None for value in flags.values()):
-            return self.features
-        return frozenset({"juju", *(name for name, enabled in flags.items() if enabled)})
-
     @property
     def effective_platform(self) -> str:
         if self.features is None:
             return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
+        return "kubernetes" if "k8s-api" in self.features else "machine"
 
     @property
     def effective_arch(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("arch=") for feature in self.features):
             return self.arch
         return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
 
     @property
     def effective_juju(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("juju=") for feature in self.features):
             return self.juju
         return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
 

@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 from typing import cast
 
 import z3  # type: ignore[import-untyped]
@@ -29,6 +30,7 @@ from .bundle_diagnostics import (
     BundleDiagnostic,
     DiagnosticEndpoint,
     FeatureMismatchDiagnostic,
+    ModelAssumesMismatchDiagnostic,
     PeerChannelMismatchDiagnostic,
     SubordinateBaseMismatchDiagnostic,
     UnfulfilledEndpointDiagnostic,
@@ -37,17 +39,20 @@ from .bundle_diagnostics import (
     canonicalize_diagnostics,
 )
 from .candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
-from .charm import Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
+from .charm import _PLATFORM_FEATURES, Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from .charmhub import CharmhubClient
 from .constraints import add_constraints
 from .domain import (
     Domain,
+    DomainApplication,
+    DomainModel,
     ModelRef,
     add_charm_to_domain,
     pair_charms_in_domain,
 )
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
+from .local_charm import LocalBaseNotFoundError
 from .release_errors import CharmReleaseNotFoundException
 from .snapstore import SnapstoreClient
 from .spec import SpecFile
@@ -129,6 +134,16 @@ class BundleBuilder:
     def build(self, spec: SpecFile) -> Solution:
         """Build bundles for all models defined in a spec simultaneously."""
         domain = self._domain_builder.build(spec)
+        diagnostics = []
+        for ref, model in domain.models.items():
+            available = model.features
+            if available is None:
+                available = _PLATFORM_FEATURES.get(model.platform, frozenset({"juju"}))
+            failures = model.assumes.unsatisfied_requirements(model.juju_version, available)
+            if failures:
+                diagnostics.append(ModelAssumesMismatchDiagnostic(model=ref.key, requirements=failures))
+        if diagnostics:
+            raise UnsatisfiableBundleError(diagnostics)
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots = {}
         z3_model = self._solve(domain)
@@ -795,7 +810,12 @@ class BundleBuilder:
                 counterpart_ids.add(integration.provides_charm_id)
             if integration.provides_charm_id in (root_id, target_id):
                 counterpart_ids.add(integration.requires_charm_id)
-        for charm in self._discovery.candidates(alternative, model, target.spec, required, pins, widen=widen):
+        candidates = (
+            self._local_base_variants(applications, model, required)
+            if target.spec.source_path is not None
+            else self._discovery.candidates(alternative, model, target.spec, required, pins, widen=widen)
+        )
+        for charm in candidates:
             if applications and not any(app.matches_charm(charm) for app in applications):
                 continue
             existing_ids = [root_id, *domain.charms[root_id].charms_added]
@@ -880,10 +900,40 @@ class BundleBuilder:
             widen=widen,
         )
 
+    def _local_base_variants(
+        self, applications: list[DomainApplication], model: DomainModel, required: ReleaseRequirements
+    ) -> Iterable[Charm]:
+        """Discover other runtime bases of local artifacts without consulting Charmhub."""
+        if required.base is None:
+            return
+        for app in applications:
+            if app.local_charm is None or app.base not in (None, required.base):
+                continue
+            try:
+                yield self._local_charm(app, app.local_charm, model, required.base)
+            except LocalBaseNotFoundError:
+                continue
+
+    def _local_charm(self, app: DomainApplication, charm_path: Path, model: DomainModel, base: str | None) -> Charm:
+        return self.charmhub_client.charm_from_local(
+            charm_path=charm_path,
+            charm_name=app.charm,
+            ubuntu_arch=model.arch,
+            ubuntu_version=base,
+            channel=app.channel,
+            revision=app.revision,
+            resources=app.local_resources,
+            juju_version=model.juju_version,
+            platform=model.platform,
+            features=model.features,
+        )
+
     def _get_charm_for_application(self, application: str, domain: Domain, model_ref: ModelRef) -> Charm:
         # Get the charm matching the application constraints
         model = domain.models[model_ref]
         app = model.applications[application]
+        if app.local_charm is not None:
+            return self._local_charm(app, app.local_charm, model, app.base)
         return self.charmhub_client.charm_from_store(
             charm_name=app.charm,
             ubuntu_arch=model.arch,

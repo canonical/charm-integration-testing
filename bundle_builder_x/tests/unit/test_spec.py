@@ -158,26 +158,22 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    def test_capability_flags_override_legacy_features_for_assumptions(self) -> None:
-        legacy = frozenset({"k8s-api", "s3-api", "arch=arm64", "juju=3.6.4"})
-        spec = ModelSpec.model_validate(
-            {
-                "applications": {"app": {"charm": "c"}},
-                "features": legacy,
-                "k8s-api": True,
-                "s3-api": False,
-            }
-        )
+    @pytest.mark.parametrize(
+        "services",
+        [
+            {},
+            {"features": frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"})},
+            {"features": frozenset({"k8s-api", "s3-api"}), "assumes": ["s3-api"]},
+        ],
+    )
+    def test_service_inputs_round_trip(self, services: dict[str, object]) -> None:
+        spec = ModelSpec.model_validate({"applications": {"app": {"charm": "app"}}, **services})
 
-        assert spec.offered_features() == frozenset({"juju", "k8s-api"})
-        assert spec.effective_platform == "kubernetes"
-        assert spec.effective_arch == "arm64"
-        assert spec.effective_juju == "3.6.4"
+        assert ModelSpec.model_validate(spec.model_dump()) == spec
 
-    def test_legacy_features_remain_available_when_flags_are_omitted(self) -> None:
-        features = frozenset({"o7k-api", "arch=amd64", "juju=3.6.4"})
-        spec = ModelSpec(applications={"app": AppSpec(charm="c")}, features=features)
-        assert spec.offered_features() == features
+    def test_unknown_service_property_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
+            ModelSpec.model_validate({"applications": {}, "k8s-api": True})
 
     @pytest.mark.parametrize(
         "features",
@@ -187,11 +183,17 @@ class TestModelSpec:
             {"k8s-api", "juju=3.6.4"},
             {"k8s-api", "arch=amd64", "juju=3/stable"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
+            {"k8s-api=1.31"},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+
+    @pytest.mark.parametrize("assumes", [["k8s-api >= 1.31"], [{"any-of": []}], [True], [{"unknown": ["s3-api"]}]])
+    def test_invalid_assumptions(self, assumes: list[object]) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec.model_validate({"applications": {}, "assumes": assumes})
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications

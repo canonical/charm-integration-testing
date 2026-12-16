@@ -1,10 +1,20 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+from pathlib import Path
+
 import z3  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
-from .charm import Charm, CharmChannel, CharmConfigValue, CharmResourceValue, EndpointScope, EndpointType
+from .charm import (
+    Charm,
+    CharmAssumesEntry,
+    CharmChannel,
+    CharmConfigValue,
+    CharmResourceValue,
+    EndpointScope,
+    EndpointType,
+)
 from .juju_version import JujuVersion
 
 
@@ -70,6 +80,8 @@ class DomainApplication(BaseModel):
     channel: CharmChannel | None = None
     revision: int | None = None
     base: str | None = None
+    local_charm: Path | None = None
+    local_resources: dict[str, str] = Field(default_factory=dict)
     # charm_id -> Z3 Bool mapping variable
     charm_ids: dict[int, z3.BoolRef] = Field(default_factory=dict)
     # Dedup tracking: charm IDs already added for this application
@@ -79,6 +91,8 @@ class DomainApplication(BaseModel):
         """Whether the charm satisfies this application's name and explicit selectors."""
         return (
             self.charm == charm.name
+            and self.local_charm == charm.source_path
+            and all(charm.resources.get(name) == [value] for name, value in self.local_resources.items())
             and (
                 self.channel is None
                 or (
@@ -101,6 +115,7 @@ class DomainModel(BaseModel):
     platform: str
     juju_version: JujuVersion
     features: frozenset[str] | None = None
+    assumes: CharmAssumesEntry = Field(default_factory=CharmAssumesEntry)
     admin: str = "admin"
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)

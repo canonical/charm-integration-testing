@@ -2,8 +2,11 @@
 # See LICENSE file for licensing details.
 
 import operator
+import re
+from collections.abc import Sequence
 from enum import Enum
 from functools import total_ordering
+from pathlib import Path
 from typing import Callable
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_serializer, model_validator
@@ -24,6 +27,12 @@ ASSUMES_OPS: dict[str, Callable[["JujuVersion", "JujuVersion"], bool]] = {
 # so charmhub's find API returns no results when filtering by provides=juju-info.
 JUJU_INFO_INTERFACE = "juju-info"
 _CHANNEL_RISK_ORDER = {"stable": 0, "candidate": 1, "beta": 2, "edge": 3}
+_PLATFORM_FEATURES: dict[str, frozenset[str]] = {
+    "kubernetes": frozenset({"juju", "k8s-api"}),
+    "machine": frozenset({"juju"}),
+}
+_MODEL_FEATURE_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+_MODEL_JUJU_RE = re.compile(r"^juju\s*(>=|<=|==|>|<)\s*(\S+)$")
 
 
 class CharmAssumesEntry(BaseModel):
@@ -79,6 +88,26 @@ class CharmAssumesEntry(BaseModel):
         if self.feature is not None and self.feature not in features:
             failures.append(self.describe())
         return tuple(sorted(set(failures)))
+
+
+def parse_model_assumes(entries: Sequence[object]) -> CharmAssumesEntry:
+    """Parse model requirements using charm assumes syntax."""
+
+    def parse(entry: object) -> CharmAssumesEntry:
+        if isinstance(entry, str):
+            match = _MODEL_JUJU_RE.fullmatch(entry)
+            if match:
+                return CharmAssumesEntry(op=match[1], required_version=JujuVersion.parse(match[2]))
+            if _MODEL_FEATURE_RE.fullmatch(entry):
+                return CharmAssumesEntry(feature=entry)
+        if isinstance(entry, dict) and len(entry) == 1:
+            key, children = next(iter(entry.items()))
+            if key in ("all-of", "any-of") and isinstance(children, list) and children:
+                parsed = frozenset(parse(child) for child in children)
+                return CharmAssumesEntry(all_of=parsed) if key == "all-of" else CharmAssumesEntry(any_of=parsed)
+        raise ValueError(f"Invalid model assumes entry: {entry!r}")
+
+    return CharmAssumesEntry(all_of=frozenset(parse(entry) for entry in entries))
 
 
 class EndpointType(str, Enum):
@@ -163,6 +192,7 @@ CharmResourceValue = str | None
 
 class Charm(BaseModel):
     name: str
+    source_path: Path | None = None
     channel: CharmChannel
     revision: int
     ubuntu_version: str
@@ -174,6 +204,7 @@ class Charm(BaseModel):
     configs: dict[str, list[CharmConfigValue]] = Field(default_factory=dict)
     config_defaults: dict[str, CharmConfigValue] = Field(default_factory=dict)
     resources: dict[str, list[CharmResourceValue]] = Field(default_factory=dict)
+    resource_types: dict[str, str] = Field(default_factory=dict)
     assumes: CharmAssumesEntry = Field(default_factory=CharmAssumesEntry)
     constraints: list[AnyExpr] = Field(default_factory=list)
     ha_units: PositiveInt = 3

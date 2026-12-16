@@ -416,7 +416,9 @@ Lint the target charm's source
 --------------------------------
 
 ``test_charmlint`` checks out the source revision recorded in the selected
-Charmhub charm, so source-only files are included. The default case fails on
+charm (the original artifact for a local target), so source-only files are
+included. Uncommitted source changes are not reconstructed from a local artifact.
+The default case fails on
 errors; ``test_charmlint_strict`` also fails on warnings. Both log full output.
 
 Fresh runs share the synthesized target release across bundle export, lint,
@@ -502,6 +504,25 @@ for example, ``test_build_bundle`` is skipped when starting at ``no_controller``
 The ``--juju-model-config`` file is optional. If omitted, tests create the model
 without extra configuration; if provided, pass a JSON object of string keys and values
 matching Juju model configuration options.
+
+.. _test-local-charm:
+
+Test a local charm
+------------------
+
+With ``--current-state no_bundle``, add ``--target-charm-file /path/to/charm.charm``
+to your usual suite command and supply resources with ``--target-resource NAME=VALUE``.
+Keep ``--target-charm`` set to the name in the artifact. Compatibility channel and revision
+settings follow :doc:`use-bundle-builder-x`.
+
+The refresh cycle compares against a compatible published release, using its
+published resources, then restores the local artifact and resources. Choose the
+release with ``--target-downgrade-revision``; without a compatible release, the
+cycle is skipped.
+
+To resume, pass ``--target-bundle`` and the appropriate ``--current-state``.
+Keep the bundle, its ``.local-charm.json`` sidecar, charm and file resources in place.
+The charm must match the saved ``SHA-256``; regenerate bundles saved without a digest.
 
 Moderate CPU pressure
 ---------------------
