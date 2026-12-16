@@ -34,13 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the reporter CLI."""
-    parser = _parser()
-    args = parser.parse_args(argv)
-    token = os.environ.get("TEST_OBSERVER_TOKEN")
-    if not args.api_url or not token:
-        parser.error("--api-url (or TEST_OBSERVER_API) and TEST_OBSERVER_TOKEN are required")
+def _report(args: argparse.Namespace, token: str) -> int:
     try:
         context = ReportContext.from_yaml(args.context.read_text(encoding="utf-8"))
         junit = args.junit.read_bytes()
@@ -64,6 +58,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Test Observer truncated {result.truncated} field(s)", file=sys.stderr)
     print(result.execution_id)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the reporter CLI."""
+    parser = _parser()
+    args = parser.parse_args(argv)
+    token = os.environ.get("TEST_OBSERVER_TOKEN")
+    if not args.api_url or not token:
+        parser.error("--api-url (or TEST_OBSERVER_API) and TEST_OBSERVER_TOKEN are required")
+    return _report(args, token)
 
 
 if __name__ == "__main__":
