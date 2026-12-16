@@ -4,7 +4,7 @@
 """Standalone charm test reporting."""
 
 from .client import TestObserverClient, TestObserverClientError, TestObserverQueryError, build_default_retries
-from .context import ReportContext
+from .context import ReportContext, decode_environment, decode_test_plan
 from .models import Link, ReportError, ReportResult
 from .reporter import Reporter
 
@@ -18,4 +18,6 @@ __all__ = [
     "TestObserverClientError",
     "TestObserverQueryError",
     "build_default_retries",
+    "decode_environment",
+    "decode_test_plan",
 ]
