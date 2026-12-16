@@ -52,7 +52,7 @@ imports from this repository.
 1. **Publish the composite actions.** GitHub-only, untestable, and callers repeat target fields.
 1. **Import `charm_integration_testing` inside `charm_test_reporter` or `test-scheduler`.** Pulls
    Juju, Kubernetes, and S3 dependencies into unit-test reporting or splits the scheduler boundary
-   across a pinned package ref and a cloned `main` checkout.
+   across a pinned package ref and a selected checkout.
 1. **Introduce an intermediate `CharmTestIdentity` wrapper model.** Adds a third schema
    (`charm_qa:identity:*`), `pytest --identity`, and stream-conversion glue alongside `RunSpec`
    and TO `execution_metadata`.
@@ -191,11 +191,13 @@ non-`integration/`, or unparseable executions without
 
 ### Planning and orchestration boundary
 
-A spec is unresolved input; a suite plan is resolved output. CIT owns their schemas and emits
-`charm_qa:spec:*` from the original spec. The suite also owns the runtime connection schema;
-provisioning emits connections separately from both documents. The reporter transports metadata
-without interpreting the spec or plan. Planning and provisioning are separate from reporting;
-existing CLI compatibility remains. Authoritative recorded-bundle execution requires
+A suite `spec.yaml` is unresolved input; a suite `plan.yaml` is resolved output. They are separate
+suite-owned Pydantic contracts with an explicit transformation. CIT emits `charm_qa:spec:*` from
+the original spec. The suite also owns the runtime `environment.yaml` connection schema;
+provisioning emits connections separately from both documents. The caller records and verifies
+pinned implementation artifacts outside the plan. The reporter transports metadata without
+interpreting the spec or plan. Planning and provisioning are separate from reporting; existing
+CLI compatibility remains. Authoritative recorded-bundle execution requires
 [#1418](https://github.com/canonical/charm-integration-testing/issues/1418) and exact suite commit
 verification.
 
@@ -357,7 +359,8 @@ In this sketch, the workflow no longer parses JUnit XML and the old TO actions c
    refs in JUnit / TO execution metadata is deferred.
 1. **Partial / half-locked specs.** Allowing unlocked `--spec` to preserve caller-supplied plan
    fields while resolving only omitted ones; v1 accepts either a fresh `RunSpec` or a complete
-   `--locked` `LockedRunSpec`.
+   `--locked` `LockedRunSpec`. This suite CLI compatibility does not define the standalone plan
+   schema.
 1. **TO v2 column-to-prop migration and execution-level attachment rules.** Duplicating TO v1
    columns (`charm`, `channel`, `revision`, `arch`, `version`, provenance, non-CIT `--env` tokens)
    into `charm:*` props awaits TO v2's cross-family specification, and unschedulable CIT runs keep
