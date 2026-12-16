@@ -29,8 +29,32 @@ contents in bundle configuration.
 Runtime environment
 -------------------
 
-``test_suite.environment.Environment`` describes concrete target and optional
-neighbor controller and model names. Cloud names may be supplied when known.
-Juju data and per-model kubeconfig values are references in ``file:`` or
-``env:`` form, not credential contents. The contract does not resolve those
-references or connect to a controller.
+``test_suite.environment.Environment`` holds named runtime access contexts,
+not fixed target or neighbor slots. Each context identifies a controller and
+optionally its cloud, Juju data and kubeconfig. Juju data and kubeconfig values
+are ``file:`` or ``env:`` references, not credential contents:
+
+.. code-block:: yaml
+
+   version: 1
+   environments:
+     ps7-lxd:
+       controller: lxd-controller
+       juju_data: file:/private/juju
+     ps7-k8s:
+       controller: k8s-controller
+       kubeconfig: env:KUBECONFIG
+
+``test_suite.environment.bind_environments(plan, environment,
+target_environment=..., neighbor_environment=...)`` returns a mapping from
+logical model roles to contexts. A target binding is required; cross-model and
+cross-controller plans also require a neighbor binding. Unknown names and a
+neighbor binding for a single-model plan are rejected. A single-model neighbor
+application uses the target model and needs no neighbor binding. Both
+multi-model roles can select the same context; they still represent distinct
+Juju models.
+
+The function validates data only. It does not resolve references, choose an
+environment, create a model, or connect to a controller. Binding validation
+must run before infrastructure mutation. Wiring this contract into a
+recorded-plan runner is future work; the existing suite CLI is unchanged.
