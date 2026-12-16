@@ -3,7 +3,7 @@
 **Status**: Proposed.
 
 This ADR defines the proposed Testflinger backend and agent-to-DUT execution contract.
-[Scheduler ADRs 0001/0002](https://github.com/canonical/test-scheduler/pull/169) define catalogues
+[ADRs 0001/0002](https://github.com/canonical/charm-integration-testing/pull/1489) define catalogues
 and planning; [ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469) owns
 durable admission and lifecycle; [ADR 0004](https://github.com/canonical/charm-integration-testing/pull/1458)
 defines reporting. These interfaces are not yet implemented.
