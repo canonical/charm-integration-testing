@@ -30,19 +30,20 @@ Runtime environment
 -------------------
 
 ``test_suite.environment.Environment`` holds named runtime access contexts,
-not fixed target or neighbor slots. Each context identifies a controller and
-optionally its cloud, Juju data and kubeconfig. Juju data and kubeconfig values
-are ``file:`` or ``env:`` references, not credential contents:
+not fixed target or neighbor slots. Each context may specify a cloud, Juju data
+and kubeconfig. Juju data and kubeconfig values are ``file:`` or ``env:``
+references, not credential contents. A context does not identify an execution
+controller or model:
 
 .. code-block:: yaml
 
    version: 1
    environments:
      ps7-lxd:
-       controller: lxd-controller
+       cloud: lxd-cloud
        juju_data: file:/private/juju
      ps7-k8s:
-       controller: k8s-controller
+       cloud: k8s-cloud
        kubeconfig: env:KUBECONFIG
 
 ``test_suite.environment.bind_environments(plan, environment,
@@ -51,13 +52,12 @@ logical model roles to contexts. A target binding is required; cross-model and
 cross-controller plans also require a neighbor binding. Unknown names and a
 neighbor binding for a single-model plan are rejected. A single-model neighbor
 application uses the target model and needs no neighbor binding. Cross-model
-roles can select the same context; they still represent distinct Juju models.
-Cross-controller roles cannot select the same context.
+and cross-controller roles can select the same context.
 
 The function validates data only. It does not resolve references, choose an
 environment, create a model, or connect to a controller. Binding validation
-must run before infrastructure mutation. Different context names do not prove
-distinct controllers: a future cross-controller runner must resolve and verify
-their actual controller identities before mutation, rejecting a shared
-controller. Wiring these checks into a recorded-plan runner is future work;
-the existing suite CLI is unchanged.
+must run before infrastructure mutation. Context names do not determine
+controller or model identity. A future runner must allocate or verify distinct
+execution models and, for cross-controller plans, distinct controllers, even
+when roles share a context. Recorded-plan execution is future work; the
+existing suite CLI is unchanged.

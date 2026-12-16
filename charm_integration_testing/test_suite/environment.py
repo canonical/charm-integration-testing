@@ -19,11 +19,10 @@ Version = Annotated[int, Field(strict=True, ge=1, le=1)]
 
 
 class EnvironmentContext(BaseModel):
-    """Controller access and optional private configuration references."""
+    """Cloud access and optional private configuration references."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    controller: Token
     cloud: Token | None = None
     juju_data: Reference | None = None
     kubeconfig: Reference | None = None
@@ -60,6 +59,4 @@ def bind_environments(
     for role, name in bindings.items():
         if name not in environment.environments:
             raise ValueError(f"unknown {role} environment: {name}")
-    if plan.topology == "cross-controller" and target_environment == neighbor_environment:
-        raise ValueError("cross-controller roles cannot use the same environment context")
     return {role: environment.environments[name] for role, name in bindings.items()}

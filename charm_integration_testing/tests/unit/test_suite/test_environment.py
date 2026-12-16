@@ -13,8 +13,8 @@ def environment() -> Environment:
     return Environment.model_validate(
         {
             "environments": {
-                "ps7-lxd": {"controller": "lxd-controller", "juju_data": "file:/private/juju"},
-                "ps7-k8s": {"controller": "k8s-controller", "kubeconfig": "env:KUBECONFIG"},
+                "ps7-lxd": {"cloud": "lxd-cloud", "juju_data": "file:/private/juju"},
+                "ps7-k8s": {"cloud": "k8s-cloud", "kubeconfig": "env:KUBECONFIG"},
             }
         }
     )
@@ -38,8 +38,8 @@ def test_connection_references_round_trip() -> None:
     data = {
         "version": 1,
         "environments": {
-            "ps7-lxd": {"controller": "lxd", "cloud": "cloud", "juju_data": "file:/private/juju"},
-            "ps7-k8s": {"controller": "k8s", "kubeconfig": "env:KUBECONFIG"},
+            "ps7-lxd": {"cloud": "cloud", "juju_data": "file:/private/juju"},
+            "ps7-k8s": {"kubeconfig": "env:KUBECONFIG"},
         },
     }
 
@@ -51,16 +51,17 @@ def test_connection_references_round_trip() -> None:
 @pytest.mark.parametrize(
     "data",
     [
-        {"version": True, "environments": {"a": {"controller": "c"}}},
-        {"version": 2, "environments": {"a": {"controller": "c"}}},
+        {"version": True, "environments": {"a": {"cloud": "c"}}},
+        {"version": 2, "environments": {"a": {"cloud": "c"}}},
         {"environments": {}},
-        {"environments": {"": {"controller": "c"}}},
-        {"environments": {"a": {"controller": "c", "model": "m"}}},
-        {"environments": {"a": {"controller": "c", "password": "secret"}}},
-        {"environments": {"a": {"controller": "c", "kubeconfig": "secret"}}},
-        {"environments": {"a": {"controller": "c", "kubeconfig": "env:"}}},
-        {"environments": {"a": {"controller": "c", "juju_data": "secret"}}},
-        {"environments": {"a": {"controller": ""}}},
+        {"environments": {"": {"cloud": "c"}}},
+        {"environments": {"a": {"controller": "c"}}},
+        {"environments": {"a": {"model": "m"}}},
+        {"environments": {"a": {"password": "secret"}}},
+        {"environments": {"a": {"kubeconfig": "secret"}}},
+        {"environments": {"a": {"kubeconfig": "env:"}}},
+        {"environments": {"a": {"juju_data": "secret"}}},
+        {"environments": {"a": {"cloud": ""}}},
         {"target": {"controller": "c", "model": "m"}},
     ],
 )
@@ -84,25 +85,14 @@ def test_multi_model_roles_can_bind_different_contexts(environment: Environment,
     assert bindings == {"target": environment.environments["ps7-lxd"], "neighbor": environment.environments["ps7-k8s"]}
 
 
-def test_cross_model_roles_can_share_context(environment: Environment) -> None:
+@pytest.mark.parametrize("topology", ["cross-model", "cross-controller"])
+def test_multi_model_roles_can_share_context(environment: Environment, topology: str) -> None:
     bindings = bind_environments(
-        make_plan("cross-model"), environment, target_environment="ps7-lxd", neighbor_environment="ps7-lxd"
+        make_plan(topology), environment, target_environment="ps7-lxd", neighbor_environment="ps7-lxd"
     )
 
     assert set(bindings) == {"target", "neighbor"}
     assert bindings["target"] == bindings["neighbor"] == environment.environments["ps7-lxd"]
-
-
-def test_different_context_names_do_not_establish_controller_identity() -> None:
-    environment = Environment.model_validate(
-        {"environments": {"first": {"controller": "c"}, "second": {"controller": "c"}}}
-    )
-
-    bindings = bind_environments(
-        make_plan("cross-controller"), environment, target_environment="first", neighbor_environment="second"
-    )
-
-    assert bindings["target"] == bindings["neighbor"]
 
 
 @pytest.mark.parametrize(
@@ -115,7 +105,6 @@ def test_different_context_names_do_not_establish_controller_identity() -> None:
         ("single-model", "ps7-lxd", "ps7-k8s", "cannot bind a neighbor environment"),
         ("single-model", "missing", None, "unknown target environment"),
         ("cross-model", "ps7-lxd", "missing", "unknown neighbor environment"),
-        ("cross-controller", "ps7-lxd", "ps7-lxd", "cannot use the same environment context"),
     ],
 )
 def test_invalid_bindings_are_rejected(
