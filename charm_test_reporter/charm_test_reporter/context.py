@@ -54,7 +54,7 @@ def decode_test_plan(test_plan: str) -> dict[str, str]:
     return dict(zip(("suite", *_INTEGRATION_FIELDS), ("charm-qa", *provider, *requirer, parts[2])))
 
 
-def decode_environment(environment: str) -> dict[str, str]:
+def decode_environment(environment: str, *, base_os: str | None = None) -> dict[str, str]:
     """Decode the supported legacy environment without inventing omitted values."""
     result: dict[str, str] = {}
     for token in environment.split():
@@ -67,7 +67,7 @@ def decode_environment(environment: str) -> dict[str, str]:
             if not _TOKEN.fullmatch(value):
                 raise ValueError("invalid legacy environment token")
             if key not in {"source", "juju"}:
-                if "base" in result or not _KEY.fullmatch(key):
+                if "base" in result or key != base_os or not _KEY.fullmatch(key):
                     raise ValueError("ambiguous legacy environment")
                 key, value = "base", f"{key}@{value}"
             elif key == "source":
