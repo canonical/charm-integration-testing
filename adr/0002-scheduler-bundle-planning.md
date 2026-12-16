@@ -80,9 +80,10 @@ The example is a multi-model run. A single-model run omits `--neighbor-environme
 includes a neighbor application. The scheduler passes bindings for scheduled runs; an unmanaged
 caller passes them directly. The suite validates all required bindings and rejects unknown names
 before infrastructure mutation; it does not select an environment or consult the catalogue.
-Cross-controller roles cannot bind the same context. Different names or reference strings do not
-establish distinct controllers: before mutation, the runner must resolve actual controller
-identities and reject a shared controller. Pure binding validation alone cannot prove this.
+Cross-model and cross-controller roles may bind the same context. Context names and reference
+strings do not determine execution-controller or model identities; the runner must allocate or
+verify the distinct controllers and models required by the plan. Pure binding validation alone
+cannot prove this.
 
 ### Reproducibility and runtime access
 
@@ -98,11 +99,12 @@ identities and reject a shared controller. Pure binding validation alone cannot 
   and digest a user-supplied full bundle and verify its explicit pins; do not claim transitive
   immutability for mutable or unverifiable charm, image, or external references.
 - The provisioner emits `environment.yaml` using the suite-owned versioned connection schema.
-  Its named contexts contain controller access and optional cloud and private configuration
-  references, not model names or fixed target/neighbor slots. The provisioner and its caller
+  Its named contexts contain cloud access and optional private configuration references, not
+  execution-controller or model names or fixed target/neighbor slots. The provisioner and its caller
   coordinate the names to be used in the explicit bindings; a caller with existing infrastructure
   may provide contexts and skip provisioning. Both roles may bind the same context in a
-  cross-model plan, but must use distinct Juju models. Cloud registration names are runtime
+  cross-model or cross-controller plan, but must use distinct Juju models and, for cross-controller,
+  distinct controllers. Cloud registration names are runtime
   outputs; an input name is needed only for an explicit existing-registration lookup.
   Reuse requires matching the actual resource and access; otherwise isolate it or fail, never reuse
   by name alone.
