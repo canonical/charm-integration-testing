@@ -19,14 +19,35 @@ Provide a standalone `charm-test-reporter` Python package and CLI. It accepts a
 caller-provided links; it does not depend on the suite, planner or pytest. The context is a
 versioned reporting contract, not a suite spec. Credentials, TO configuration, links and a
 recovery execution ID are separate inputs. Callers must not place secrets or private connection
-configuration in context metadata.
+configuration in the context.
 
-`ReportContext` contains the charm and published revision, channel, architecture, test plan,
-optional version and origin, optional Juju and base descriptors, environment tokens and generic
-metadata. The linked reference owns validation and TO v1 rendering. SQA omits `origin` and uses
-only the legacy topology environment token, preserving existing names. Other applications supply
-an `origin`, rendered as `source:<origin>`. The reporter identifies the authenticated application
-through `GET /v1/applications/me` and enforces these client-side rules.
+`ReportContext` is a flat mapping of string keys to string values. It includes the charm and
+published revision, channel, architecture, suite, optional version, origin, Juju, base and
+topology, and integration fields for `suite: charm-qa`. The linked reference owns validation and
+TO v1 rendering. Unknown keys are rejected until arbitrary context can be saved.
+
+The reporter owns the legacy test-plan and environment projections. Charm QA integration fields
+render the existing integration plan; another suite name is used directly. The authenticated
+`solutions-qa` application may supply `origin`, but the legacy environment omits `source:`.
+Other applications supply an `origin`, rendered as `source:<origin>`. The reporter identifies the
+authenticated application through `GET /v1/applications/me`.
+
+```yaml
+schema_version: '1'
+charm: postgresql-k8s
+revision: '495'
+channel: 16/edge
+architecture: amd64
+suite: charm-qa
+origin: my-ci
+base: ubuntu@24.04
+topology: cmr/kubernetes/lxd
+provider.charm: postgresql-k8s
+provider.endpoint: database
+requirer.charm: data-integrator
+requirer.endpoint: postgresql
+interface: postgresql_client
+```
 
 The source prefix groups histories; it is not an authorization boundary or a verified identity.
 External rollout remains blocked until TO protects official executions and approval decisions from
