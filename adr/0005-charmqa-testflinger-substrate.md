@@ -1,41 +1,42 @@
-# Run Charm QA tests as fire-and-forget Testflinger jobs
+# Run Charm QA batches on Testflinger DUTs
 
 **Status**: Proposed.
 
-Numbered after the test-scheduler ADRs 0000-0003 and this repo's
-[`adr/0004-charm-test-reporter.md`](https://github.com/canonical/charm-integration-testing/pull/1458).
+This ADR defines the proposed Testflinger backend and agent-to-DUT execution contract.
+[ADRs 0001/0002](https://github.com/canonical/charm-integration-testing/pull/1489) define catalogues
+and planning; [ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469) owns
+durable admission and lifecycle; [ADR 0004](https://github.com/canonical/charm-integration-testing/pull/1458)
+defines reporting. These interfaces are not yet implemented.
 
 Unqualified repository paths are in `canonical/charm-integration-testing`; `test_scheduler/` paths
 are in `canonical/test-scheduler`, and Testflinger paths are in `canonical/testflinger`.
 
 ## Context and Problem Statement
 
-Charm QA test runs target environment slots declared in a static catalogue. The scheduler picks a
-slot and dispatches `.github/workflows/charm-testing.yaml` with `target_environment`; every slot is
-backed by a *pre-existing* substrate (Kubernetes, OpenStack or LXD credentials) or by disposable
-local k8s/LXD on a GitHub runner (`static/environments.yaml`, `setup-mode: remote|local`). There is
-no way to run a test on a machine *provisioned on demand* by an external fleet manager.
+Charm QA currently runs on GitHub runners, against pre-existing clouds or disposable local
+Kubernetes/LXD. Testflinger adds machines acquired on demand, without holding a GitHub manager
+runner for the duration.
 
-Testflinger is such a fleet manager. A job submitted to a queue is picked up by an agent, which
-provisions a bare machine (the DUT), runs the job's `test_data.test_cmds`, uploads its `artifacts/`
-directory, and releases the machine when the job ends (`docs/reference/test-phases.rst`). The job
-can therefore cover the full run, including substrate setup, tests, logs and reporting.
+A Testflinger agent picks up a queued job, provisions a machine (the DUT), runs
+`test_data.test_cmds` on the **agent host**, uploads its `artifacts/` directory, and releases the
+machine (`docs/reference/test-phases.rst`). Running the suite on the DUT therefore requires
+explicit payload transfer and remote invocation.
 
 ## Decision Drivers
 
-- The scheduler submits a run and moves on; no runner or long-lived Temporal activity is held.
-- The job definition is self-contained: everything the run needs (code ref, resolved plan, execution
-  ID, secret references) is in the submitted job, and the job reports its own outcome.
+- A Testflinger job acquires a DUT once and executes a bounded batch of independent suite attempts.
+- Execution uses accepted plans, pinned code and digest-verified declared inputs, not coordinator
+  paths or mutable checkout state.
 - Reuse local-mode setup (`mise run setup-k8s|setup-lxd|setup-s3`) and ADR 0004's
   CI-agnostic `charm-test-reporter`.
-- Credentials never appear in the job definition or job logs.
-- No change to the Python test suite.
+- Keep secrets out of plans, durable orchestration history, logs and public artifacts.
+- Provisioning and backend lifecycle remain outside the test suite.
 
 ## Considered Options
 
-1. **Fire-and-forget, self-contained Testflinger job submitted by the scheduler** (chosen). The
-   scheduler renders and submits one job per run and records the job ID; the job runs the whole
-   test on the DUT and reports to Test Observer (TO).
+1. **A Testflinger executor managed by Temporal** (chosen). One job runs its admitted batch on
+   the DUT. Workers publish per-attempt evidence; Temporal owns reconciliation and Test Observer
+   finalization.
 1. **Reservation with an external driver.** Keep the Testflinger reservation open and have a
    separate runner drive the run over SSH. Rejected: it occupies a runner for the test duration and
    splits execution, logs and reporting across two systems.
@@ -47,118 +48,122 @@ can therefore cover the full run, including substrate setup, tests, logs and rep
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SCHED as test-scheduler
+    participant SCHED as Temporal orchestration
     participant TF as Testflinger
     participant AGENT as agent host
-    participant DUT as DUT (fresh box)
+    participant DUT as DUT
+    participant STORE as Durable records and evidence
     participant TO as Test Observer
-    participant SWIFT as Swift
-
-    SCHED->>SCHED: plan run (run-plan.yaml)
-    SCHED->>TF: submit job (test_cmds payload)
-    TF-->>SCHED: job_id (scheduler is done)
+    SCHED->>SCHED: Persist plans, membership, claims and submission intent
+    SCHED->>TF: Submit one correlated batch job
+    TF-->>SCHED: job_id
     TF->>AGENT: dispatch job
-    AGENT->>DUT: provision (distro)
-    AGENT->>DUT: copy payload + secrets, run entrypoint
-    DUT->>TO: start (ci_link = job URL), events
-    DUT->>DUT: set up substrate, run pytest
-    DUT->>SWIFT: upload logs
-    DUT->>TO: report JUnit + links, finish, rerun on failure
-    AGENT->>TF: upload artifacts/, release box
+    AGENT->>DUT: Provision distro and stage pinned payload securely
+    DUT->>DUT: Verify inputs
+    loop Each suite attempt, serial baseline
+        DUT->>STORE: Persist provisioning intent before mutation
+        STORE-->>DUT: Durable acknowledgement
+        DUT->>DUT: Provision required services; run suite through mise
+        DUT->>STORE: Results and artifact references
+        DUT->>DUT: Confirm attempt cleanup before next attempt
+        DUT->>STORE: Non-secret cleanup evidence
+    end
+    AGENT->>TF: Upload safe artifacts; complete job
+    SCHED->>TF: Reconcile job and DUT lifecycle
+    SCHED->>STORE: Reconcile individual attempt evidence
+    SCHED->>SCHED: Release only proven-safe claims
+    SCHED->>TO: Finalize each attempt; reconcile reruns
 ```
 
-The scheduler plans, submits and tracks capacity; the job runs and reports the test. A periodic
-reconciler handles jobs that end before reporting.
+The diagram shows the successful path. Ambiguous submissions, missing evidence and interrupted
+provisioning follow ADR 0006's reconciliation rules, not blind retries.
 
-### Testflinger slots and capacity
+### Executor configuration
 
-Testflinger capacity is still modelled as **environment slots**, so topology selection, features and
-`--environment` planning (ADR 0004) keep working. A slot gains `setup-mode: testflinger` and a
-`testflinger:` block, and the scheduler dispatches it to Testflinger instead of GitHub Actions.
+Testflinger is an executor, not an environment setup mode. This is an excerpt from
+`catalogue.yaml`'s `executors` section:
 
 ```yaml
-testflinger-k8s: &testflinger-k8s
-  platform: kubernetes          # until deprecated field removal (#1414)
-  setup-mode: testflinger
-  cloud: local-k8s              # same cloud names as the local slots
-  arch: amd64
-  features: [k8s-api, lxd-api, s3-api, arch=amd64]
-  cmr-slot-sharing: required
-  testflinger:
-    job-queue: <queue>          # queue served by the Charm QA agents
-    server-url: <testflinger-url>
-    distro: noble               # provision_data.distro
-    max-in-flight: 4            # non-terminal jobs allowed for this slot
-    global-timeout: 14400
-    output-timeout: 1800
-testflinger-lxd:
-  <<: *testflinger-k8s
-  platform: machine
-  cloud: localhost
+version: 1
+
+executors:
+  large-local:
+    capacity: 2
+    max-suites-per-job: 6
+    backend:
+      type: testflinger
+      server-url: <testflinger-url>
+      queue: <queue>
+      template: jobs/local.yaml
 ```
 
-The DUT hosts both substrates and CMR roles (`cmr-slot-sharing: required`), like the local runner
-slots (`static/environments.yaml`). Separate k8s and LXD slots are needed because each run carries
-one `platform` and `cloud`.
+Topologies can bind this executor to the separate `local-k8s` and `local-lxd` environment
+configurations used on GitHub. A mixed CMR topology can require both on the same DUT.
 
-**Capacity:** Testflinger queues jobs until an agent is free. The scheduler uses the search API
-(`docs/how-to/search-job.rst`) to count non-terminal jobs tagged for a slot and submits up to
-`max-in-flight`. Static slots retain their current busy tracking.
+The example permits two jobs, each accepting up to six ready compatible attempts. Six is neither
+a minimum fill nor a concurrency guarantee; `max-suites-per-job` defaults to one. Baseline execution
+is serial with verified cleanup. Parallel attempts require demonstrated isolation of Juju homes,
+registrations, controllers, files, logging, shared tools and workloads. A failed cleanup blocks
+unsafe reuse; job-shared services have separate ownership from per-attempt resources.
+
+Temporal admits the entire batch before submission under ADR 0006. Testflinger queue availability
+and search results do not replace that admission authority.
 
 ### Job definition
 
-A new `mise` task in this repository, `testflinger:render-job`, renders the job from the run's
-inputs. Per ADR 0004, `test-scheduler` imports nothing from this repository and invokes the task in
-its cloned checkout; it then submits the result with `testflinger-cli submit` (or the API) using the
-Charm QA Testflinger client ID/secret, and stores the returned `job_id`.
+A Python renderer, exposed through a thin `mise` wrapper, creates native Testflinger YAML from the
+executor recipe, admitted batch, saved `plan.yaml` and selected `provisioning.yaml`, pinned
+implementation and declared input manifest. These are ADR 0002's two planning outputs, not a
+combined execution-plan schema. The following is a job skeleton, not an executable implementation:
 
 ```yaml
-job_queue: <slot.testflinger.job-queue>
+job_queue: <executor.backend.queue>
 tags:
   - charmqa
-  - charmqa:env:testflinger-k8s
-  - charmqa:execution:<execution_id>
-  - charmqa:to:<production|staging>
+  - charmqa:batch:<batch-id>
 global_timeout: 14400
 output_timeout: 1800
-job_status_webhook: <test-observer-api>/v1/test-executions/<execution_id>/status_update
 provision_data:
   distro: noble
 test_data:
   secrets:                              # Testflinger secret paths, never values
-    TEST_OBSERVER_TOKEN: charmqa/test-observer/<production|staging>
     UBUNTU_PRO_TOKEN: charmqa/ubuntu-pro
     SWIFT_OS_PASSWORD: charmqa/swift/password
     # ... remaining SWIFT_OS_* values
   test_cmds: |
     #!/bin/bash
-    # scripts/testflinger/agent-bootstrap.sh at CIT_REF, inlined by
-    # `mise run testflinger:render-job` with its rendered values filled in.
-    # See "How test_cmds reach the DUT" below for the full script.
+    # Pinned agent-bootstrap script inlined by the proposed renderer.
 ```
 
-The scheduler submits the complete job definition. Testflinger dispatches it to an agent and writes
-the definition to `testflinger.json` in the job directory. `test_cmds` bootstraps the DUT run using
-the embedded `run-plan.yaml`, execution ID, API URL and pinned `CIT_REF`; it does not fetch another
-job from the scheduler. The DUT clones the repo at that ref, so planning and execution stay aligned.
+Native template fields such as distro and timeouts belong to the executor recipe, not a new
+provisioning or workflow language.
 
-The agent also reads `job_id` from `testflinger.json` and combines it with the slot's Testflinger
-`server-url` to form the TO `ci_link`. Secrets are referenced by path under `test_data.secrets` (the
-only supported location) and injected into the test command's environment; they are bound to the
-submitting client ID, so Charm QA needs a team-shared client ID
-(`docs/reference/secrets.rst`).
+The caller records implementation and dependency pins as execution provenance, not fields in
+`plan.yaml`. The executor stages and verifies that pinned implementation; the planner does not infer
+its own implementation ref from a checkout. Reusing saved plans does not require rerunning their
+original planner.
 
-### Test Observer webhook
+The adapter records stable batch submission intent before calling Testflinger and the observed
+`job_id` as soon as known. A lost response requires correlated external discovery, not blind
+resubmission. An empty non-terminal-job search is not proof that submission cannot still take
+effect; uncertain outcomes follow ADR 0006's quarantine and recovery rules.
 
-Testflinger sends lifecycle events to `job_status_webhook`; Test Observer records them and sets
-`resource_url` from `job_start`. Its `PUT` replaces the execution's event list, so the entrypoint
-does not post custom lifecycle events. The webhook does not upload JUnit, set the final test result
-or request reruns; `charm-test-reporter` does those.
+The agent obtains `job_id` from `testflinger.json` and constructs the backend URL using the configured
+server. Every member retains its own TO identity and evidence, even when sharing that URL.
 
-The Testflinger server forwards only URLs matching its configured `WEBHOOK_URL` origin and uses
-one server-wide `WEBHOOK_AUTH` token. Supporting staging and production therefore needs separate
-webhook configurations or a same-origin relay. The scheduler reconciler handles missing callbacks
-and unfinished executions.
+### Lifecycle callbacks and reporting
+
+DUT workers submit per-attempt JUnit and caller-provided links through ADR 0004's reporter.
+Logs and artifacts go to durable storage; non-secret resource receipts and cleanup evidence go to
+ADR 0006's durable lifecycle records, not the reporter or TO metadata. Temporal reconciles that
+evidence and is the single lifecycle/finalization owner; workers do not independently finish
+Test Observer (TO) executions or request competing reruns.
+
+An optional Testflinger webhook supplies backend lifecycle evidence, not a suite result or cleanup
+proof. A batch cannot use one member's TO endpoint as the finalization destination for all members.
+The Testflinger server restricts callback origins using `WEBHOOK_URL` and a server-wide
+`WEBHOOK_AUTH`; any authenticated relay must respect that constraint. Missing or duplicate
+callbacks are reconciled by the backend adapter.
 
 ### How `test_cmds` reach the DUT
 
@@ -168,90 +173,113 @@ SSH key is trusted by deployed DUTs as the `ubuntu` user. The job ships no SSH k
 (`device-connectors/src/testflinger_device_connectors/`,
 `docs/how-to/administer-agent-hosts/deploy-testflinger-agent-host.rst`).
 
-Every DUT command must use SSH explicitly. `testflinger:render-job` inlines a single shell script
-from `scripts/testflinger/agent-bootstrap.sh` because Testflinger runs list entries in separate
-shells. The script:
+For this MAAS/SSH backend, every DUT command uses SSH explicitly. A proposed agent-bootstrap script
+is inlined as one `test_cmds` script because Testflinger runs list entries in separate shells. It:
 
 1. Reads `job_id` from the agent-generated `testflinger.json` and constructs the Testflinger job URL.
-2. Decodes the embedded run plan on the agent and transfers it, along with non-secret run metadata,
-   to `ubuntu@$DEVICE_IP`.
-3. Sends named secret values over SSH stdin into a `umask 077` file; secrets are never placed in
-   command arguments or printed.
-4. Fetches the pinned repo commit on the DUT, then starts
-   `scripts/testflinger/entrypoint.sh` with `systemd-run`. A transient unit survives an SSH drop.
-5. Streams the DUT's `run.log` to Testflinger to keep `output_timeout` alive. On completion, it
-   returns the entrypoint's `exit-status` and copies logs into `artifacts/`; Testflinger archives
-   that directory and releases the DUT.
+2. Authenticates the DUT against a trusted identity bound to its provisioning record before any
+   transfer; an IP address is not proof of identity. Recovery must reacquire that binding through
+   authenticated provisioning records and fail closed if it cannot be verified.
+3. Transfers accepted plans, declared local charm/file-resource inputs and pinned implementation
+   to `ubuntu@$DEVICE_IP`, with a manifest mapping input-relative paths to staged paths. Destinations
+   must resolve beneath the attempt's staging root; reject absolute destinations, parent traversal
+   and symlink escapes before transfer or archive extraction.
+4. Verifies accepted plans, declared inputs, pinned implementation and dependency artifact
+   identities on the DUT before use and again on resume, including exact commits for checkouts.
+   Expected identities must come from an authenticated, immutable manifest bound to the batch's
+   durable admission record. Verify against that record, not a replaceable manifest accompanying
+   the payload; missing or mismatched identities fail closed. A matching path alone does not
+   establish immutable artifact identity.
+5. Resolves `env:` secret bindings inside the executor trust boundary. Testflinger secret paths
+   under `test_data.secrets` are injected on the agent and bound to the submitting client ID
+   (`docs/reference/secrets.rst`). Each attempt has an admitted secret-reference allowlist; only
+   those values are forwarded securely to its isolated DUT execution context, never in command
+   arguments. The trusted agent bootstrap alone accesses the job-wide secret environment; member
+   code must not run there or access another member's credentials through processes or files.
+   Runtime `environment.yaml` refers to private material without containing secret contents.
+   Connection material must be recoverable through protected references if the worker is lost,
+   not assumed to survive on its filesystem.
+6. Starts the DUT entrypoint under a supervisor with job/attempt correlation, then streams safe
+   output and collects per-attempt evidence and explicitly selected logs.
 
-The script has an `EXIT` trap to collect logs, a `TERM` handler for Testflinger's global timeout,
-and rejects rendered commands containing `{{` because the device connector treats those as
-deprecated template expressions. It must not print secrets: Testflinger masks secrets in command
-output, but not in uploaded artifacts.
+Coordinator-local paths, checkout state and environment variables are not DUT inputs. Secret
+files use restrictive permissions and never enter `artifacts/`; Testflinger output masking does
+not cover uploaded artifacts. The renderer must reject deprecated `{{` interpolation and
+unexpected file/secret references. SSH loss or a bootstrap trap does not prove the supervised DUT
+process stopped; cancellation must reach that process and be reconciled externally.
 
-### The entrypoint
+Normal and interrupted cleanup must stop credential-bearing member processes and verify removal of
+attempt-private credential files and transient environment/process state on both the agent and DUT
+before the next member starts. Any necessary job-private credentials stay isolated from members and
+are removed before DUT reuse or release. The agent/device lifecycle must enforce sanitization or
+quarantine and reimaging when verification fails; an entrypoint trap alone cannot enforce this backend
+requirement. Executors that cannot enforce member isolation and verified cleanup must not batch.
 
-`scripts/testflinger/entrypoint.sh` runs local-mode substrate setup, claims the TO execution, runs
-`pytest --spec run-plan.yaml --locked`, uploads logs to Swift, and reports JUnit and links through
-`charm-test-reporter`. It sources and deletes `secrets.env`; its `EXIT` trap writes the final
-`exit-status` after best-effort log collection and reporting. The test timeout is below
-`global_timeout` to leave time for reporting.
+### DUT execution, identity and recovery
 
-Swift remains the primary log store; Testflinger's `artifacts/` archive is a backup. Testflinger's
-`job_end` event does not reliably represent pytest's result, so the entrypoint must finish the TO
-execution from JUnit before the job ends (see "Test Observer webhook").
+The DUT invokes provisioning and suite operations through their `mise` entrypoints. Provisioning
+consumes the selected `provisioning.yaml` and returns `environment.yaml` using the suite-owned
+named-environment connection schema. The caller supplies `--target-environment` and, when needed,
+`--neighbor-environment` to bind logical model roles to runtime contexts. The executor forwards
+those bindings unchanged alongside `plan.yaml` and `environment.yaml`. Both cross-model and
+cross-controller roles may share a context; execution still realizes the distinct models and
+controllers required by the plan.
+Runtime cloud names are outputs, not evidence that a reused DUT is clean.
 
-### Failures the job cannot report
+Provisioning intents must be durable before side effects, with observed identifiers recorded as
+soon as known, under ADR 0006. A post-provisioning receipt alone cannot recover a resource created
+just before worker loss. Receipts identify actual job-shared and per-attempt resources and ownership,
+not merely catalogue keys. Referenced shared remote infrastructure is not teardown-owned.
 
-Provisioning failures, agent loss or a global timeout can prevent the entrypoint from reporting.
-The scheduler periodically checks terminal jobs by execution tag and marks any unfinished TO
-execution failed, then requests a rerun. This also covers missed webhooks. Duplicate submissions
-are prevented by checking for a non-terminal job with the same execution tag.
+Check existing Juju registrations against intended resource/access, or isolate the registration or
+fail explicitly. Missing local connection files do not authorize reprovisioning without safe
+reconciliation. The adapter supplies separate per-member cleanup and backend-job termination
+evidence: backend completion/cancellation does not prove all member resources are gone.
 
 ## Required changes
 
 In this repository:
 
-- `static/environments.yaml`: add `testflinger-k8s`/`testflinger-lxd` slots with the `testflinger:`
-  block.
-- `mise-tasks/get-environment-info`: accept `setup-mode: testflinger` and validate the block.
-- `mise-tasks/testflinger/render-job` (new): render the job YAML from `run-plan.yaml`, execution ID,
-  TO environment, slot and `CIT_REF`, inlining `scripts/testflinger/agent-bootstrap.sh` as
-  `test_cmds`; reject output containing `{{` or any secret value; no network calls, unit-tested.
-- `scripts/testflinger/agent-bootstrap.sh` (new): the agent-side `test_cmds` script above;
-  shellcheck-linted, using only `ssh`, `tar`, `base64`, `python3` and bash builtins on the agent.
-- `scripts/testflinger/entrypoint.sh` (new): the DUT entrypoint above, built on existing `mise`
-  tasks and `charm-test-reporter`, with no GitHub-specific logic; writes `exit-status` last.
-- Swift upload as a `mise` task usable outside GitHub Actions (today `.github/actions/swift/upload`),
-  shared by the workflow and the entrypoint.
+- A native Testflinger renderer and agent/DUT entrypoints implementing the contracts above.
+- CI-independent artifact upload and per-attempt reporter evidence, retaining existing
+  `mise run test:suite` compatibility. New planning/provisioning interfaces remain proposed.
 
 In `canonical/test-scheduler`:
 
-- A Testflinger dispatch path selected by `setup-mode: testflinger`: plan, render via `mise`, submit,
-  record `job_id`.
-- The `max-in-flight` capacity check through the Testflinger search API.
-- Reconciliation of terminal jobs whose TO execution is not `COMPLETED`.
-- `CHARM_QA_ENVIRONMENTS` entries for the Testflinger slots and their topologies
-  (`test_scheduler/charm_qa/dispatcher.py:23-46`).
+- A Testflinger adapter for submit, inspect and cancel, consuming ADR 0006's persisted plans,
+  membership and admission grants rather than implementing a second scheduler or slot tracker.
 
 Operational requirements:
 
 - Testflinger `maas2` agents with `DEVICE_IP` configured and the agent SSH key trusted by MAAS.
-- A team-shared Testflinger client ID with TO, Ubuntu Pro and Swift secrets.
+- A scoped Testflinger client identity and executor-side access to required secrets and protected
+  runtime material.
 - DUT egress to GitHub, Snap Store, Charmhub, Test Observer and Swift.
-- A webhook configuration compatible with the selected TO environment, and an appropriate
-  device-level `global_timeout`.
+- Safe evidence retention, optional authenticated callback routing, and execution/cleanup time
+  budgets within the device-level `global_timeout`.
 
-Dependencies: ADR 0004's `charm-test-reporter` and `pytest --spec … --locked` must land first; the
-entrypoint does not re-implement the `.github/actions/test-observer/*` actions.
+Authoritative recorded-plan execution requires caller/executor verification of the recorded
+implementation and artifact identities, plus recorded-bundle deployment
+([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)); planning-only drafts
+do not establish either. This backend does not require a pytest state-machine redesign or make
+existing workflows batch-capable.
 
-Follow-ups, not part of this ADR:
+Before production rollout, exercise submission-response loss, worker loss during provisioning,
+partial batches, cancellation/SSH loss, stale registrations, credential recovery and TO outages.
+Also check DUT authentication, staging-path confinement, rejection of payload/manifest replacement
+and secret isolation/sanitization on both agent and DUT. Verify both cleanup ownership and actual DUT
+isolation; queue labels and machine size alone are not evidence that parallel execution is safe.
 
-- Cross-cloud topologies (one controller across several boxes) via Testflinger multi-device jobs.
-- Architecture- or GPU-specific queues as slot `features`.
+Concrete receipt storage/fencing, transport and protected-material retention mechanisms remain
+implementation decisions subject to those checks. Multi-device execution and additional
+architecture/GPU-specific executor recipes are follow-ups, not new slot types.
 
 ## Consequences
 
-- The scheduler needs a new dispatch path, capacity check and reconciler.
-- Runs that die before reporting are recorded only when reconciliation runs and may have no logs
-  beyond Testflinger's job output.
-- Debugging is through the linked Testflinger job; there is no interactive debug session.
+- Testflinger can host a complete execution batch without holding a GitHub manager runner.
+- The backend adapter and DUT entrypoints need recoverable identities and evidence; jobs are not
+  fire-and-forget from the lifecycle owner's perspective.
+- Interrupted jobs may have only Testflinger output and require quarantine/manual recovery when
+  safe external identification is unavailable.
+- Backend debugging and timeouts differ from GitHub; existing maintainer CI remains independently
+  usable on caller-owned infrastructure.
