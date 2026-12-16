@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run provisioner unit tests"
+#MISE description="Run environment provisioner unit tests"
 #MISE raw_args=true
 #MISE alias=["test:provisioner"]
 # Copyright 2026 Canonical Ltd.
@@ -7,4 +7,4 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-uv run --no-sync --all-packages -- pytest charm_provisioner/tests/unit "$@"
+uv run --no-sync --all-packages -- pytest environment_provisioner/tests/unit "$@"

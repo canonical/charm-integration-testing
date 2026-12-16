@@ -15,7 +15,7 @@ members = [
     "bundle-builder-x",
     "charm-integration-testing",
     "charm-integration-testing-meta",
-    "charm-provisioner",
+    "environment-provisioner",
     "validators-alertmanager-dispatch",
     "validators-azure-storage",
     "validators-base",
@@ -385,17 +385,6 @@ dev = [
     { name = "ruff", specifier = "==0.5.7" },
     { name = "yamlfix", specifier = "==1.19.1" },
 ]
-
-[[package]]
-name = "charm-provisioner"
-version = "0.1.0"
-source = { editable = "charm_provisioner" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.12.5,<3" }]
 
 [[package]]
 name = "charset-normalizer"
@@ -1005,6 +994,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/b0/5d/5f8571bd5dedc8086
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/c4/ebdf7837bc4ef6fd98cfb013c28855bb358467bf86c1af011bbc21e21df0/durationpy-0.11-py3-none-any.whl", hash = "sha256:a739fe2b8972c250ff72f8e2c488d18cf25f7b852f49ee76048775d5171df30c", size = 4133, upload-time = "2026-08-26T13:55:59.456Z" },
 ]
+
+[[package]]
+name = "environment-provisioner"
+version = "0.1.0"
+source = { editable = "environment_provisioner" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.12.5,<3" }]
 
 [[package]]
 name = "events"

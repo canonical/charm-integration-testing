@@ -4,7 +4,7 @@
 import pytest
 from pydantic import ValidationError
 
-from charm_provisioner.models import EnvironmentRecipe, Provisioning
+from environment_provisioner.models import EnvironmentRecipe, Provisioning
 
 
 def test_offered_and_selected_documents_use_the_same_contract() -> None:

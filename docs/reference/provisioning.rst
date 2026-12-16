@@ -1,8 +1,8 @@
 Provisioning planning contracts
 ===============================
 
-The ``charm-provisioner`` distribution owns provisioning recipes. Its
-``charm_provisioner.models`` module depends only on Pydantic, not pytest, the
+The ``environment-provisioner`` distribution owns provisioning recipes. Its
+``environment_provisioner.models`` module depends only on Pydantic, not pytest, the
 suite planner, or infrastructure clients. It validates data without reading
 credentials, contacting services, or creating resources.
 
@@ -18,6 +18,9 @@ Recipes
 capacity, and topology are not recipe fields. The proposed suite calling
 contract supplies runtime environment names and ``--target-environment`` /
 ``--neighbor-environment`` bindings; these are not provisioning-model fields.
+
+Translation of declared recipe properties into bundle-builder inputs belongs
+to the planner, not this package.
 
 ``Provisioning`` validates both offered and selected ``provisioning.yaml``
 documents using the same schema:
@@ -84,21 +87,3 @@ does not make those suite-domain decisions.
 Validate the selected mapping again with ``Provisioning.model_validate()``.
 It is a recipe, not runtime access: cloud registration names, controller
 connections, and resolved credentials do not belong in it.
-
-Capability projection
----------------------
-
-``charm_provisioner.capabilities.project_capabilities(recipe)`` returns one
-environment's declared architecture and an immutable feature set. ``k8s``,
-``lxd``, ``openstack``, and ``s3`` map respectively to ``k8s-api``, ``lxd-api``,
-``o7k-api``, and ``s3-api``. Local and remote service recipes offer the same
-feature. Missing services offer nothing; no implicit dependencies are added.
-
-Project each role's recipe separately. Projection does not combine target
-and neighbor capabilities or decide whether they share infrastructure.
-The result's JSON serialization sorts features for stable saved data.
-
-This is declared capability projection, not evidence that a service is
-reachable, that the host architecture matches, or that a deployment is
-compatible. The suite planner decides compatibility and the caller remains
-responsible for validating concrete runtime access.

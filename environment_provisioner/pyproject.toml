@@ -2,9 +2,9 @@
 # See LICENSE file for licensing details.
 
 [project]
-name = "charm-provisioner"
+name = "environment-provisioner"
 version = "0.1.0"
-description = "Provisioning recipe contracts and pure capability projection for Charm QA."
+description = "Environment provisioning recipe contracts."
 requires-python = ">=3.10"
 dependencies = ["pydantic>=2.12.5,<3"]
 

@@ -65,7 +65,7 @@ jobs:
         uses: ./.github/actions/setup-mise
         with:
           groups: development
-      - name: Run provisioner unit tests
+      - name: Run environment provisioner unit tests
         run: mise run test:provisioner
   charm-testing-integration-tests:
     uses: ./.github/workflows/charm-testing-integration-tests.yaml

@@ -20,7 +20,7 @@ uv run --no-sync --all-packages ruff check || die 'Failed "ruff check"'
 uv run --no-sync --all-packages ruff format --check \
     || die 'Failed on "ruff format --check"; run: mise run format'
 
-_bandit_paths=(bundle_builder_x charm_integration_testing charm_provisioner validators/*)
+_bandit_paths=(bundle_builder_x charm_integration_testing environment_provisioner validators/*)
 uv run --no-sync --all-packages bandit \
     --configfile pyproject.toml \
     --quiet \
@@ -31,7 +31,7 @@ uv run --no-sync --all-packages bandit \
     || die 'Failed on "bandit"'
 uv run --no-sync --all-packages mypy bundle_builder_x || die 'Failed on "mypy bundle_builder_x"'
 uv run --no-sync --all-packages mypy charm_integration_testing || die 'Failed on "mypy charm_integration_testing"'
-uv run --no-sync --all-packages mypy charm_provisioner || die 'Failed on "mypy charm_provisioner"'
+uv run --no-sync --all-packages mypy environment_provisioner || die 'Failed on "mypy environment_provisioner"'
 uv run --no-sync --all-packages mypy --explicit-package-bases validators/* || die 'Failed on "mypy validators"'
 mapfile -d '' -t yaml_files < <(find . -type d \( -name .mise -o -name .venv \) -prune -o \
     -type f \( -name '*.yaml' -o -name '*.yml' \) -print0)
