@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Run charm-test-reporter schema unit tests"
+#MISE raw_args=true
+#MISE alias=["test:charm-test-reporter"]
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+uv run --no-sync --all-packages -- pytest charm_test_reporter/tests/unit "$@"

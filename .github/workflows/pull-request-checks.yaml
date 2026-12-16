@@ -54,6 +54,8 @@ jobs:
           groups: development
       - name: Run Charm Integration Testing Unit Tests
         run: mise run test:charm-integration-testing
+      - name: Run Charm Test Reporter Schema Unit Tests
+        run: mise run test:charm-test-reporter
   charm-testing-integration-tests:
     uses: ./.github/workflows/charm-testing-integration-tests.yaml
     permissions:
