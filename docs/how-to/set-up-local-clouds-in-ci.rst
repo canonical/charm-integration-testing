@@ -2,7 +2,7 @@ Run the suite on a local CI cloud
 =================================
 
 The public ``actions/setup`` composite action prepares this repository's pinned
-mise version and exposes its directory as ``CHARM_QA_ROOT``. Use a commit SHA
+mise version and exposes its directory as ``CHARM_QA_ROOT``. Use a full commit hash
 for the action reference. The ``groups`` input is passed to the existing
 ``mise run setup`` task; use ``runtime local-k8s`` for a local Kubernetes run.
 The action also exports ``VALIDATORS_PATH``, ``CHARM_OVERRIDES_PATH``,
