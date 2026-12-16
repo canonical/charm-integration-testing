@@ -8,7 +8,7 @@ The version 1 document identifies a target charm and optionally a neighbor,
 their release and endpoint selectors, model architecture, Juju version or
 channel, and requested API capabilities. ``topology`` defaults to
 ``single-model``; ``cross-model`` and ``cross-controller`` require a neighbor.
-Capability flags describe requests, not provisioner offers: ``true`` requires
+Capability flags describe requests, not available infrastructure: ``true`` requires
 the capability; ``false`` or omission adds no requirement. Neighbor requests are
 valid even in a single-model run.
 
