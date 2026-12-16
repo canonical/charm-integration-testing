@@ -139,8 +139,7 @@ version, without silently reinterpreting existing v1 documents.
 
 The client identifies SQA by the
 authenticated application's name, ``solutions-qa``. SQA must omit ``origin``;
-all other applications must provide it. For SQA, the client rejects
-``environment`` entries other than ``topology``. Omitting ``source`` for SQA, like
+all other applications must provide it. Omitting ``source`` for SQA, like
 rendering topology without its key, preserves the legacy environment name.
 ``source:<origin>`` is an interim grouping mechanism that should eventually be
 replaced by Test Observer tracking the reporter explicitly. These client checks

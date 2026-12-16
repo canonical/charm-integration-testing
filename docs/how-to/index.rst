@@ -8,7 +8,6 @@ running and debugging tests and charms.
    :maxdepth: 1
 
    run-and-debug-tests-locally
-   report-charm-tests
    prompt-development-agent
    use-bundle-builder-x
    issue-categories
