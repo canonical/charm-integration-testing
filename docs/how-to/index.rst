@@ -8,6 +8,7 @@ running and debugging tests and charms.
    :maxdepth: 1
 
    run-and-debug-tests-locally
+   set-up-local-clouds-in-ci
    prompt-development-agent
    use-bundle-builder-x
    issue-categories
