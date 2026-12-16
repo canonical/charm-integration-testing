@@ -149,7 +149,7 @@ class Reporter:
     ) -> ReportResult:
         """Start or resume an execution, upload its results and complete it."""
         # Pydantic models can be mutated after construction; validate again at the boundary.
-        context = ReportContext.model_validate(context.model_dump())
+        context = ReportContext.model_validate(context.model_dump(by_alias=True, exclude_none=True))
         if not isinstance(junit, bytes) or not 0 < len(junit) <= _MAX_JUNIT_BYTES:
             raise ValueError("junit must be nonempty bytes of at most 32 MiB")
         if execution_id is not None and (type(execution_id) is not int or execution_id <= 0):
@@ -173,24 +173,16 @@ class Reporter:
             if not isinstance(app, dict) or not isinstance(app.get("name"), str) or not app["name"]:
                 raise ValueError("authenticated application is unavailable")
             stage = "validation"
-            # Like bare topology, omitting source preserves legacy SQA environment names.
-            if app["name"] == _SQA_APPLICATION:
-                if context.origin is not None:
-                    raise ValueError("origin is not allowed for the solutions-qa application")
-                if context.environment.keys() - {"topology"}:
-                    raise ValueError("only topology is allowed in the solutions-qa environment")
-            elif context.origin is None:
-                raise ValueError("origin is required for non-SQA applications")
             body: dict[str, Any] = {
                 "family": "charm",
                 "name": context.charm,
                 "version": context.effective_version,
-                "revision": context.revision,
+                "revision": int(context.revision),
                 "track": context.track,
                 "execution_stage": context.execution_stage,
                 "branch": context.branch,
                 "arch": context.architecture,
-                "environment": context.environment_name,
+                "environment": context.environment_name(is_sqa=app["name"] == _SQA_APPLICATION),
                 "test_plan": context.test_plan,
                 "initial_status": "IN_PROGRESS",
             }
@@ -214,9 +206,6 @@ class Reporter:
             ):
                 raise ValueError("execution lookup did not include relevant links")
             seen_links = {(link["label"], _url_key(link["url"])) for link in existing_links}
-            if context.metadata:
-                stage = "metadata"
-                self._json("PATCH", path, {"execution_metadata": context.metadata})
             stage = "JUnit upload"
             response = self.transport.request("POST", path + "/junit", junit, "application/xml")
             if (

@@ -57,8 +57,8 @@ Without a CI link, start-test creates an execution without a unique recovery
 key, so a retry may create another one. Neither path guarantees exactly-once
 delivery.
 
-The authenticated ``solutions-qa`` application must omit ``origin``; other
-applications must provide it. Origin is grouping, not authorisation or complete
-isolation. Shared artefact views and external reviews can affect official
-approval. Test case names are global and can collide
+The authenticated ``solutions-qa`` application may supply ``origin``, but it
+is omitted from its environment name. Other applications must provide it.
+Origin is grouping, not authorisation or complete isolation. Shared artefact
+views and external reviews can affect official approval. Test case names are global and can collide
 (``canonical/test_observer#1014``).

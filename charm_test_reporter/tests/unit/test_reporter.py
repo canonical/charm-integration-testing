@@ -25,21 +25,29 @@ from charm_test_reporter.reporter import HttpTransport
 
 @pytest.fixture
 def context() -> ReportContext:
-    return ReportContext(
-        schema_version=1,
-        charm="example-k8s",
-        revision=123,
-        channel="1/edge",
-        architecture="amd64",
-        test_plan="integration/example",
-        juju="3/stable",
-        base="ubuntu@24.04",
-        environment={"topology": "cmr/kubernetes/lxd"},
+    return ReportContext.model_validate(
+        {
+            "schema_version": "1",
+            "charm": "example-k8s",
+            "revision": "123",
+            "channel": "1/edge",
+            "architecture": "amd64",
+            "suite": "charm-qa",
+            "juju": "3/stable",
+            "base": "ubuntu@24.04",
+            "topology": "cmr/kubernetes/lxd",
+            "provider.charm": "example-k8s",
+            "provider.endpoint": "database",
+            "requirer.charm": "neighbor",
+            "requirer.endpoint": "database",
+            "interface": "postgresql_client",
+        }
     )
 
 
 def replace(context: ReportContext, **updates: Any) -> ReportContext:
-    return ReportContext.model_validate(context.model_dump() | updates)
+    values = context.model_dump(by_alias=True, exclude_none=True) | updates
+    return ReportContext.model_validate({key: value for key, value in values.items() if value is not None})
 
 
 def request(context: ReportContext) -> dict[str, Any]:
@@ -47,12 +55,12 @@ def request(context: ReportContext) -> dict[str, Any]:
         "family": "charm",
         "name": context.charm,
         "version": context.effective_version,
-        "revision": context.revision,
+        "revision": int(context.revision),
         "track": context.track,
         "execution_stage": context.execution_stage,
         "branch": context.branch,
         "arch": context.architecture,
-        "environment": context.environment_name,
+        "environment": context.environment_name(is_sqa=True),
         "test_plan": context.test_plan,
         "initial_status": "IN_PROGRESS",
     }
@@ -144,35 +152,27 @@ class FakeTransport:
         return {}
 
 
-@pytest.mark.parametrize(
-    ("application", "origin", "message"),
-    [("solutions-qa", "external", "not allowed"), ("charm-team", None, "required")],
-)
 def test_origin_policy_is_based_on_authenticated_application(
-    context: ReportContext, application: str, origin: str | None, message: str
+    context: ReportContext,
 ) -> None:
-    transport = FakeTransport(application={"name": application})
-    with pytest.raises(ReportError, match=message):
-        Reporter(transport).report(replace(context, origin=origin), b"<x/>")
-    assert [call[1] for call in transport.calls] == ["/v1/applications/me"]
-
-
-def test_sqa_rejects_non_topology_environment_entries(context: ReportContext) -> None:
-    transport = FakeTransport()
-    context = replace(context, environment={"topology": "kubernetes", "python": "3.12"})
-
-    with pytest.raises(ReportError, match="only topology is allowed"):
+    transport = FakeTransport(application={"name": "charm-team"})
+    with pytest.raises(ReportError, match="required"):
         Reporter(transport).report(context, b"<x/>")
-
     assert [call[1] for call in transport.calls] == ["/v1/applications/me"]
 
 
-def test_report_lifecycle_preserves_context_metadata(context: ReportContext) -> None:
+def test_sqa_accepts_origin_without_rendering_it(context: ReportContext) -> None:
+    transport = FakeTransport()
+    Reporter(transport).report(replace(context, origin="sqa-ci"), b"<x/>")
+    assert transport.body is not None
+    assert transport.body["environment"] == "juju:3/stable ubuntu:24.04 cmr/kubernetes/lxd"
+
+
+def test_report_lifecycle(context: ReportContext) -> None:
     transport = FakeTransport()
     xml = b'<testsuite><testcase name="a"/></testsuite>'
-    metadata = {"caller:key": ["one", "two", "one"], "other": ["x"]}
     result = Reporter(transport).report(
-        replace(context, metadata=metadata),
+        context,
         xml,
         links=(Link("CI", "https://ci.example/job/1"), Link("Logs", "https://logs/1")),
     )
@@ -182,7 +182,6 @@ def test_report_lifecycle_preserves_context_metadata(context: ReportContext) -> 
         ("PUT", "/v1/test-executions/start-test"),
         ("GET", "/v1/test-executions/42"),
         ("GET", "/v1/test-executions"),
-        ("PATCH", "/v1/test-executions/42"),
         ("POST", "/v1/test-executions/42/junit"),
         ("POST", "/v1/test-executions/42/links"),
         ("PATCH", "/v1/test-executions/42"),
@@ -190,21 +189,20 @@ def test_report_lifecycle_preserves_context_metadata(context: ReportContext) -> 
     start = transport.calls[1][2]
     assert start["ci_link"] == "https://ci.example/job/1" and "relevant_links" not in start
     assert start["version"] == "123" and start["branch"] == ""
-    assert transport.calls[4][2] == {"execution_metadata": metadata}
-    assert transport.calls[5][2:] == (xml, "application/xml")
-    assert transport.calls[6][2] == {"label": "Logs", "url": "https://logs/1"}
-    assert transport.calls[7][2] == {"status": "COMPLETED"}
+    assert transport.calls[4][2:] == (xml, "application/xml")
+    assert transport.calls[5][2] == {"label": "Logs", "url": "https://logs/1"}
+    assert transport.calls[6][2] == {"status": "COMPLETED"}
 
 
 def test_external_application_and_version(context: ReportContext) -> None:
     transport = FakeTransport(application={"name": "charm-team", "api_key": "secret"})
     Reporter(transport).report(
-        replace(context, origin="team", version="v1", channel="1/edge/pr-1", environment={"python": "3.12"}),
+        replace(context, origin="team", version="v1", channel="1/edge/pr-1"),
         b"<x/>",
     )
     start = transport.calls[1][2]
     assert start["environment"].startswith("source:team ")
-    assert start["environment"].endswith(" python:3.12")
+    assert start["environment"].endswith(" cmr/kubernetes/lxd")
     assert (start["version"], start["branch"]) == ("v1", "pr-1")
 
 
@@ -288,9 +286,7 @@ def test_ci_collision_never_writes_to_other_context(context: ReportContext, fiel
     transport = FakeTransport(existing=existing)
     transport.force_search_row = True
     with pytest.raises(ReportError) as error:
-        Reporter(transport).report(
-            replace(context, metadata={"x": ["y"]}), b"<x/>", links=(Link("CI", "https://ci/1"),)
-        )
+        Reporter(transport).report(context, b"<x/>", links=(Link("CI", "https://ci/1"),))
     assert error.value.stage == "verify execution"
     assert error.value.execution_id == 42
     assert all(method != "PATCH" and not path.endswith(("/junit", "/links")) for method, path, _, _ in transport.calls)
@@ -301,7 +297,6 @@ def test_ci_collision_never_writes_to_other_context(context: ReportContext, fiel
     [
         ("PUT /v1/test-executions/start-test", "start"),
         ("GET /v1/test-executions/42", "verify execution"),
-        ("PATCH /v1/test-executions/42", "metadata"),
         ("POST /v1/test-executions/42/junit", "JUnit upload"),
         ("POST /v1/test-executions/42/links", "link"),
     ],
@@ -310,7 +305,7 @@ def test_partial_failures_do_not_finish(context: ReportContext, failure: str, st
     transport = FakeTransport(fail_at=failure)
     with pytest.raises(ReportError) as error:
         Reporter(transport).report(
-            replace(context, metadata={"x": ["y"]}),
+            context,
             b"<x/>",
             links=(Link("CI", "https://ci/1"), Link("Logs", "https://logs/1")),
         )
@@ -402,14 +397,12 @@ def test_invalid_junit_response_does_not_finish(context: ReportContext) -> None:
 def test_input_validation_before_mutation(context: ReportContext) -> None:
     transport = FakeTransport()
     with pytest.raises(ValueError):
-        Reporter(transport).report(replace(context, metadata={"key": ["x" * 201]}), b"<x/>")
-    with pytest.raises(ValueError):
         Reporter(transport).report(context, b"<x/>", links=(Link("CI", "https://one"), Link("CI", "https://two")))
     assert transport.calls == []
 
 
 def test_mutated_context_is_revalidated_before_network_access(context: ReportContext) -> None:
-    context.environment["source"] = "untrusted"
+    context.origin = "bad origin"
     transport = FakeTransport()
     with pytest.raises(ValueError):
         Reporter(transport).report(context, b"<x/>")
@@ -689,12 +682,14 @@ def test_cli_resume_displays_warnings(
 ) -> None:
     xml = tmp_path / "junit.xml"
     xml.write_bytes(b"<testsuite/>")
-    existing = request(replace(context, juju=None, base=None, environment={}, test_plan="unit"))
+    existing = request(replace(context, juju=None, base=None, topology=None))
     transport = FakeTransport(existing=existing, upload={"warnings": ["some warning"], "truncated": 1})
     context_file = tmp_path / "context.yaml"
     context_file.write_text(
-        "schema_version: 1\ncharm: example-k8s\nrevision: 123\nchannel: 1/edge\n"
-        "architecture: amd64\ntest_plan: unit\nmetadata:\n  x: [one, two]\n",
+        "schema_version: '1'\ncharm: example-k8s\nrevision: '123'\nchannel: 1/edge\n"
+        "architecture: amd64\nsuite: charm-qa\nprovider.charm: example-k8s\n"
+        "provider.endpoint: database\nrequirer.charm: neighbor\nrequirer.endpoint: database\n"
+        "interface: postgresql_client\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("TEST_OBSERVER_TOKEN", "secret")
@@ -716,9 +711,7 @@ def test_cli_resume_displays_warnings(
     assert result == 0
     assert output.out == "42\n"
     assert "some warning" in output.err and "truncated 1" in output.err
-    assert next(body for method, _, body, _ in transport.calls if method == "PATCH") == {
-        "execution_metadata": {"x": ["one", "two"]}
-    }
+    assert next(body for method, _, body, _ in transport.calls if method == "PATCH") == {"status": "COMPLETED"}
     assert not any(path.endswith("/start-test") for _, path, _, _ in transport.calls)
 
 
