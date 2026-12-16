@@ -29,49 +29,72 @@ projection; the suite planner owns deployment requirements; the executor owns ba
 and job capacity; the scheduler owns the exact topology allowlist and admission. Capabilities are
 not duplicated as topology flags.
 
-For example, the following is representative; recipe internals and backend settings remain owned by
-their respective provisioner and executor:
+The following versioned files are representative, not an implemented schema. Recipes are inline in
+the environment catalogue; there is no separate recipe catalogue.
+
+`environments.yaml`:
 
 ```yaml
+version: 1
 environments:
   local:
-    recipe: github-local
-  ps6-prod-k8s:
-    recipe: ps6-prod-k8s
-    concurrent-suite-attempts: 6
-  ps6-prod-o7k:
-    recipe: ps6-prod-o7k
-    concurrent-suite-attempts: 2
-  ps6-staging-k8s:
-    recipe: ps6-staging-k8s
-    concurrent-suite-attempts: 2
-  ps7-k8s:
-    recipe: ps7-k8s
-    concurrent-suite-attempts: 10
-  ps7-lxd:
-    recipe: ps7-lxd
-    concurrent-suite-attempts: 10
-  ps7-o7k:
-    recipe: ps7-o7k
-    concurrent-suite-attempts: 2
+    provisioning:
+      kubernetes: {type: local}
+      lxd: {type: local}
+      s3: {type: local}
+  private-lxd:
+    capacity: 10
+    provisioning:
+      lxd: {type: existing}
+  private-k8s:
+    capacity: 10
+    provisioning:
+      kubernetes: {type: existing}
+```
 
+`executors.yaml`:
+
+```yaml
+version: 1
 executors:
   local:
-    concurrent-jobs: 5
-    max-suites-per-job: 1
+    capacity: 5
     backend:
-      type: github-actions
-      config: {}
+      type: github
+      workflow: <workflow>
+      ref: <ref>
+      runner-profile: <runner-profile>
+  private:
+    backend:
+      type: github
+      workflow: <workflow>
+      ref: <ref>
+      runner-profile: <private-runner-profile>
+  large-local:
+    capacity: 2
+    max-suites-per-job: 6
+    backend:
+      type: testflinger
+      server-url: <testflinger-url>
+      queue: <queue>
+      template: jobs/local.yaml
+```
 
+`topologies.yaml`:
+
+```yaml
+version: 1
 topologies:
   - {executor: local, target: local}
   - {executor: local, target: local, neighbor: local}
+  - {executor: private, target: private-lxd, neighbor: private-k8s}
+  - {executor: large-local, target: local}
 ```
 
-The local `github-local` recipe offers Kubernetes, LXD, and S3. It has no global environment cap
-because it creates per-job instances. The one local executor budget of five is an explicit policy
-replacing the two legacy sets of five; it does not assert a physical inventory of five runners. The
-remote environment limits above describe the current policy.
+The local recipe offers Kubernetes, LXD, and S3 and has no global environment cap because it creates
+per-job instances. The local GitHub executor budget of five is policy, not a physical inventory of
+five runners. A GitHub executor's workflow, ref, and runner profile are part of its configured
+recipe. These are proposed configurations, not existing executor implementations.
 
 Tuple direction matters: target and neighbor are not interchangeable. For example, allowing
 `(executor, k8s, lxd)` does not allow `(executor, lxd, k8s)`. Every runnable combination must appear
@@ -81,17 +104,18 @@ or explicitly coordinated as one counter; they must not multiply capacity.
 
 ## Admission and capacity
 
-Admission derives claims from the selected topology and workload. It atomically reserves one
-executor `JOB` and one `SUITE-ATTEMPT` claim for each distinct environment used by each attempt,
-before external dispatch. If both roles use the same environment, that attempt counts it once; a
-batch of N attempts counts N claims for that environment, not one. Executor `max-suites-per-job`
-limits how many attempts one job may carry.
+Admission derives claims from the selected topology and workload. Before external dispatch, it
+atomically reserves all batch claims: one executor `JOB` permit and one `SUITE-ATTEMPT` claim for
+each distinct constrained environment used by each attempt. If both roles use the same environment,
+that attempt counts it once; a batch of N attempts counts N claims for that environment, not one.
+Executor `max-suites-per-job` limits how many attempts one job may carry.
 
 Batch members have distinct stable attempt, result, and rerun identities. The recipe owns safe
 execution: run serially with verified cleanup, or use parallel execution only when isolation has
-been demonstrated. Configured capacities are concurrency ceilings, not batch targets; in particular,
-admission does not wait to fill the six-attempt ps6-prod-k8s limit. Missing capacity means admission
-waits. Durable intent, fencing, and reconciliation details are owned by
+been demonstrated. In an environment catalogue, `capacity` bounds concurrent suite attempts; in an
+executor catalogue, it bounds concurrent jobs. Omitted capacity adds no bound. Configured capacities
+are concurrency ceilings, not batch targets; admission waits when available configured capacity is
+insufficient, not to fill a batch. Durable intent, fencing, and reconciliation details are owned by
 [CIT ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469).
 
 Managed manual runs use the same admission and reconciliation path as scheduled runs. The standalone
