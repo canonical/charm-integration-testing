@@ -44,43 +44,51 @@ without requiring a GitHub workflow to stay alive to manage a Testflinger job.
 
 ## Proposed decision
 
-### Ownership and run lifecycle
+### Responsibilities
 
-The scheduler discovers eligible work and durably hands each attempt to Temporal. Temporal owns
-planning coordination, admission, backend dispatch, monitoring, cleanup coordination and per-attempt
-finalization. A backend job may execute multiple attempts; job and attempt lifecycles remain
-distinct. Test Observer records results; it is not the capacity authority.
+| Component                       | Responsibility                                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scheduler                       | Discover eligible work and hand each attempt durably to Temporal.                                                                                     |
+| Temporal                        | Sole lifecycle owner: coordinate planning, admission, dispatch, monitoring and cleanup; fenced single writer for per-attempt finalization and reruns. |
+| GitHub and Testflinger adapters | Submit, inspect and cancel jobs. Workers execute attempts, produce evidence and may upload artifacts.                                                 |
+| Suite and provisioner           | Own their respective schemas and operations; the suite owns its planner and runtime connection model, which the provisioner emits.                    |
+| Test Observer                   | Record results; it is not the capacity authority.                                                                                                     |
 
-Each attempt has a stable workflow and execution identity. Duplicate submissions must not create
-duplicate runs, including after workflow history expires. A retry or resume must not accidentally
-create a fresh attempt; an intentional rerun gets a new attempt identity. Before rollout, durable
-deduplication must cover the supported retry and rerun horizon beyond Temporal history retention;
-its record, lookup and retention mechanisms remain to be designed.
+A neutral integration layer composes the suite and provisioner without the suite provisioning
+infrastructure or the provisioner depending on the suite planner or pytest. Native workflows compose
+these operations; there is no new workflow engine or step DSL. The
+[reporter](https://github.com/canonical/charm-integration-testing/pull/1458) and
+[external reporting](https://github.com/canonical/charm-integration-testing/pull/1490) ADRs define
+reporting interfaces.
 
-Temporal persists accepted plans and batch membership, atomically admits the batch, dispatches one
-backend job, and reconciles each member through cleanup and finalization. It waits durably for
-events or uses short polling activities and timers, without holding an activity for the test.
+### Attempt lifecycle
 
-GitHub and Testflinger adapters submit, inspect and cancel backend jobs. Workers produce per-attempt
-evidence and may publish artifacts; Temporal is the fenced single lifecycle and Test Observer
-finalization writer, including rerun reconciliation. The
-[reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) and
-[external reporting ADR](https://github.com/canonical/charm-integration-testing/pull/1490) cover
-reporting interfaces. A backend terminal state alone does not establish a test verdict.
+A job can execute multiple attempts; each retains a separate lifecycle. The diagram shows the
+conceptual flow, not new Test Observer statuses:
 
-The lifecycle must represent at least **queued/planning**, **reserved**, **provisioning**,
-**running**, **collecting/finalizing**, and **terminal** (including cancellation), plus an explicit
-**reconciling/unknown** state for uncertain external operations. These are conceptual states, not
-new Test Observer statuses. A queued cancellation removes the request without dispatch; a running
-cancellation requests backend cancellation and proceeds through reconciliation and cleanup.
-Terminating a Temporal workflow can bypass its cleanup: operational policy must use a controlled
-cancellation and provide an independent recovery path for forced termination.
+```mermaid
+flowchart LR
+    Q["Queued / planning"] --> R["Reserved"]
+    R --> P["Provisioning"] --> E["Running"]
+    E --> C["Collect / reconcile"]
+    P -->|Interrupted| C
+    C --> K["Cleanup"] -->|Confirmed safe| A["Release eligible claims"]
+    C -->|Known outcome| F["Finalize reporting"] -->|Reported| T["Terminal"]
+    C -->|Uncertain| U["Unknown / escalate"] -->|Recoverable| C
+```
 
-The suite owns its schemas, planner and runtime connection model; the provisioner owns provisioning
-schemas and operations and emits the suite-owned connection model. A neutral integration layer
-composes them without making the suite provision infrastructure or the provisioner depend on the
-suite planner or pytest. Native workflows compose these operations; there is no new workflow engine
-or step DSL. Standalone suite use remains available without Temporal.
+Temporal persists plans and membership, atomically admits the batch, dispatches one job and
+reconciles each member. It waits durably for events or uses short polling activities and timers,
+without holding an activity for the test. A backend terminal state is neither a test verdict nor
+proof of cleanup; reporting and safe capacity release proceed independently.
+
+- A retry or resume keeps the stable workflow and execution identity; an intentional rerun gets a
+  new attempt identity. Duplicate submissions must not create duplicate runs. Before rollout,
+  durable deduplication must cover the supported retry and rerun horizon beyond Temporal history
+  retention. Record, lookup and retention remain open.
+- Queued cancellation removes the request without dispatch; running cancellation requests backend
+  cancellation and proceeds through reconciliation and cleanup. Use controlled cancellation: forced
+  workflow termination can bypass cleanup and requires an independent recovery path.
 
 ### Planning and intake boundary
 
@@ -118,70 +126,63 @@ identifies an allowed combination, not a lock. Each constrained remote resource 
 authoritative environment entry. Reject duplicate tuples, missing references and known aliases;
 physical aliasing may not always be discoverable. A catalogue key is not a runtime instance ID.
 
-A single durable reservation authority must atomically acquire all claims before external dispatch:
-one executor permit per job, plus one permit per suite attempt for each distinct capacity-limited
-environment it uses. Both CMR roles using the same environment cost one environment permit for that
-attempt, not one per model. A batch of N attempts sharing that environment consumes N environment
-permits and one executor permit. A Temporal task queue or worker limit is not a resource
-reservation.
+One durable authority atomically reserves **all claims before dispatch**: one executor permit per
+job and one permit per attempt for each distinct capacity-limited environment. Two CMR roles using
+the same environment cost one permit per attempt; a batch of N such attempts costs N environment
+permits and one executor permit. A Temporal task queue or worker limit is not a reservation.
 
-The authority and fencing cover all supported managed-resource paths, including manual dispatch,
-across scheduler instances and Test Observer environments sharing resources. Restrict managed
-credentials to admitted executors. The standalone suite remains usable on caller-owned unmanaged
-infrastructure; unrelated administrative access cannot be assumed to obey these limits. Use a
-documented fair, non-starving policy.
+The authority and fencing cover every supported managed-resource path, including manual dispatch and
+scheduler or Test Observer instances sharing resources. Restrict managed credentials to admitted
+executors and use a documented fair, non-starving policy. Caller-owned unmanaged infrastructure can
+still use the standalone suite without Temporal; unrelated administrative access cannot be assumed
+to obey these limits.
 
 ### Batch execution
 
-`max-suites-per-job` limits immutable membership, not concurrency. Admit ready compatible attempts
-up to that limit without waiting solely to fill a batch. Persist the batch membership, attempt
-identities and plan digests before submitting its single backend job. The executor recipe chooses
-execution order. The safe baseline is serial attempts with verified cleanup; parallel attempts
-require demonstrated isolation of Juju homes, clouds, controllers, files, logging, tools and
-workloads on that backend. No existing GitHub or Testflinger template is assumed to provide it.
+`max-suites-per-job` is an immutable membership ceiling, not a concurrency promise. Do not wait
+solely to fill a batch. Persist compatible members, attempt identities and plan digests before
+submitting the single job. The executor recipe chooses order: serial attempts with verified cleanup
+are the safe baseline. Parallel attempts require demonstrated backend isolation of Juju homes,
+clouds, controllers, files, logging, tools and workloads; current GitHub and Testflinger templates
+are not assumed to provide it.
 
-Each member retains its own suite and provisioning plans, results, diagnostics, finalization and
-rerun identity. A failed member does not automatically fail its siblings. Track started, unstarted,
-completed and uncertain members separately. Stop or skip a member only with executor
-acknowledgement; if the backend can cancel only a whole job, reconcile every affected member.
-Release an unstarted member's claim only when it cannot start. Release a member's environment claims
-only after its resources are confirmed clean, and the executor permit only after the job safely ends
-and is cleaned up.
+- Members retain their own suite and provisioning plans, results, diagnostics, finalization and
+  rerun identities. Track started, unstarted, completed and uncertain members separately; one
+  member's failure does not automatically fail its siblings.
+- Stop or skip a member only with executor acknowledgement. If only whole-job cancellation is
+  available, reconcile all affected members. Release an unstarted member's claim only when it cannot
+  start.
+- Release member environment claims only after their resources are confirmed clean. Release the
+  executor permit only after the job safely ends and is cleaned up.
 
-### Failures, retries and finalization
+### Recovery and cleanup
 
-External calls can succeed even if their response is lost. Persist stable attempt, job and operation
-identities and intended resource identities and ownership before submission or provisioning; record
-observed IDs as soon as known. Reconcile a missing receipt or ambiguous outcome before retrying,
-resubmitting or reprovisioning. If ownership, deduplication or safe cleanup cannot be established,
-quarantine capacity and escalate. Late notifications and duplicate completion attempts must not
-overwrite a terminal result or create duplicate reruns.
+External calls can succeed even when responses are lost; Temporal replay cannot make them atomic.
 
-Activities need explicit retry, timeout and heartbeat policies appropriate to each operation. A
-timeout, failed activity or lost heartbeat does not prove that a Juju operation failed to mutate
-state or has stopped settling. Before retrying a mutation or performing destructive cleanup,
-reconcile the actual controller, model and backend state using stable run/resource identities.
-Temporal replay cannot make an external side effect atomic.
-
-Claims must survive restarts and release idempotently; fencing prevents competing owners from
-reusing them while an old job can still mutate resources. Lease expiry alone is not proof of safety.
-Retry transient reporting failures and alert when recovery is exhausted; never report success while
-required results are missing. Reporting retries continue independently after clean capacity is
-released. Unreconciled outcomes remain unknown for operator intervention rather than being reported
-as terminal test results; Temporal retains finalization responsibility after recovery.
-
-### Resource and cleanup ownership
-
-Temporal coordinates cleanup, including recovery after outages. Non-secret durable receipts identify
-concrete instances, role/API bindings, job/attempt association and cleanup ownership. Job-shared
-services and per-attempt resources are distinct. A matching Juju cloud registration name does not
-prove ownership: verify the intended infrastructure and access, isolate the registration, or fail.
-
-Collect diagnostics before destroying explicitly owned resources where possible; use of a shared
-remote substrate does not confer ownership. A separately runnable recovery path must locate orphaned
-jobs and resources, reacquire private connection material through protected references and reconcile
-actual state. A missing local file is not grounds to reprovision. Define operator escalation for
-unknown outcomes; an upload failure must not discard evidence before collection or escalation.
+- **Before mutation:** persist stable attempt, job and operation identities, intended resource
+  identities and ownership before submission or provisioning. Record observed IDs as soon as known.
+  Non-secret durable receipts identify concrete instances, role/API bindings, job/attempt
+  association and cleanup ownership, distinguishing job-shared and per-attempt resources.
+- **Uncertain outcomes:** reconcile missing receipts and actual backend, controller and model state
+  before retry, resubmission, reprovisioning or destructive cleanup. A timeout, failed activity or
+  lost heartbeat does not prove an operation stopped or failed to mutate. Use operation-specific
+  retry, timeout and heartbeat policies. Quarantine capacity and escalate if ownership,
+  deduplication or safe cleanup cannot be established.
+- **Safe release:** claims survive restarts and release idempotently. Fencing prevents reuse while
+  an old job can mutate resources; lease expiry alone is not proof of safety. A separately runnable
+  recovery path must locate orphaned jobs and resources, reacquire private connection material
+  through protected references and reconcile actual state. Missing local files do not justify
+  reprovisioning.
+- **Ownership:** clean up only explicitly owned resources and collect diagnostics first where
+  possible. Using a shared remote substrate does not confer ownership. A matching Juju cloud
+  registration name proves neither instance nor ownership: verify infrastructure and access, isolate
+  the registration, or fail. Do not discard evidence after an upload failure before collection or
+  escalation.
+- **Finalization:** late notifications or duplicate completion must not overwrite a terminal result
+  or create duplicate reruns. Retry transient reporting failures, alert on exhausted recovery and
+  never report success with required results missing. Reporting retries continue after clean
+  capacity is released. Unreconciled outcomes stay unknown for operator intervention; Temporal
+  retains finalization responsibility after recovery.
 
 ### Execution and staging
 
