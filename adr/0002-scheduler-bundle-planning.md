@@ -14,41 +14,57 @@ making either subsystem depend on the other.
 
 ## Decision
 
-A neutral CIT integration composer takes unresolved `spec.yaml` and an offered `provisioning.yaml`,
-calls the pure domain planners and the provisioner's pure same-model capability projection, and
-returns resolved `plan.yaml` and selected `provisioning.yaml`. It validates the selected provisioning
-with the provisioner-owned model; there is no combined execution-plan object. Suite planning and
-composition live outside `charm_integration_testing/test_suite/fixtures`. The independently usable
-provisioner imports the suite-owned connection model, but not suite planning or pytest. Native
-workflows wire reusable Python and mise operations, not a workflow DSL.
+A neutral CIT composer combines suite intent with a provisioner's offered capabilities. It returns
+a suite plan and selected provisioning, not a combined execution-plan object.
 
-The five document types have distinct owners and purposes:
+### Documents and flow
 
-| Document            | Owner                           | Boundary                                                  |
-| ------------------- | ------------------------------- | --------------------------------------------------------- |
-| `catalogue.yaml`    | Scheduler, adapters, provisioner | Executor, environment, and topology snapshot.             |
-| `spec.yaml`         | Suite domain                    | Unresolved suite intent.                                  |
-| `plan.yaml`         | Suite domain                    | Resolved suite work, including the authoritative bundle.  |
-| `provisioning.yaml` | Provisioner                     | Recipe, with offered and selected forms saved separately. |
-| `environment.yaml`  | Suite schema; provisioner emits | Concrete runtime access; a caller may also supply it.     |
+| Document | Owner | Purpose |
+| -------- | ----- | ------- |
+| `catalogue.yaml` | Scheduler, adapters, provisioner | `version: 1`, executor and environment mappings, and topology list. |
+| `spec.yaml` | Suite domain | Unresolved suite intent. |
+| `plan.yaml` | Suite domain | Resolved suite work, including the authoritative bundle. |
+| `provisioning.yaml` | Provisioner | Recipe; offered and selected forms are saved separately. |
+| `environment.yaml` | Suite schema; provisioner emits | Concrete runtime access; a caller may also supply it. |
 
-```text
-catalogue.yaml -> offered provisioning.yaml
-spec.yaml + offered provisioning.yaml -> planner -> plan.yaml + selected provisioning.yaml
-selected provisioning.yaml -> provisioner -> environment.yaml
-plan.yaml + environment.yaml -> suite
+```mermaid
+flowchart LR
+    catalogue["catalogue.yaml"] --> scheduler["Scheduler"]
+    scheduler --> offered["provisioning.yaml<br/>(offered)"]
+    spec["spec.yaml<br/>(suite intent)"] --> planner["Neutral CIT composer<br/>(pure planners)"]
+    offered --> planner
+    planner --> plan["plan.yaml<br/>(suite plan)"]
+    planner --> selected["provisioning.yaml<br/>(selected)"]
+    selected --> provisioner["Provisioner"]
+    provisioner --> environment["environment.yaml<br/>(runtime access)"]
+    plan --> suite["Suite"]
+    environment --> suite
 ```
 
-Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner explicitly
-transforms Spec into Plan; neither inherits the other or relies on a shared base to juggle optional
-and required fields. Small identical semantic value types and validators may be shared.
+### Planning boundaries
 
-The bundle is authoritative for deployment facts; charm revisions and configuration are not
-duplicated in an envelope. Scheduler and executor selection, catalogue provenance, and attempt and
-batch bookkeeping are orchestration records, not a third planning schema.
+- Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner
+  transforms Spec into Plan; neither inherits the other or uses a shared base to juggle optional
+  and required fields. Small identical semantic value types and validators may be shared.
+- The composer calls the pure domain planners and the provisioner's pure same-model capability
+  projection, then validates selected provisioning with the provisioner-owned model. Suite planning
+  and composition live outside `charm_integration_testing/test_suite/fixtures`. The independently
+  usable provisioner imports the suite-owned connection model, but not suite planning or pytest.
+- Planning has no provisioning side effects, `describe/offers` step, applicability evaluation, or
+  test execution. It removes only roles or services proven `UNUSED` and retains the union of
+  charm-derived requirements, explicit service requests, and backend/executor, provisioner, and
+  cleanup prerequisites. In a single-model run this includes the neighbor charm deployed in the
+  target model. Undeclared requirements cannot be inferred
+  ([#1474](https://github.com/canonical/charm-integration-testing/issues/1474)).
+- The bundle is authoritative for deployment facts; charm revisions and configuration are not
+  duplicated in an envelope. Scheduler and executor selection, catalogue provenance, and attempt
+  and batch bookkeeping are orchestration records, not a third planning schema.
 
-The following commands are proposed, not implemented. `resolved/` is only an illustrative output
-directory, not a schema or executable workflow. The first command emits `resolved/plan.yaml` and
+### Proposed toolchain
+
+Native workflows wire reusable Python and mise operations, not a workflow DSL. These commands are
+proposed, not implemented. `resolved/` is an illustrative output directory, not a schema or
+executable workflow. The first command emits `resolved/plan.yaml` and
 `resolved/provisioning.yaml`. Existing `test:suite` compatibility is unchanged:
 
 ```shell
@@ -57,37 +73,27 @@ mise run provisioning:run -- --plan resolved/provisioning.yaml --output environm
 mise run suite:run -- --plan resolved/plan.yaml --environment environment.yaml
 ```
 
-The suite planner derives deployment requirements. The provisioner projection is pure and scoped to
-the same model; planning does not call provisioning side effects, introduce a `describe/offers`
-step, or evaluate applicability or run tests. Composition removes only roles or services proven
-`UNUSED`. It retains the union of charm-derived requirements and explicit service requests, plus
-backend/executor, provisioner, and cleanup prerequisites. In a single-model run, the union includes the
-neighbor charm because it is deployed in the target model. Requirements absent from metadata or
-explicit requests cannot be inferred; see the limitation tracked in
-[canonical/charm-integration-testing#1474](https://github.com/canonical/charm-integration-testing/issues/1474).
+### Reproducibility and runtime access
 
-The provisioner consumes selected `provisioning.yaml` and emits `environment.yaml` using the
-suite-owned versioned connection schema; the suite consumes `plan.yaml` and that file. Callers with
-existing infrastructure may provide connections and skip provisioning. Neither plan nor runtime
-files contain secret contents. Workers obtain secrets from their environment or private references;
-secrets do not enter Temporal history or public artifacts.
-
-Execution must use pinned implementations and inputs: the caller or integration records suite,
-provisioner, and dependency identities in CI or execution provenance, resolves mutable source
-references to immutable commits or digests, and verifies the exact code and artifacts. These pins are
-outside `plan.yaml`. Reproduction uses the same pinned implementations; the original planner is
-needed to regenerate a plan, not to execute a saved plan. The pure planner may be a pinned Python
-package without a checkout; it does not run git, inspect a checkout, or infer `GITHUB_SHA`.
-
-Orchestration records the exact topology tuple rather than its list index, the catalogue-snapshot
-digest, and the versions of catalogue and shared contract inputs. A `version: 1` denotes schema
-compatibility, not reproducibility or package semver. Persist accepted suite and selected provisioning
-without silent replanning. Record digests for local artifacts and map each relative file input to its
-staged DUT path. For a user-supplied full bundle, preserve and digest the exact input and verify the
-pins it explicitly provides; do not claim transitive immutability for mutable or unverifiable charm,
-image, or external references. Cloud registration names are runtime outputs; an input name is needed
-only for an explicit existing-registration lookup. Reuse requires the registration to match the
-actual resource and access; otherwise isolate it or fail, never reuse by name alone.
+- The caller or integration records suite, provisioner, and dependency identities in CI or execution
+  provenance, outside `plan.yaml`. Resolve mutable references to immutable commits or digests and
+  verify the exact code and artifacts. Reproduction uses the same pinned implementations. The
+  original planner is needed to regenerate a plan, not to execute a saved plan; it may be a pinned
+  Python package without a checkout and does not run git, inspect a checkout, or infer `GITHUB_SHA`.
+- Record the exact topology tuple, not its index, the catalogue-snapshot digest, and catalogue and
+  shared-contract versions. Persist the accepted suite plan and selected provisioning without silent
+  replanning. `version: 1` denotes schema compatibility, not reproducibility or package semver.
+- Record local artifact digests and map each relative file input to its staged DUT path. Preserve
+  and digest a user-supplied full bundle and verify its explicit pins; do not claim transitive
+  immutability for mutable or unverifiable charm, image, or external references.
+- The provisioner emits `environment.yaml` using the suite-owned versioned connection schema.
+  Callers with existing infrastructure may provide connections and skip provisioning. Cloud
+  registration names are runtime outputs; an input name is needed only for an explicit
+  existing-registration lookup.
+  Reuse requires matching the actual resource and access; otherwise isolate it or fail, never reuse
+  by name alone.
+- Plans and runtime files contain no secret contents. Workers obtain secrets from their environment
+  or private references; secrets do not enter Temporal history or public artifacts.
 
 ## Ownership beyond planning
 
@@ -101,9 +107,9 @@ reporting. This ADR defines planning boundaries, not those transport or lifecycl
 
 ## Immediate scope
 
-Temporal planning is the immediate implementation priority. Execution from an authoritative recorded
-bundle remains gated on caller/executor verification of pinned implementation and dependency artifact
-identities (including exact commit verification for checkout-based executions), recorded-bundle
+Temporal shadow planning is the immediate implementation priority. Execution from an authoritative
+recorded bundle remains gated on caller/executor verification of pinned implementation and dependency
+artifact identities (including exact commit verification for checkout-based executions), recorded-bundle
 deployment in
 [canonical/charm-integration-testing#1418](https://github.com/canonical/charm-integration-testing/issues/1418)
 and verification of the exact implementation path. This ADR does not claim that path exists and does
