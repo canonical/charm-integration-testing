@@ -83,6 +83,8 @@ provisioning follow ADR 0006's reconciliation rules, not blind retries.
 Testflinger is an executor, not an environment setup mode. For example, in `executors.yaml`:
 
 ```yaml
+version: 1
+
 executors:
   large-local:
     capacity: 2
@@ -166,17 +168,22 @@ For this MAAS/SSH backend, every DUT command uses SSH explicitly. A proposed age
 is inlined as one `test_cmds` script because Testflinger runs list entries in separate shells. It:
 
 1. Reads `job_id` from the agent-generated `testflinger.json` and constructs the Testflinger job URL.
-2. Transfers accepted plans, declared local charm/file-resource inputs and pinned implementation
-   to `ubuntu@$DEVICE_IP`, with a manifest mapping input-relative paths to staged paths.
-3. Verifies code and input digests on the DUT before use and again on resume. A matching path alone
+2. Authenticates the DUT against a trusted identity bound to its provisioning record before any
+   transfer; an IP address is not proof of identity. Recovery must reacquire that binding through
+   authenticated provisioning records and fail closed if it cannot be verified.
+3. Transfers accepted plans, declared local charm/file-resource inputs and pinned implementation
+   to `ubuntu@$DEVICE_IP`, with a manifest mapping input-relative paths to staged paths. Destinations
+   must resolve beneath the attempt's staging root; reject absolute destinations, parent traversal
+   and symlink escapes before transfer or archive extraction.
+4. Verifies code and input digests on the DUT before use and again on resume. A matching path alone
    does not establish immutable artifact identity.
-4. Resolves `env:` secret bindings inside the executor trust boundary. Testflinger secret paths
+5. Resolves `env:` secret bindings inside the executor trust boundary. Testflinger secret paths
    under `test_data.secrets` are injected on the agent and bound to the submitting client ID
    (`docs/reference/secrets.rst`); only required values are forwarded securely to the DUT, never in
    command arguments. Runtime `environment.yaml` refers to private material without containing
    secret contents. Connection material must be recoverable through protected references if the
    worker is lost, not assumed to survive on its filesystem.
-5. Starts the DUT entrypoint under a supervisor with job/attempt correlation, then streams safe
+6. Starts the DUT entrypoint under a supervisor with job/attempt correlation, then streams safe
    output and collects per-attempt evidence and explicitly selected logs.
 
 Coordinator-local paths, checkout state and environment variables are not DUT inputs. Secret
@@ -185,12 +192,17 @@ not cover uploaded artifacts. The renderer must reject deprecated `{{` interpola
 unexpected file/secret references. SSH loss or a bootstrap trap does not prove the supervised DUT
 process stopped; cancellation must reach that process and be reconciled externally.
 
+Normal and interrupted cleanup must verify removal of attempt-private credential files before the
+next member starts. Any necessary job-private credentials stay isolated from members and are removed
+before DUT reuse or release. The agent/device lifecycle must enforce sanitization or quarantine and
+reimaging when verification fails; an entrypoint trap alone cannot enforce this backend requirement.
+
 ### DUT execution, identity and recovery
 
 The DUT invokes provisioning and suite operations through their `mise` entrypoints. Provisioning
-consumes the accepted provisioning plan and returns `environment.yaml`; the suite receives its
-accepted suite plan and those runtime connections. Runtime cloud names are outputs, not evidence
-that a reused DUT is clean.
+consumes the accepted provisioning plan and returns `environment.yaml` using the suite-owned
+connection schema; the suite receives its accepted suite plan and those runtime connections.
+Runtime cloud names are outputs, not evidence that a reused DUT is clean.
 
 Provisioning intents must be durable before side effects, with observed identifiers recorded as
 soon as known, under ADR 0006. A post-provisioning receipt alone cannot recover a resource created
@@ -225,15 +237,15 @@ Operational requirements:
   budgets within the device-level `global_timeout`.
 
 Authoritative recorded-plan execution requires exact suite-commit enforcement and recorded-bundle
-deployment
-([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)); planning-only drafts
+deployment ([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)); planning-only drafts
 do not establish either. This backend does not require a pytest state-machine redesign or make
 existing workflows batch-capable.
 
 Before production rollout, exercise submission-response loss, worker loss during provisioning,
 partial batches, cancellation/SSH loss, stale registrations, credential recovery and TO outages.
-Verify both cleanup ownership and actual DUT isolation; queue labels and machine size alone are
-not evidence that parallel execution is safe.
+Also check DUT authentication, staging-path confinement and secret sanitization. Verify both cleanup
+ownership and actual DUT isolation; queue labels and machine size alone are not evidence that
+parallel execution is safe.
 
 Concrete receipt storage/fencing, transport and protected-material retention mechanisms remain
 implementation decisions subject to those checks. Multi-device execution and additional
