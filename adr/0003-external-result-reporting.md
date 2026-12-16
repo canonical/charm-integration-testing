@@ -33,9 +33,10 @@ Every reported execution separates three orthogonal concerns
 
 1. **Spec + Plan:** CIT executions record their unresolved `RunSpec` directly in TO
    `execution_metadata` as `charm_qa:test_suite: ["charm-integration-testing"]` and
-   `charm_qa:spec:<field_path>`; the resolved `LockedRunSpec` (`run-plan.yaml`, embedding
-   `origin: <RunSpec>` and `suite_commit`, with no `suite_ref` field and no `charm_qa:plan:*`
-   properties in v1) is retained in CI artifacts/logs. Fields already stored in TO v1 columns
+   `charm_qa:spec:<field_path>`; the resolved suite plan is separate and may be retained as
+   nonsecret CI evidence. Neither `suite_ref` nor `charm_qa:plan:*` is emitted in v1. Runtime
+   connections are separate from the spec and plan; secret values and private connection
+   configuration must not enter TO extras or public artifacts. Fields already stored in TO v1 columns
    (`charm`, `channel`, `revision`, `arch`, `version`, provenance, and non-CIT `--test-suite` /
    `--env` tokens) are not duplicated as `charm:*` metadata props today (`charm_qa:charm` is already
    used for deployed bundle charms); cross-family column-to-prop migration belongs to TO v2.
@@ -86,9 +87,9 @@ duplicates or guarantee ordering. Generic extras use `dict[str, list[str]]`; CIT
 of its own fields.
 
 Creation without `ci_link` is non-idempotent. If create succeeds but extras writing fails, the
-execution must be reconciled and its full unresolved spec verified before dispatch. The atomicity,
-recovery protocol, and identity extras used to distinguish CI matrix legs remain to be designed. The
-earlier proposal to hash the full spec tuple is not a settled serialization contract.
+execution must be reconciled and its full unresolved spec verified before dispatch. Uncertain
+creates must not be blindly retried. Safe matrix-leg reuse requires an agreed identity and
+canonical serialization; the atomicity and recovery protocol remain to be designed before use.
 
 ### Charm QA realm schema (`charm_qa:spec:*`) and self-describing CIT JUnit
 
@@ -149,7 +150,8 @@ the existing SQA projection must remain byte-identical:
   `" ".join(["source:external", *tokens])` for `external` (`"source:external"` when `--env` is
   omitted) and `" ".join(tokens) if tokens else "default"` for `sqa`.
 - `charm_qa:*` is reserved for CIT, but enforcement against non-CIT submissions has not been
-  designed. Until enforced, arbitrary JUnit can add properties in that namespace.
+  designed. Until enforced, arbitrary JUnit can spoof those properties; consumers cannot treat
+  them as authenticated CIT provenance.
 - Before admission ([ADR 0002](https://github.com/canonical/charm-integration-testing/pull/1489)), `test-scheduler`
   deletes pending reruns where `environment.name` starts with `source:` or `test_plan` does not
   start with `integration/`, across all rerun queries including catch-up, so external and non-CIT
@@ -159,7 +161,8 @@ the existing SQA projection must remain byte-identical:
 ## Migration
 
 1. Add the TO JUnit endpoint (`POST /v1/test-executions/{id}/junit`) with multi-value `<testsuite>`
-   property accumulation.
+   property accumulation. Before switching, migrate every metadata-bearing producer, including
+   setup-failure metadata, to testsuite properties or an equivalent path and verify parity.
 1. Extract `test_observer_client` and `charm_test_reporter` in `charm-integration-testing`, emit
    `charm_qa:test_suite` and `charm_qa:spec:*` from `pytest --spec`
    ([CIT ADR 0004](https://github.com/canonical/charm-integration-testing/pull/1458)), and report
@@ -167,9 +170,10 @@ the existing SQA projection must remain byte-identical:
 1. Update `test-scheduler` to invoke `mise` tasks in its cloned CIT `main` checkout with zero Python
    imports from CIT ([ADR 0002](https://github.com/canonical/charm-integration-testing/pull/1489)), and delete `source:` and
    non-`integration/` reruns before candidate matching.
-1. Document `charm-test-reporter` usage for maintainers and change TO so that environments whose
-   name starts with `source:` are excluded from artefact-approval review requirements and from the
-   approval predicate; external results never block or influence approval.
+1. Before external rollout, change TO so that environments whose name starts with `source:` are
+   excluded from artefact-approval review requirements and the approval predicate. TO must also
+   protect official executions and approval decisions from unauthorized writes; the prefix alone
+   is not an authorization boundary. Document `charm-test-reporter` usage for maintainers.
 
 ## Out of Scope
 
