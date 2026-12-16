@@ -2,14 +2,12 @@
 
 **Status**: Proposed.
 
-This proposal builds on the proposed
+This proposal complements the
 [charm-test-reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) and
 [Testflinger environment ADR](https://github.com/canonical/charm-integration-testing/pull/1462), as
 well as the scheduler's
-[environment and slot ADR](https://github.com/canonical/test-scheduler/pull/169). Those proposals
-are not yet accepted. This ADR proposes replacing the scheduler ADR's run-name based slot tracking
-and the Testflinger ADR's scheduler-owned capacity check and reconciler with Temporal-owned
-orchestration. The proposals need to be reconciled before implementation.
+[environment and planning ADRs](https://github.com/canonical/test-scheduler/pull/169). These
+proposals are not yet accepted.
 
 ## Context and problem
 
@@ -21,10 +19,8 @@ collection and reporting steps, and a lost runner cannot run its final steps at 
 can be left unfinished even though its backend job has ended.
 
 The scheduler already has a Temporal dispatcher workflow, but currently determines busy environments
-from active GitHub workflow run names. The proposed scheduler slot model retains this approach. The
-Testflinger proposal would add another dispatch path and a periodic scheduler reconciler. We want
-one lifecycle and capacity owner across backends, without requiring a GitHub workflow to stay alive
-just to manage a Testflinger job.
+from active GitHub workflow run names. We want one lifecycle and capacity owner across backends,
+without requiring a GitHub workflow to stay alive to manage a Testflinger job.
 
 ## Decision drivers
 
@@ -33,15 +29,14 @@ just to manage a Testflinger job.
 - Limit concurrent runs against the actual shared environments and resources, including
   multi-environment topologies, independently of GitHub runner names.
 - Allow GitHub Actions and Testflinger to execute runs without making either the lifecycle owner.
-- Preserve test results and useful diagnostics without putting log streams or secrets in Temporal
-  workflow history.
+- Preserve test results and diagnostics without putting logs or secrets in Temporal workflow
+  history.
 - Recover safely from worker restarts, duplicate messages and uncertain external operations.
 
 ## Considered options
 
-1. **Temporal owns each run and coordinates admission** (proposed). A durable workflow tracks each
-   execution, delegates execution to a backend and reconciles results. Temporal-based coordination
-   grants capacity across compatible resources.
+1. **Temporal owns each attempt and coordinates admission** (proposed). Durable workflows track
+   attempts and backend jobs, coordinate capacity and reconcile results.
 1. **Keep the scheduler and each backend responsible for reconciliation.** This avoids additional
    orchestration but duplicates lifecycle, recovery and admission behavior as backends are added.
 1. **Use GitHub Actions as the manager for every backend.** This retains existing tooling but ties
@@ -51,93 +46,103 @@ just to manage a Testflinger job.
 
 ### Ownership and run lifecycle
 
-The scheduler remains responsible for discovering work and producing a compatible run plan. It
-starts or finds one Temporal workflow per attempt using a stable workflow ID and execution identity;
-duplicate submissions must not create duplicate runs, including after workflow completion or history
-retention expires. A retry or resume must not accidentally create a fresh attempt. The Temporal
-workflow owns admission, dispatch, monitoring and finalization. Test Observer remains the record of
-test results and the user-facing execution; Temporal is the orchestration source of truth, not a
-replacement results database. The ID derivation, reuse policy and durable deduplication beyond
-Temporal retention are still to be designed.
+The scheduler discovers eligible work and durably hands each attempt to Temporal. Temporal owns
+planning coordination, admission, backend dispatch, monitoring, cleanup coordination and per-attempt
+finalization. A backend job may execute multiple attempts; job and attempt lifecycles remain
+distinct. Test Observer records results; it is not the capacity authority.
 
-For each execution, the workflow:
+Each attempt has a stable workflow and execution identity. Duplicate submissions must not create
+duplicate runs, including after workflow history expires. A retry or resume must not accidentally
+create a fresh attempt; an intentional rerun gets a new attempt identity. ID derivation, retention
+and deduplication beyond Temporal history remain to be designed.
 
-1. Receives the execution identity, pinned code and resolved or resolvable plan, backend choice,
-   resource requirements and correlation metadata. Secret values are not workflow inputs. Pending
-   requests remain recoverable until ownership transfers durably to the run workflow.
-1. Waits for admission, then dispatches one backend job and records its external identity. The
-   workflow waits durably for events or polls via short activities and timers; it does not hold a
-   worker or an activity open for the duration of a test.
-1. Reconciles backend state and reporting evidence after notifications, timeouts, worker recovery or
-   cancellation. A missed callback is not evidence that the job has stopped.
-1. Arranges diagnostics and cleanup, then releases capacity only after resources are safe. Publishes
-   or verifies the terminal Test Observer state, retrying reporting independently if its service is
-   unavailable. An interrupted or failed setup must be distinguishable from a completed test
-   failure; missing JUnit must never become a pass.
+Temporal persists accepted plans and batch membership, atomically admits the batch, dispatches one
+backend job, and reconciles each member through cleanup and finalization. It waits durably for
+events or uses short polling activities and timers, without holding an activity for the test.
 
-The GitHub and Testflinger adapters submit, inspect and cancel their own jobs and expose their state
-and diagnostic links. A job may report JUnit and artifacts directly using the proposed
-CI-independent reporter, but only the workflow finalizes the Test Observer execution. The proposed
-reporter's combined report-and-finish operation therefore needs a split or another coordinated
-single-writer protocol before migration. A backend terminal state alone does not establish a test
-verdict.
+GitHub and Testflinger adapters submit, inspect and cancel backend jobs. Workers produce per-attempt
+evidence and may publish artifacts; Temporal is the single lifecycle and Test Observer finalization
+writer, including rerun reconciliation. The
+[reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) covers reporting
+interfaces. A backend terminal state alone does not establish a test verdict.
 
-The lifecycle must represent at least **queued**, **reserved**, **provisioning**, **running**,
-**collecting/finalizing**, and **terminal** (including cancellation), plus an explicit
+The lifecycle must represent at least **queued/planning**, **reserved**, **provisioning**,
+**running**, **collecting/finalizing**, and **terminal** (including cancellation), plus an explicit
 **reconciling/unknown** state for uncertain external operations. These are conceptual states, not
 new Test Observer statuses. A queued cancellation removes the request without dispatch; a running
 cancellation requests backend cancellation and proceeds through reconciliation and cleanup.
 Terminating a Temporal workflow can bypass its cleanup: operational policy must use a controlled
 cancellation and provide an independent recovery path for forced termination.
 
-The run spec expresses test intent; selected plans, controller/model identities, operation progress
-and artifact locations are execution state, not interchangeable with that intent. Preserve the
-unresolved spec and pinned plan through handoff, alongside existing Test Observer environment and
-test-plan conventions. A future `state.yaml` may describe observed state, but is neither a decision
-nor an implemented contract. Setup, substrate provisioning and `mise run test:suite` remain usable
-independently of GitHub and Temporal, as illustrated by the proposed
-[CI example](https://github.com/canonical/charm-integration-testing/pull/1346).
+The suite owns its intent schema and planner; the provisioner owns provisioning schemas and
+operations. A neutral integration layer composes them without making the suite provision
+infrastructure or the provisioner import the suite. Native workflows compose these operations; there
+is no new workflow engine or step DSL. Standalone suite use remains available without Temporal.
 
-Resume requires an explicit policy distinguishing recovery of an interrupted attempt from a fresh
-attempt, and an accessible immutable identity for every required artifact and resource. For example,
-persist artifacts in durable storage and verify content digests before reuse; a runner-local path
-alone is insufficient. The proposed
-[local charm resume support](https://github.com/canonical/charm-integration-testing/pull/1452)
-currently requires unchanged artifacts but does not detect replacement at the same path.
+### Planning and intake boundary
 
-### Queues and concurrency
+Temporal invokes the executor-independent planner against selected provisioning definitions. The
+[scheduler planning ADR](https://github.com/canonical/test-scheduler/pull/169) describes candidate
+selection and the resulting suite and provisioning plans.
 
-Admission is keyed by declared environment/resource identities and their configured capacities, not
-runner labels. The coordination mechanism must make concurrent grants atomic across all resources
-required by a plan, including both sides of a cross-model run, and must not oversubscribe when
-workflows restart or duplicate requests arrive. A Temporal task queue alone does not provide this
-resource reservation: the design needs a durable coordinator or equivalent atomic reservation
-mechanism. The exact coordinator, fairness policy and capacity configuration are implementation
-decisions. Scheduler planning and admission must coordinate candidate selection so a plan does not
-wait indefinitely on a busy choice while another compatible resource is free. Direct or manual runs
-using managed shared environments must participate in the same admission policy. Respect compatible
-CMR groups and allowed, required or forbidden slot sharing. Preserve priority and age across waits
-and retries, and define a fairness policy that prevents starvation. The same authoritative capacity
-domain must cover any schedulers, Temporal deployments and Test Observer environments that share a
-resource; isolated capacity accounting is unsafe.
+Persist the unresolved spec, immutable suite commit, topology/catalogue snapshot, accepted
+per-attempt plans and artifact digests before dispatch. Store sensitive snapshots outside Temporal
+history, retaining protected references and digests. Recover an accepted plan after a retry rather
+than silently resolving it again. Planning need not hold a reservation, but admission and execution
+must verify the allocation still satisfies its assumptions; stale configurations fail closed for an
+explicit replan or new attempt.
 
-Backend queues remain useful for dispatch to suitable workers or devices; Temporal admission
-controls Charm QA's shared-resource limits. Resource reservations cover execution and cleanup, not
-just submission. If cancellation or a timeout leaves a job's state uncertain, reconcile or cancel it
-and confirm that it has stopped and shared resources are safe before releasing its reservation.
-Quarantine and alert on capacity that cannot be confirmed safe, rather than silently reusing it.
-Claims must survive restarts, have stable owners and be released idempotently; if leases or fencing
-are used, expiry alone must not permit reuse while the old job can still mutate resources. Define
-explicit policies for queued jobs, stale reservations, fencing and operator recovery.
+Busy compatible capacity means wait, not unschedulable; preserve priority and age. Candidate
+rejection is not a failed test. Distinguish invalid inputs, retryable failures and exhausted
+candidates, and preserve pending reruns until their ownership handoff is recoverable. Test Observer
+creation and metadata writes can succeed separately, so activity retries alone do not ensure
+idempotency.
+
+### Catalogues and admission
+
+The [scheduler ADR](https://github.com/canonical/test-scheduler/pull/169) defines the environment,
+executor and directed-topology catalogues. Admission uses their canonical resource identities and
+pinned revisions, not GitHub runner names. A topology tuple identifies an allowed combination, not a
+lock. Reject duplicate tuples, missing references and known aliases for constrained resources;
+physical aliasing may not always be discoverable. A catalogue key is not a runtime instance ID.
+
+A single durable reservation authority must atomically acquire all claims before external dispatch:
+one executor permit per job, plus one permit per suite attempt for each distinct capacity-limited
+environment it uses. Both CMR roles using the same environment cost one environment permit for that
+attempt, not one per model. A batch of N attempts sharing that environment consumes N environment
+permits and one executor permit. A Temporal task queue or worker limit is not a resource
+reservation.
+
+The authority and fencing cover all supported managed-resource paths, including manual dispatch,
+across scheduler instances and Test Observer environments sharing resources. Restrict managed
+credentials to admitted executors. The standalone suite remains usable on caller-owned unmanaged
+infrastructure; unrelated administrative access cannot be assumed to obey these limits. Use a
+documented fair, non-starving policy.
+
+### Batch execution
+
+`max-suites-per-job` limits immutable membership, not concurrency. Admit ready compatible attempts
+up to that limit without waiting solely to fill a batch. Persist the batch membership, attempt
+identities and plan digests before submitting its single backend job. The executor recipe chooses
+execution order. The safe baseline is serial attempts with verified cleanup; parallel attempts
+require demonstrated isolation of Juju homes, clouds, controllers, files, logging, tools and
+workloads on that backend. No existing GitHub or Testflinger template is assumed to provide it.
+
+Each member retains its own plan, results, diagnostics, finalization and rerun identity. A failed
+member does not automatically fail its siblings. Track started, unstarted, completed and uncertain
+members separately. Stop or skip a member only with executor acknowledgement; if the backend can
+cancel only a whole job, reconcile every affected member. Release an unstarted member's claim only
+when it cannot start. Release a member's environment claims only after its resources are confirmed
+clean, and the executor permit only after the job safely ends and is cleaned up.
 
 ### Failures, retries and finalization
 
-External calls can succeed even if their response is lost. Workflow retries must use stable
-idempotency keys or look up the existing external job before resubmitting. Where a backend cannot
-guarantee deduplication or search reliably, its adapter needs an explicit reconciliation strategy;
-blind retries are unsafe. Late notifications and duplicate completion attempts must not overwrite a
-terminal result or create duplicate reruns. Rerun policy and the mapping of infrastructure failures
-and cancellations to Test Observer's supported states need agreement with its owners.
+External calls can succeed even if their response is lost. Persist stable attempt, job, operation
+and resource intent, including intended ownership, before submission or provisioning; record
+observed IDs as soon as known. Reconcile a missing receipt or ambiguous outcome before retrying,
+resubmitting or reprovisioning. If ownership, deduplication or safe cleanup cannot be established,
+quarantine capacity and escalate. Late notifications and duplicate completion attempts must not
+overwrite a terminal result or create duplicate reruns.
 
 Activities need explicit retry, timeout and heartbeat policies appropriate to each operation. A
 timeout, failed activity or lost heartbeat does not prove that a Juju operation failed to mutate
@@ -145,68 +150,62 @@ state or has stopped settling. Before retrying a mutation or performing destruct
 reconcile the actual controller, model and backend state using stable run/resource identities.
 Temporal replay cannot make an external side effect atomic.
 
-Temporal durability does not guarantee that Test Observer or a backend is available. Retry transient
-failures, retain enough state for recovery, and alert on exhausted retries or runs that cannot be
-reconciled. A workflow must not report successful completion while required result publication has
-failed. Operations that create an execution or mutate its results need verified idempotency or a
-recovery protocol; the reporter proposal notes that execution creation is not inherently idempotent.
-Test Observer creation and metadata writes can succeed separately, and events may append on retry;
-deduplication and recovery must be established per operation rather than assumed. Do not delete or
-acknowledge a pending rerun until its ownership handoff is recoverable.
+Claims must survive restarts and release idempotently; fencing prevents competing owners from
+reusing them while an old job can still mutate resources. Lease expiry alone is not proof of safety.
+Retry transient reporting failures and alert when recovery is exhausted; never report success while
+required results are missing. Reporting retries continue independently after clean capacity is
+released.
 
 ### Resource and cleanup ownership
 
-The run workflow coordinates cleanup, including recovery after worker or Temporal outages; backend
-adapters query and cancel their jobs, and a Juju-aware executor or cleanup worker reconciles
-controllers and models. The executor collects diagnostics before destroying resources where
-possible. If the executor disappears, a separately runnable cleanup path must find the allocated
-Testflinger job, Juju resources and any partial artifacts by durable identity. Backend job
-completion, model destruction and artifact upload are separate operations and may each fail.
+Temporal coordinates cleanup, including recovery after outages. Non-secret durable receipts identify
+concrete instances, role/API bindings, job/attempt association and cleanup ownership. Job-shared
+services and per-attempt resources are distinct. A matching Juju cloud registration name does not
+prove ownership: verify the intended infrastructure and access, isolate the registration, or fail.
 
-Define timeouts and escalation for cleanup and orphan discovery, including who can intervene and how
-an operator safely resolves an unknown state. Capacity may be released after confirmed safe cleanup
-even if Test Observer reporting is temporarily unavailable; durable finalization work must continue
-independently. Conversely, an upload failure must not justify destroying evidence before the agreed
-collection or escalation policy is satisfied.
+Collect diagnostics before destroying explicitly owned resources where possible; use of a shared
+remote substrate does not confer ownership. A separately runnable recovery path must locate orphaned
+jobs and resources, reacquire private connection material through protected references and reconcile
+actual state. A missing local file is not grounds to reprovision. Define operator escalation for
+unknown outcomes; an upload failure must not discard evidence before collection or escalation.
+
+### Execution and staging
+
+Testflinger runs the provisioner, suite and Juju on its DUT; the
+[Testflinger ADR](https://github.com/canonical/charm-integration-testing/pull/1462) describes the
+agent/DUT handoff. GitHub may execute directly on its runner. Neither backend is the lifecycle
+owner.
+
+Stage the accepted plans, pinned implementation and declared immutable file artifacts to the
+execution host, verify their digests, and map relative input references to staged paths. Coordinator
+paths, environment variables, kubeconfigs and checkout files are not automatically available on a
+runner or DUT. Resolve `env:` references at the executor trust boundary; securely transfer only
+necessary secrets from a Testflinger agent to its DUT. Restrict reference provenance and permitted
+file paths. Never put secret values or full sensitive configuration into Temporal history, logs or
+public artifacts. Storage and transport mechanisms remain open.
 
 ### Logs and artifacts
 
-The runner or Testflinger job is closest to the data and is the preferred place to collect and
-upload JUnit, Juju logs and other artifacts directly to durable storage, then report references.
-Today remote GitHub jobs upload logs to Swift, while local runner jobs use GitHub artifacts. The
-Testflinger proposal suggests Swift plus a Testflinger artifact backup; neither is a requirement
-settled here. The workflow tracks artifact availability and links rather than transferring logs
-through Temporal. Backend-native logs may be the only evidence if provisioning fails or a runner
-dies before upload.
-
-The artifact contract, storage and retention, incremental upload, credentials, access controls and
-redaction need design and validation. Preserve JUnit, stdout, generated bundles and Juju diagnostics
-where available; collection needs an explicit log directory and in-process finalizers cannot survive
-a hard kill. Report missing or partial logs honestly; failure to upload must not erase the test
-outcome or fabricate a log link. Decide which artifacts are required for finalization and how to
-represent an upload failure separately from the test verdict. Testflinger queue, cancellation,
-artifact and credential semantics require verification; none are assumed to provide exactly-once
-submission or complete logs.
+Workers collect JUnit, logs and other available artifacts directly to durable storage and report
+references, not log streams through Temporal. Report missing or partial logs honestly; a failed
+upload must not erase the test outcome or fabricate a link. Storage, retention and which artifacts
+are required for finalization remain open.
 
 ## Migration and validation
 
-1. Agree on the ownership boundary with the scheduler, reporter and Testflinger ADRs, including who
-   may update Test Observer and how their changes are coordinated.
-1. Introduce Temporal monitoring and finalization for a limited set of GitHub executions. Keep
-   existing reporting compatible, but establish one finalization owner and avoid competing reruns.
-1. Move admission for selected resource pools to the coordinator. During transition, ensure old and
-   new dispatch paths cannot independently allocate the same capacity.
-1. Add a Testflinger adapter and direct job execution without a GitHub manager workflow. Retire
-   redundant scheduler-side reconciliation only after equivalent recovery is demonstrated.
+Start by moving planning into a Temporal activity in shadow mode, retaining the existing execution
+path. Before a lock governs execution, implement recorded-bundle deployment
+([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)) and verify the exact
+suite commit and artifacts. No state-machine overhaul is needed for shadow planning.
 
-Before rollout, exercise a real run and inject runner loss, GitHub cancellation, Testflinger
-provisioning failure, lost callbacks, Temporal and worker outages, Test Observer outage and
-uncertain dispatch responses. Inject failures around each external mutation and run a real
-interrupted/resumed Juju test, including operations that continue after a timeout. Verify eventual
-terminal state, no false pass, retained diagnostics, no duplicate jobs or reruns, and no capacity
-reuse until cleanup is confirmed. Also test simultaneous dispatchers, one- and two-slot admission,
-duplicate requests, replay, cancellation, stale leases and migration with old and new dispatchers
-active.
+When migrating admission, map old slots explicitly to environment capacities and prevent old and new
+paths from allocating the same resources independently. Enable batching and Testflinger execution
+only after their recovery and isolation requirements are met.
+
+Before rollout, validate real interrupted and resumed Juju runs and inject failures around external
+mutations, reporting, cancellation and host loss. Exercise concurrent dispatch, atomic multi-member
+admission, partial batch startup, missing receipts and rerun handoff. Verify terminal outcomes,
+preserved diagnostics, no duplicate jobs or reruns, and no capacity reuse before safe cleanup.
 
 There is no live validation of this Temporal/Testflinger design yet. The CI example's
 [smoke run](https://github.com/canonical/charm-integration-testing/actions/runs/46958746166) reached
@@ -221,10 +220,12 @@ does not demonstrate full endpoint health or Temporal recovery.
   idempotency and terminal-state semantics.
 - Which service hosts the workflows and capacity coordinator, and how are capacity limits and
   ownership transferred from the current scheduler?
+- How are reservation authority, fencing, durable intent and receipts implemented, and how does an
+  operator safely recover a backend that cannot identify an ambiguous operation?
 - How should cancellation, timed-out jobs, missing results and exhausted reporting retries appear in
   Test Observer? Can its current API safely enforce single-writer finalization?
-- Which log store and upload mechanism work across both backends, and what survives abrupt host or
-  network loss?
+- Which log and artifact stores, transport and protected connection references work across both
+  backends, and what survives abrupt host or network loss?
 - How are queued and running backend jobs identified and reconciled after an ambiguous submit,
   especially where the backend offers no idempotency key?
 - What durable identity and lookup protocol prevents duplicate attempts when Temporal history or
