@@ -33,10 +33,11 @@ Every reported execution separates three orthogonal concerns
 
 1. **Spec + Plan:** CIT executions record their unresolved `RunSpec` directly in TO
    `execution_metadata` as `charm_qa:test_suite: ["charm-integration-testing"]` and
-   `charm_qa:spec:<field_path>`; the resolved suite plan is separate and may be retained as
-   nonsecret CI evidence. Neither `suite_ref` nor `charm_qa:plan:*` is emitted in v1. Runtime
-   connections are separate from the spec and plan; secret values and private connection
-   configuration must not enter TO extras or public artifacts. Fields already stored in TO v1 columns
+   `charm_qa:spec:<field_path>`; the resolved suite `plan.yaml` is separate and may be retained as
+   nonsecret CI evidence. The caller records and verifies pinned implementation artifacts outside
+   the plan. Neither `suite_ref` nor `charm_qa:plan:*` is emitted in v1. Runtime connections are
+   separate from the spec and plan; secret values and private connection configuration must not
+   enter TO extras or public artifacts. Fields already stored in TO v1 columns
    (`charm`, `channel`, `revision`, `arch`, `version`, provenance, and non-CIT `--test-suite` /
    `--env` tokens) are not duplicated as `charm:*` metadata props today (`charm_qa:charm` is already
    used for deployed bundle charms); cross-family column-to-prop migration belongs to TO v2.
