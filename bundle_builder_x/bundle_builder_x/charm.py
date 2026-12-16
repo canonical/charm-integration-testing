@@ -25,6 +25,10 @@ ASSUMES_OPS: dict[str, Callable[["JujuVersion", "JujuVersion"], bool]] = {
 # so charmhub's find API returns no results when filtering by provides=juju-info.
 JUJU_INFO_INTERFACE = "juju-info"
 _CHANNEL_RISK_ORDER = {"stable": 0, "candidate": 1, "beta": 2, "edge": 3}
+_PLATFORM_FEATURES: dict[str, frozenset[str]] = {
+    "kubernetes": frozenset({"juju", "k8s-api"}),
+    "machine": frozenset({"juju"}),
+}
 
 
 class CharmAssumesEntry(BaseModel):

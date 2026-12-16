@@ -5,14 +5,156 @@ from dataclasses import replace
 
 import pytest
 
-from bundle_builder_x.bundle_builder import BundleBuilder
+from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleError
 from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
-from bundle_builder_x.charm import CharmChannel, CharmEndpoint, EndpointScope, EndpointType
+from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
 from bundle_builder_x.juju_version import JujuVersion
-from bundle_builder_x.spec import AppSpec
+from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
-from .conftest import StrictChannelCatalog, build_single_model, make_charm
+from .conftest import JUJU_VERSION, StrictChannelCatalog, build_single_model, make_charm
+
+
+class CapabilityCatalog(StrictChannelCatalog):
+    def charm_from_store(
+        self,
+        charm_name: str,
+        ubuntu_arch: str,
+        juju_version: JujuVersion | None = None,
+        platform: str | None = None,
+        charm_track: str | None = None,
+        charm_risk: str | None = None,
+        charm_revision: int | None = None,
+        ubuntu_version: str | None = None,
+        charm_branch: str | None = None,
+        features: frozenset[str] | None = None,
+    ) -> Charm:
+        charm = super().charm_from_store(
+            charm_name,
+            ubuntu_arch,
+            juju_version,
+            platform,
+            charm_track,
+            charm_risk,
+            charm_revision,
+            ubuntu_version,
+            charm_branch,
+            features,
+        )
+        return self._ensure_compatibility(charm, juju_version, platform, features)
+
+
+def test_single_model_reports_combined_charm_assumptions() -> None:
+    either = CharmAssumesEntry(
+        any_of=frozenset({CharmAssumesEntry(feature="k8s-api"), CharmAssumesEntry(feature="s3-api")})
+    )
+    target = make_charm("target").model_copy(update={"assumes": either})
+    neighbor = make_charm("neighbor").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                juju=JUJU_VERSION,
+                applications={"target": AppSpec(charm="target"), "neighbor": AppSpec(charm="neighbor")},
+                k8s_api=True,
+                s3_api=True,
+            )
+        ]
+    )
+
+    bundle = BundleBuilder(charmhub_client=CapabilityCatalog(target, neighbor)).build(spec).bundles[0]
+
+    assert bundle.s3_api
+    assert not bundle.k8s_api
+    assert not bundle.lxd_api
+    assert not bundle.o7k_api
+    assert "s3-api" not in bundle.export()
+
+
+def test_cross_model_reports_each_models_assumptions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", "")
+    target = make_charm(
+        "target", endpoints={"db": CharmEndpoint(type=EndpointType.REQUIRES, interface="db")}
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    neighbor = make_charm(
+        "neighbor", endpoints={"db": CharmEndpoint(type=EndpointType.PROVIDES, interface="db")}
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="target",
+                controller="controller",
+                juju=JUJU_VERSION,
+                arch="amd64",
+                k8s_api=True,
+                s3_api=True,
+                applications={"target": AppSpec(charm="target")},
+                integrations=[
+                    IntegrationSpec(
+                        application="target",
+                        endpoint="db",
+                        remote_application="neighbor",
+                        remote_endpoint="db",
+                        remote_model="neighbor",
+                        remote_controller="controller",
+                    )
+                ],
+            ),
+            ModelSpec(
+                name="neighbor",
+                controller="controller",
+                platform="machine",
+                juju="3.5.0",
+                arch="arm64",
+                lxd_api=True,
+                s3_api=True,
+                applications={"neighbor": AppSpec(charm="neighbor")},
+            ),
+        ]
+    )
+
+    bundles = {
+        bundle.model: bundle
+        for bundle in BundleBuilder(charmhub_client=CapabilityCatalog(target, neighbor)).build(spec).bundles
+    }
+
+    assert bundles["controller/target"].k8s_api and not bundles["controller/target"].s3_api
+    assert bundles["controller/neighbor"].s3_api and not bundles["controller/neighbor"].k8s_api
+    assert bundles["controller/neighbor"].arch == "arm64"
+    assert str(bundles["controller/neighbor"].juju_version) == "3.5.0"
+
+
+def test_satisfied_juju_alternative_needs_no_api_capability() -> None:
+    assumes = CharmAssumesEntry(
+        any_of=frozenset(
+            {
+                CharmAssumesEntry(feature="k8s-api"),
+                CharmAssumesEntry(op=">=", required_version=JujuVersion(major=3, minor=5, patch=0)),
+            }
+        )
+    )
+    charm = make_charm("worker").model_copy(update={"assumes": assumes})
+    spec = SpecFile(
+        models=[
+            ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s_api=True)
+        ]
+    )
+
+    bundle = BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec).bundles[0]
+
+    assert not bundle.k8s_api
+
+
+def test_missing_capability_rejects_charm() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        models=[
+            ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s_api=True)
+        ]
+    )
+
+    with pytest.raises(UncompletableBundleError):
+        BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec)
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])

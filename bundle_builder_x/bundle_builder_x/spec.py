@@ -99,13 +99,17 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
+    k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
+    lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
+    o7k_api: bool | None = Field(default=None, alias="o7k-api", strict=True)
+    s3_api: bool | None = Field(default=None, alias="s3-api", strict=True)
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -125,6 +129,19 @@ class ModelSpec(BaseModel):
             if key == "juju":
                 JujuVersion.parse(values[0])
         return self
+
+    def offered_features(self) -> frozenset[str] | None:
+        """Return the Juju assumption features offered to this model."""
+        flags = {
+            "k8s-api": self.k8s_api,
+            "lxd-api": self.lxd_api,
+            "o7k-api": self.o7k_api,
+            "s3-api": self.s3_api,
+        }
+        if all(value is None for value in flags.values()):
+            return self.features
+        other_features = (self.features or frozenset()) - flags.keys()
+        return frozenset(other_features | {name for name, enabled in flags.items() if enabled})
 
     @property
     def effective_platform(self) -> str:

@@ -84,6 +84,14 @@ Model
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
        concrete ``juju=<version>``. When provided, these replace ``platform``,
        ``arch``, and ``juju`` for the build.
+   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
+     - no
+     - --
+     - Offered API capabilities. When any is supplied, these flags replace
+       the corresponding capabilities in ``features``; omitted flags are
+       unavailable. Multiple capabilities can be offered to the same model.
+       The selected charms' minimum satisfying capabilities are returned on
+       each built ``Bundle``, not included in its Juju bundle export.
    * - ``controller``
      - no
      - --

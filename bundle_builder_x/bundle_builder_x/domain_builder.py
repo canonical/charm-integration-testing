@@ -136,11 +136,12 @@ class DomainBuilder:
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
+            features = model_spec.offered_features()
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=model_spec.effective_platform,
                 juju_version=self._resolve_juju_version(model_spec.effective_juju),
-                features=model_spec.features | {"juju"} if model_spec.features is not None else None,
+                features=features | {"juju"} if features is not None else None,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

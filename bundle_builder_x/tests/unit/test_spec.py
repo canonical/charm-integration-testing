@@ -158,6 +158,20 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
+    def test_explicit_capabilities_override_legacy_capabilities_only(self) -> None:
+        spec = ModelSpec(
+            applications={"app": AppSpec(charm="app")},
+            features=frozenset({"k8s-api", "s3-api", "arch=arm64", "juju=3.6.4", "other-feature"}),
+            lxd_api=True,
+            s3_api=False,
+        )
+
+        assert spec.offered_features() == frozenset({"lxd-api", "arch=arm64", "juju=3.6.4", "other-feature"})
+
+    def test_capability_values_must_be_boolean(self) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec.model_validate({"applications": {}, "s3-api": "true"})
+
     @pytest.mark.parametrize(
         "features",
         [
