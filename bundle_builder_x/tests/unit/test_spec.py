@@ -158,19 +158,35 @@ class TestIntegrationSpec:
 
 
 class TestModelSpec:
-    def test_explicit_capabilities_override_legacy_capabilities_only(self) -> None:
-        spec = ModelSpec(
-            applications={"app": AppSpec(charm="app")},
-            features=frozenset({"k8s-api", "s3-api", "arch=arm64", "juju=3.6.4", "other-feature"}),
-            lxd_api=True,
-            s3_api=False,
-        )
+    @pytest.mark.parametrize(
+        "services",
+        [
+            {},
+            {"features": frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"})},
+            {"k8s": True, "lxd": False, "openstack": True, "s3": False},
+        ],
+    )
+    def test_service_inputs_round_trip(self, services: dict[str, object]) -> None:
+        spec = ModelSpec.model_validate({"applications": {"app": {"charm": "app"}}, **services})
 
-        assert spec.offered_features() == frozenset({"lxd-api", "arch=arm64", "juju=3.6.4", "other-feature"})
+        assert ModelSpec.model_validate(spec.model_dump()) == spec
 
-    def test_capability_values_must_be_boolean(self) -> None:
+    def test_explicit_services_cannot_be_mixed_with_legacy_features(self) -> None:
+        with pytest.raises(ValueError, match="features cannot be combined"):
+            ModelSpec(
+                applications={"app": AppSpec(charm="app")},
+                features=frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"}),
+                lxd=False,
+            )
+
+    @pytest.mark.parametrize("value", ["true", None, 1])
+    def test_capability_values_must_be_boolean(self, value: object) -> None:
         with pytest.raises(ValueError):
-            ModelSpec.model_validate({"applications": {}, "s3-api": "true"})
+            ModelSpec.model_validate({"applications": {}, "s3": value})
+
+    def test_unknown_service_property_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
+            ModelSpec.model_validate({"applications": {}, "k8s-api": True})
 
     @pytest.mark.parametrize(
         "features",

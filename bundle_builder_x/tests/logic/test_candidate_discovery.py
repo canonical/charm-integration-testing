@@ -61,8 +61,8 @@ def test_single_model_reports_combined_charm_assumptions() -> None:
                 name="target",
                 juju=JUJU_VERSION,
                 applications={"target": AppSpec(charm="target"), "neighbor": AppSpec(charm="neighbor")},
-                k8s_api=True,
-                s3_api=True,
+                k8s=True,
+                s3=True,
             )
         ]
     )
@@ -91,8 +91,8 @@ def test_cross_model_reports_each_models_assumptions(monkeypatch: pytest.MonkeyP
                 controller="controller",
                 juju=JUJU_VERSION,
                 arch="amd64",
-                k8s_api=True,
-                s3_api=True,
+                k8s=True,
+                s3=True,
                 applications={"target": AppSpec(charm="target")},
                 integrations=[
                     IntegrationSpec(
@@ -111,8 +111,8 @@ def test_cross_model_reports_each_models_assumptions(monkeypatch: pytest.MonkeyP
                 platform="machine",
                 juju="3.5.0",
                 arch="arm64",
-                lxd_api=True,
-                s3_api=True,
+                lxd=True,
+                s3=True,
                 applications={"neighbor": AppSpec(charm="neighbor")},
             ),
         ]
@@ -148,9 +148,7 @@ def test_satisfied_juju_alternative_needs_no_api_capability() -> None:
     )
     charm = make_charm("worker").model_copy(update={"assumes": assumes})
     spec = SpecFile(
-        models=[
-            ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s_api=True)
-        ]
+        models=[ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s=True)]
     )
 
     bundle = BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec).bundles[0]
@@ -161,13 +159,43 @@ def test_satisfied_juju_alternative_needs_no_api_capability() -> None:
 def test_missing_capability_rejects_charm() -> None:
     charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
     spec = SpecFile(
-        models=[
-            ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s_api=True)
-        ]
+        models=[ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s=True)]
     )
 
     with pytest.raises(UncompletableBundleError):
         BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec)
+
+
+def test_explicit_false_does_not_fall_back_to_platform_capabilities() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    spec = SpecFile(
+        models=[ModelSpec(name="model", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")}, k8s=False)]
+    )
+
+    with pytest.raises(UncompletableBundleError):
+        BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec)
+
+
+def test_openstack_property_satisfies_o7k_assumptions() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="o7k-api")})
+    spec = SpecFile(
+        models=[
+            ModelSpec(
+                name="model",
+                platform="machine",
+                juju=JUJU_VERSION,
+                applications={"worker": AppSpec(charm="worker")},
+                openstack=True,
+                lxd=False,
+            )
+        ]
+    )
+
+    catalog = CapabilityCatalog(charm)
+    bundle = BundleBuilder(charmhub_client=catalog).build(spec).bundles[0]
+
+    assert bundle.o7k_api and not bundle.lxd_api
+    assert catalog.offers["worker"][2] == frozenset({"juju", "o7k-api"})
 
 
 @pytest.mark.parametrize("channel", [None, "1/stable/testing"], ids=["unpinned", "explicit-branch"])

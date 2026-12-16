@@ -14,7 +14,11 @@ Structure
      - name: my-model
        platform: kubernetes       # or "machine"
        arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       juju: 3.6.4                # concrete Juju version or snap channel
+       k8s: true                  # services available to this model
+       lxd: false
+       openstack: false
+       s3: true
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -76,20 +80,22 @@ Model
    * - ``juju``
      - no
      - ``3/stable``
-     - Juju snap channel for version resolution.
+     - Concrete Juju version or snap channel for version resolution.
    * - ``features``
      - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
+     - Legacy input for existing callers, including exactly one of ``k8s-api``,
        ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
        concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
-   * - ``k8s-api``, ``lxd-api``, ``o7k-api``, ``s3-api``
+       ``arch``, and ``juju`` for the build. Do not mix this input with the
+       explicit service properties.
+   * - ``k8s``, ``lxd``, ``openstack``, ``s3``
      - no
      - --
-     - Offered API capabilities. When any is supplied, these flags replace
-       the corresponding capabilities in ``features``; omitted flags are
-       unavailable. Multiple capabilities can be offered to the same model.
+     - Available services. When any is supplied, omitted services are
+       unavailable. Multiple services can be available to the same model;
+       ``platform`` independently selects the Juju bundle substrate. If none
+       is supplied, the legacy platform-based behavior is preserved.
        The selected charms' minimum satisfying capabilities are returned on
        each built ``Bundle``, not included in its Juju bundle export.
    * - ``controller``
@@ -194,6 +200,7 @@ Validation rules
 The spec is validated on load. The following rules are enforced:
 
 - At least one model must be defined.
+- Unknown model fields are rejected.
 - Every model must have a unique, non-empty name.
 - Every model must have at least one application.
 - Application names within a model must be unique (enforced by YAML map keys).

@@ -113,6 +113,18 @@ def applications_from_spec(model_spec: ModelSpec) -> dict[str, DomainApplication
     }
 
 
+def _offered_features(model_spec: ModelSpec) -> frozenset[str] | None:
+    flags = {
+        "k8s-api": model_spec.k8s,
+        "lxd-api": model_spec.lxd,
+        "o7k-api": model_spec.openstack,
+        "s3-api": model_spec.s3,
+    }
+    if all(value is None for value in flags.values()):
+        return model_spec.features
+    return frozenset(name for name, enabled in flags.items() if enabled)
+
+
 class DomainBuilder:
     """Builds a Z3 Domain from a SpecFile.
 
@@ -136,7 +148,7 @@ class DomainBuilder:
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
-            features = model_spec.offered_features()
+            features = _offered_features(model_spec)
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=model_spec.effective_platform,

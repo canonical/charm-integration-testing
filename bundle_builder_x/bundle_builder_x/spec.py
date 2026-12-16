@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .juju_version import JujuVersion
 
@@ -23,6 +23,10 @@ def _offer_name_from_url(url: str) -> str:
     offer name is always the final ``.``-delimited segment.
     """
     return url.rsplit(".", 1)[-1]
+
+
+def _unset_service(value: bool | None) -> bool:
+    return value is None
 
 
 class AppSpec(BaseModel):
@@ -99,26 +103,35 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True, populate_by_name=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
-    k8s_api: bool | None = Field(default=None, alias="k8s-api", strict=True)
-    lxd_api: bool | None = Field(default=None, alias="lxd-api", strict=True)
-    o7k_api: bool | None = Field(default=None, alias="o7k-api", strict=True)
-    s3_api: bool | None = Field(default=None, alias="s3-api", strict=True)
+    k8s: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
+    lxd: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
+    openstack: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
+    s3: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
 
+    @field_validator("k8s", "lxd", "openstack", "s3", mode="before")
+    @classmethod
+    def _validate_service(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("service properties must be true or false")
+        return value
+
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
         if self.features is None:
             return self
+        if any(value is not None for value in (self.k8s, self.lxd, self.openstack, self.s3)):
+            raise ValueError("features cannot be combined with explicit service properties")
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
@@ -129,19 +142,6 @@ class ModelSpec(BaseModel):
             if key == "juju":
                 JujuVersion.parse(values[0])
         return self
-
-    def offered_features(self) -> frozenset[str] | None:
-        """Return the Juju assumption features offered to this model."""
-        flags = {
-            "k8s-api": self.k8s_api,
-            "lxd-api": self.lxd_api,
-            "o7k-api": self.o7k_api,
-            "s3-api": self.s3_api,
-        }
-        if all(value is None for value in flags.values()):
-            return self.features
-        other_features = (self.features or frozenset()) - flags.keys()
-        return frozenset(other_features | {name for name, enabled in flags.items() if enabled})
 
     @property
     def effective_platform(self) -> str:
