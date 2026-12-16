@@ -29,27 +29,32 @@ projection; the suite planner owns deployment requirements; the executor owns ba
 and job capacity; the scheduler owns the exact topology allowlist and admission. Capabilities are
 not duplicated as topology flags.
 
-The following versioned files are representative, not an implemented schema. Recipes are inline in
-the environment catalogue; there is no separate recipe catalogue.
+The following versioned files are representative, not an implemented schema. The version denotes
+the contract, not a package version. Recipes are inline in the environment catalogue; there is no
+separate recipe catalogue. These examples abbreviate existing proxy, bootstrap, logging, and remote
+S3 configuration; they are not a migration recipe that removes it.
 
 `environments.yaml`:
 
 ```yaml
 version: 1
 environments:
-  local:
+  github-local:
     provisioning:
-      kubernetes: {type: local}
-      lxd: {type: local}
-      s3: {type: local}
-  private-lxd:
+      arch: amd64
+      k8s: {mode: local}
+      lxd: {mode: local}
+      s3: {mode: local}
+  ps7-lxd:
     capacity: 10
     provisioning:
-      lxd: {type: existing}
-  private-k8s:
+      arch: amd64
+      lxd: {mode: remote, config: 'env:PROD_PS7_LXD'}
+  ps7-k8s:
     capacity: 10
     provisioning:
-      kubernetes: {type: existing}
+      arch: amd64
+      k8s: {mode: remote, kubeconfig: 'env:PROD_PS7_KUBECONFIG'}
 ```
 
 `executors.yaml`:
@@ -57,27 +62,22 @@ environments:
 ```yaml
 version: 1
 executors:
-  local:
+  github-local:
     capacity: 5
-    backend:
+    backend: &github
       type: github
-      workflow: <workflow>
-      ref: <ref>
-      runner-profile: <runner-profile>
-  private:
+      repository: canonical/charm-integration-testing
+      workflow: execute.yaml
+      ref: '<commit>'
+      inputs: {runner-profile: github-hosted-local}
+  private-github:
     backend:
-      type: github
-      workflow: <workflow>
-      ref: <ref>
-      runner-profile: <private-runner-profile>
+      <<: *github
+      inputs: {runner-profile: ps7-private-endpoint-runners}
   large-local:
     capacity: 2
     max-suites-per-job: 6
-    backend:
-      type: testflinger
-      server-url: <testflinger-url>
-      queue: <queue>
-      template: jobs/local.yaml
+    backend: {type: testflinger, queue: large-amd64, template: jobs/local.yaml}
 ```
 
 `topologies.yaml`:
@@ -85,10 +85,10 @@ executors:
 ```yaml
 version: 1
 topologies:
-  - {executor: local, target: local}
-  - {executor: local, target: local, neighbor: local}
-  - {executor: private, target: private-lxd, neighbor: private-k8s}
-  - {executor: large-local, target: local}
+  - {executor: github-local, target: github-local}
+  - {executor: github-local, target: github-local, neighbor: github-local}
+  - {executor: private-github, target: ps7-lxd, neighbor: ps7-k8s}
+  - {executor: large-local, target: github-local}
 ```
 
 The local recipe offers Kubernetes, LXD, and S3 and has no global environment cap because it creates
