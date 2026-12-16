@@ -84,21 +84,24 @@ or step DSL. Standalone suite use remains available without Temporal.
 
 ### Planning and intake boundary
 
-Temporal invokes the executor-independent planner with `suite-spec.yaml` and
-`provisioning-spec.yaml`; it produces `plan/suite.yaml` and `plan/provisioning.yaml` together. The
-provisioner consumes the provisioning plan and emits `environment.yaml` connections for the suite to
-use with its plan. The
-[scheduler planning ADR](https://github.com/canonical/charm-integration-testing/pull/1489) defines
-these outputs; `plan/` is an artifact directory, not a combined execution contract. Bundles remain
-the authority for deployment facts.
+Temporal invokes the executor-independent planner with `spec.yaml` and offered `provisioning.yaml`;
+it produces suite `plan.yaml` and selected `provisioning.yaml` together. The provisioner consumes
+the selected provisioning and emits `environment.yaml` connections for the suite to use with its
+plan. The [scheduler planning ADR](https://github.com/canonical/charm-integration-testing/pull/1489)
+defines these outputs. Bundles remain the authority for deployment facts.
 
-Persist the unresolved specs and both accepted outputs per attempt before dispatch. Separately
-persist orchestration bookkeeping: the topology/catalogue snapshot, immutable suite commit, artifact
-digests, batch membership and admission, operation and resource state. Store sensitive snapshots
-outside Temporal history, retaining protected references and digests. Recover the same two outputs
-after a retry rather than silently resolving them again. Planning need not hold a reservation, but
-admission and execution must verify the allocation still satisfies its assumptions; stale
-configurations fail closed for an explicit replan or new attempt.
+Persist the input spec, offered provisioning and both accepted outputs per attempt before dispatch.
+Separately persist orchestration bookkeeping: the topology/catalogue snapshot, execution provenance,
+artifact digests, batch membership and admission, operation and resource state. The caller selects,
+records and verifies pinned suite, provisioner and dependency identities outside the plan. Reusing
+saved outputs requires the same execution implementations and dependencies; regenerating them also
+requires the original planner identity. A schema version denotes compatibility, not an
+implementation pin. Provenance encoding remains open.
+
+Store sensitive snapshots outside Temporal history, retaining protected references and digests.
+Recover the same two outputs after a retry rather than silently resolving them again. Planning need
+not hold a reservation, but admission and execution must verify the allocation still satisfies its
+assumptions; stale configurations fail closed for an explicit replan or new attempt.
 
 Busy compatible capacity means wait, not unschedulable; preserve priority and age. Candidate
 rejection is not a failed test. Distinguish invalid inputs, retryable failures and exhausted
@@ -106,14 +109,14 @@ candidates, and preserve pending reruns until their ownership handoff is recover
 creation and metadata writes can succeed separately, so activity retries alone do not ensure
 idempotency.
 
-### Catalogues and admission
+### Catalogue and admission
 
 The [scheduler ADR](https://github.com/canonical/charm-integration-testing/pull/1489) defines the
-environment, executor and directed-topology catalogues. Admission uses their canonical resource
-identities and pinned revisions, not GitHub runner names. A topology tuple identifies an allowed
-combination, not a lock. Each constrained remote resource has one authoritative environment entry.
-Reject duplicate tuples, missing references and known aliases; physical aliasing may not always be
-discoverable. A catalogue key is not a runtime instance ID.
+environment, executor and directed-topology sections of `catalogue.yaml`. Admission uses their
+canonical resource identities and pinned revisions, not GitHub runner names. A topology tuple
+identifies an allowed combination, not a lock. Each constrained remote resource has one
+authoritative environment entry. Reject duplicate tuples, missing references and known aliases;
+physical aliasing may not always be discoverable. A catalogue key is not a runtime instance ID.
 
 A single durable reservation authority must atomically acquire all claims before external dispatch:
 one executor permit per job, plus one permit per suite attempt for each distinct capacity-limited
@@ -187,13 +190,14 @@ Testflinger runs the provisioner, suite and Juju on its DUT; the
 agent/DUT handoff. GitHub may execute directly on its runner. Neither backend is the lifecycle
 owner.
 
-Stage the accepted plans, pinned implementation and declared immutable file artifacts to the
-execution host, verify their digests, and map relative input references to staged paths. Coordinator
-paths, environment variables, kubeconfigs and checkout files are not automatically available on a
-runner or DUT. Resolve `env:` references at the executor trust boundary; securely transfer only
-necessary secrets from a Testflinger agent to its DUT. Restrict reference provenance and permitted
-file paths. Never put secret values or full sensitive configuration into Temporal history, logs or
-public artifacts. Storage and transport mechanisms remain open.
+Stage the accepted outputs and declared immutable file artifacts to the execution host, verify their
+digests and the pinned execution implementation and dependencies, and map relative input references
+to staged paths. Coordinator paths, environment variables, kubeconfigs and checkout files are not
+automatically available on a runner or DUT. Resolve `env:` references at the executor trust
+boundary; securely transfer only necessary secrets from a Testflinger agent to its DUT. Restrict
+reference provenance and permitted file paths. Never put secret values or full sensitive
+configuration into Temporal history, logs or public artifacts. Storage and transport mechanisms
+remain open.
 
 ### Logs and artifacts
 
@@ -206,8 +210,9 @@ are required for finalization remain open.
 
 Start by moving planning into a Temporal activity in shadow mode, retaining the existing execution
 path. Before a lock governs execution, implement recorded-bundle deployment
-([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)) and verify the exact
-suite commit and artifacts. No state-machine overhaul is needed for shadow planning.
+([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)) and verify the pinned
+execution implementations, dependencies and artifacts. No state-machine overhaul is needed for
+shadow planning.
 
 Before migrating admission, map old slots to environment capacities and ensure old and new paths
 share the authority or fence the old path before enabling the new one. Likewise, fence the former
