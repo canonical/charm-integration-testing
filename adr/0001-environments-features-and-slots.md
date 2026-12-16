@@ -90,6 +90,11 @@ exactly in the allowlist. If several tuples use the same constrained resource, t
 canonical environment identity and its one capacity counter. Aliases for that resource are rejected
 or explicitly coordinated as one counter; they must not multiply capacity.
 
+After selection, the scheduler supplies explicit role-to-context bindings to the suite. Runtime
+contexts describe access, not Juju models: even when both model roles use the same named context,
+a cross-model run has two distinct models. An unmanaged caller supplies its own contexts and
+bindings without using the catalogue or scheduler.
+
 ## Admission and capacity
 
 Admission derives claims from the selected topology and workload. Before external dispatch, it

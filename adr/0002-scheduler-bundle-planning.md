@@ -23,9 +23,9 @@ a suite plan and selected provisioning, not a combined execution-plan object.
 | -------- | ----- | ------- |
 | `catalogue.yaml` | Scheduler, adapters, provisioner | `version: 1`, executor and environment mappings, and topology list. |
 | `spec.yaml` | Suite domain | Unresolved suite intent. |
-| `plan.yaml` | Suite domain | Resolved suite work, including the authoritative bundle. |
+| `plan.yaml` | Suite domain | Resolved suite work and logical model roles, including the authoritative bundle. |
 | `provisioning.yaml` | Provisioner | Recipe; offered and selected forms are saved separately. |
-| `environment.yaml` | Suite schema; provisioner emits | Concrete runtime access; a caller may also supply it. |
+| `environment.yaml` | Suite schema; provisioner emits | Named runtime access contexts; a caller may also supply them. |
 
 ```mermaid
 flowchart LR
@@ -37,8 +37,10 @@ flowchart LR
     planner --> selected["provisioning.yaml<br/>(selected)"]
     selected --> provisioner["Provisioner"]
     provisioner --> environment["environment.yaml<br/>(runtime access)"]
+    scheduler --> bindings["Explicit role bindings"]
     plan --> suite["Suite"]
     environment --> suite
+    bindings --> suite
 ```
 
 ### Planning boundaries
@@ -70,8 +72,14 @@ executable workflow. The first command emits `resolved/plan.yaml` and
 ```shell
 mise run plan -- --suite-spec spec.yaml --provisioning-spec provisioning.yaml --output resolved/
 mise run provisioning:run -- --plan resolved/provisioning.yaml --output environment.yaml
-mise run suite:run -- --plan resolved/plan.yaml --environment environment.yaml
+mise run test-suite -- --plan resolved/plan.yaml --environment environment.yaml \
+  --target-environment ps7-lxd --neighbor-environment ps7-k8s
 ```
+
+The example is a multi-model run. A single-model run omits `--neighbor-environment` even when it
+includes a neighbor application. The scheduler passes bindings for scheduled runs; an unmanaged
+caller passes them directly. The suite validates all required bindings and rejects unknown names
+before infrastructure mutation; it does not select an environment or consult the catalogue.
 
 ### Reproducibility and runtime access
 
@@ -87,9 +95,12 @@ mise run suite:run -- --plan resolved/plan.yaml --environment environment.yaml
   and digest a user-supplied full bundle and verify its explicit pins; do not claim transitive
   immutability for mutable or unverifiable charm, image, or external references.
 - The provisioner emits `environment.yaml` using the suite-owned versioned connection schema.
-  Callers with existing infrastructure may provide connections and skip provisioning. Cloud
-  registration names are runtime outputs; an input name is needed only for an explicit
-  existing-registration lookup.
+  Its named contexts contain controller access and optional cloud and private configuration
+  references, not model names or fixed target/neighbor slots. The provisioner and its caller
+  coordinate the names to be used in the explicit bindings; a caller with existing infrastructure
+  may provide contexts and skip provisioning. Both roles may bind the same context in a
+  cross-model plan, but must use distinct Juju models. Cloud registration names are runtime
+  outputs; an input name is needed only for an explicit existing-registration lookup.
   Reuse requires matching the actual resource and access; otherwise isolate it or fail, never reuse
   by name alone.
 - Plans and runtime files contain no secret contents. Workers obtain secrets from their environment
