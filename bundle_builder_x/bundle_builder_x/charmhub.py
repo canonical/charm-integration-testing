@@ -1081,9 +1081,6 @@ class CharmhubClient:
             assumes = metadata.assumes
 
         assumes = [*assumes, *self.overrides_client.get_charm_assumes_additions(charm_name, channel, ubuntu_version)]
-        if metadata.containers or "kubernetes" in metadata.series:
-            assumes = [*assumes, "k8s-api"]
-
         return CharmAssumesEntry(all_of=frozenset(self._get_assumes_entry(e) for e in assumes))
 
     def _get_assumes_entry(self, raw: str | dict[str, Any]) -> CharmAssumesEntry:

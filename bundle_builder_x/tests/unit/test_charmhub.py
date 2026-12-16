@@ -224,16 +224,11 @@ class TestCharmhubClient:
             )
 
         @pytest.mark.parametrize("metadata", [_METADATA_WITH_CONTAINERS, _METADATA_WITH_LEGACY_KUBERNETES_SERIES])
-        def test_kubernetes_metadata_requires_k8s_api(self, metadata: CharmMetadata) -> None:
+        def test_kubernetes_metadata_does_not_add_assumptions(self, metadata: CharmMetadata) -> None:
             client = _client({"overrides": [{"assumes": ["juju >= 3.0"]}]})
             charm = client._build_charm("example", _CHANNEL, 1, "22.04", "amd64", metadata, _EMPTY_CONFIG)
-            assert (
-                client._ensure_compatibility(charm, JujuVersion.parse("3.6.0"), features=frozenset({"k8s-api"}))
-                is charm
-            )
-            for substrate in ("lxd-api", "o7k-api"):
-                with pytest.raises(AssumesMismatchError):
-                    client._ensure_compatibility(charm, JujuVersion.parse("3.6.0"), features=frozenset({substrate}))
+            for features in (frozenset({"k8s-api"}), frozenset({"lxd-api"}), frozenset()):
+                assert client._ensure_compatibility(charm, JujuVersion.parse("3.6.0"), features=features) is charm
 
         @pytest.mark.parametrize("substrate", ["lxd-api", "o7k-api"])
         def test_declared_kubernetes_assumption_rejects_machine(self, substrate: str) -> None:

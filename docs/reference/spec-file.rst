@@ -4,12 +4,10 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
-The Python ``Bundle`` reports ``k8s_api``, ``lxd_api``, ``o7k_api``, and
-``s3_api`` when needed by selected charms' or dependencies' declared assumptions.
-A false flag means the capability was not selected as required, not that it is forbidden.
-The builder checks assumptions and overrides, and treats container and legacy
-Kubernetes-series metadata as requiring ``k8s-api``. It cannot infer other
-undeclared requirements.
+The Python ``Bundle.features`` set reports selected capabilities such as
+``k8s-api``, ``lxd-api``, ``o7k-api``, and ``s3-api``. An omitted feature was
+not selected, not forbidden. The builder checks declared assumptions and
+overrides; it cannot infer undeclared requirements from charm metadata.
 Unknown or unsupported Juju assumptions are not offered and must be satisfied
 by another branch of the assumption expression for a build to succeed.
 
