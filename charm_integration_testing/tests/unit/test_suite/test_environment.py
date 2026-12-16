@@ -93,6 +93,18 @@ def test_cross_model_roles_can_share_context(environment: Environment) -> None:
     assert bindings["target"] == bindings["neighbor"] == environment.environments["ps7-lxd"]
 
 
+def test_different_context_names_do_not_establish_controller_identity() -> None:
+    environment = Environment.model_validate(
+        {"environments": {"first": {"controller": "c"}, "second": {"controller": "c"}}}
+    )
+
+    bindings = bind_environments(
+        make_plan("cross-controller"), environment, target_environment="first", neighbor_environment="second"
+    )
+
+    assert bindings["target"] == bindings["neighbor"]
+
+
 @pytest.mark.parametrize(
     ("topology", "target", "neighbor", "message"),
     [
@@ -103,6 +115,7 @@ def test_cross_model_roles_can_share_context(environment: Environment) -> None:
         ("single-model", "ps7-lxd", "ps7-k8s", "cannot bind a neighbor environment"),
         ("single-model", "missing", None, "unknown target environment"),
         ("cross-model", "ps7-lxd", "missing", "unknown neighbor environment"),
+        ("cross-controller", "ps7-lxd", "ps7-lxd", "cannot use the same environment context"),
     ],
 )
 def test_invalid_bindings_are_rejected(

@@ -50,11 +50,14 @@ target_environment=..., neighbor_environment=...)`` returns a mapping from
 logical model roles to contexts. A target binding is required; cross-model and
 cross-controller plans also require a neighbor binding. Unknown names and a
 neighbor binding for a single-model plan are rejected. A single-model neighbor
-application uses the target model and needs no neighbor binding. Both
-multi-model roles can select the same context; they still represent distinct
-Juju models.
+application uses the target model and needs no neighbor binding. Cross-model
+roles can select the same context; they still represent distinct Juju models.
+Cross-controller roles cannot select the same context.
 
 The function validates data only. It does not resolve references, choose an
 environment, create a model, or connect to a controller. Binding validation
-must run before infrastructure mutation. Wiring this contract into a
-recorded-plan runner is future work; the existing suite CLI is unchanged.
+must run before infrastructure mutation. Different context names do not prove
+distinct controllers: a future cross-controller runner must resolve and verify
+their actual controller identities before mutation, rejecting a shared
+controller. Wiring these checks into a recorded-plan runner is future work;
+the existing suite CLI is unchanged.

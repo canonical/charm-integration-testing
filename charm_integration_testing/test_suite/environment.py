@@ -45,7 +45,7 @@ def bind_environments(
     target_environment: str | None,
     neighbor_environment: str | None = None,
 ) -> dict[ModelRole, EnvironmentContext]:
-    """Validate explicit model-role bindings without accessing infrastructure."""
+    """Validate role bindings without resolving controller identity."""
     if not target_environment:
         raise ValueError("target environment binding is required")
     if plan.topology == "single-model":
@@ -60,4 +60,6 @@ def bind_environments(
     for role, name in bindings.items():
         if name not in environment.environments:
             raise ValueError(f"unknown {role} environment: {name}")
+    if plan.topology == "cross-controller" and target_environment == neighbor_environment:
+        raise ValueError("cross-controller roles cannot use the same environment context")
     return {role: environment.environments[name] for role, name in bindings.items()}
