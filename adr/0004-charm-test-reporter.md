@@ -204,7 +204,8 @@ the batch, job, attempt, catalogue revision, directed tuple, and plan, code, and
 it excludes private connections and secret contents. Exact reporting and status mechanics remain
 to be designed and verified. Direct maintainer CI can report without Temporal when it is the sole
 writer. Scheduling and provisioning are covered by
-[ADRs 0001 and 0002](https://github.com/canonical/test-scheduler/pull/169) and ADR 0005.
+[ADRs 0001 and 0002](https://github.com/canonical/test-scheduler/pull/169) and
+[ADR 0005](https://github.com/canonical/charm-integration-testing/pull/1488).
 
 ### The Token Decides the Role
 
