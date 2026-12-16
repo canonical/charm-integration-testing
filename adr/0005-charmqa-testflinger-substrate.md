@@ -210,8 +210,9 @@ The DUT invokes provisioning and suite operations through their `mise` entrypoin
 consumes the selected `provisioning.yaml` and returns `environment.yaml` using the suite-owned
 named-environment connection schema. The caller supplies `--target-environment` and, when needed,
 `--neighbor-environment` to bind logical model roles to runtime contexts. The executor forwards
-those bindings unchanged alongside `plan.yaml` and `environment.yaml`; selecting one context
-for both roles does not collapse distinct Juju models.
+those bindings unchanged alongside `plan.yaml` and `environment.yaml`. Both cross-model and
+cross-controller roles may share a context; execution still realizes the distinct models and
+controllers required by the plan.
 Runtime cloud names are outputs, not evidence that a reused DUT is clean.
 
 Provisioning intents must be durable before side effects, with observed identifiers recorded as
