@@ -20,8 +20,8 @@ or log host. The CIT integration module translates suite concepts to the generic
 JUnit does not require the suite.
 
 The reporter obtains the authenticated application from `GET /v1/applications/me`. For
-`solutions-qa`, it omits `origin` and preserves legacy SQA environment names. Other applications
-provide an `origin`, rendered as `source:<origin>` before the remaining environment tokens.
+`solutions-qa`, it omits `source:` from the legacy SQA environment even when `origin` is supplied.
+Other applications provide an `origin`, rendered as `source:<origin>` before the remaining tokens.
 Different origins can keep separate external histories. This is a caller-supplied grouping
 convention, not verified provenance or server-enforced isolation.
 
@@ -37,7 +37,11 @@ Repeated property values are deduplicated and their order is not guaranteed. Def
 merge; a zero-testcase file adds no results but can contribute testsuite properties. TO ignores
 testcase properties and `system-err`.
 
-The reporter's context is not a suite spec. Storing the full spec in TO metadata is deferred.
+The context is a flat mapping of string keys to string values. The reporter rejects unknown keys
+until TO supports saving arbitrary context. It owns legacy environment and test-plan formatting:
+`suite: charm-qa` and integration fields render the existing integration plan; other suite names
+are used directly. Decoding the integration plan does not recover the target side for every
+self-integration. The reporter's context is not a suite spec. Storing the full spec in TO metadata is deferred.
 Suite `spec.yaml` expresses unresolved intent, `plan.yaml` records resolved suite work, and
 runtime `environment.yaml` carries connections separately. Callers record and verify pinned
 implementation artifacts outside the plan. Neither secrets nor private connection configuration
