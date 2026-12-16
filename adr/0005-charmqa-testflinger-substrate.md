@@ -80,7 +80,8 @@ provisioning follow ADR 0006's reconciliation rules, not blind retries.
 
 ### Executor configuration
 
-Testflinger is an executor, not an environment setup mode. For example, in `executors.yaml`:
+Testflinger is an executor, not an environment setup mode. This is an excerpt from
+`catalogue.yaml`'s `executors` section:
 
 ```yaml
 version: 1
@@ -111,7 +112,7 @@ and search results do not replace that admission authority.
 ### Job definition
 
 A Python renderer, exposed through a thin `mise` wrapper, creates native Testflinger YAML from the
-executor recipe, admitted batch, saved `plan/suite.yaml` and `plan/provisioning.yaml`, pinned
+executor recipe, admitted batch, saved `plan.yaml` and selected `provisioning.yaml`, pinned
 implementation and declared input manifest. These are ADR 0002's two planning outputs, not a
 combined execution-plan schema. The following is a job skeleton, not an executable implementation:
 
@@ -136,6 +137,11 @@ test_data:
 
 Native template fields such as distro and timeouts belong to the executor recipe, not a new
 provisioning or workflow language.
+
+The caller records implementation and dependency pins as execution provenance, not fields in
+`plan.yaml`. The executor stages and verifies that pinned implementation; the planner does not infer
+its own implementation ref from a checkout. Reusing saved plans does not require rerunning their
+original planner.
 
 The adapter records stable batch submission intent before calling Testflinger and the observed
 `job_id` as soon as known. A lost response requires correlated external discovery, not blind
@@ -201,8 +207,8 @@ reimaging when verification fails; an entrypoint trap alone cannot enforce this 
 ### DUT execution, identity and recovery
 
 The DUT invokes provisioning and suite operations through their `mise` entrypoints. Provisioning
-consumes `plan/provisioning.yaml` and returns `environment.yaml` using the suite-owned connection
-schema; the suite receives `plan/suite.yaml` and those runtime connections.
+consumes the selected `provisioning.yaml` and returns `environment.yaml` using the suite-owned
+connection schema; the suite receives `plan.yaml` and those runtime connections.
 Runtime cloud names are outputs, not evidence that a reused DUT is clean.
 
 Provisioning intents must be durable before side effects, with observed identifiers recorded as
@@ -237,8 +243,9 @@ Operational requirements:
 - Safe evidence retention, optional authenticated callback routing, and execution/cleanup time
   budgets within the device-level `global_timeout`.
 
-Authoritative recorded-plan execution requires exact suite-commit enforcement and recorded-bundle
-deployment ([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)); planning-only drafts
+Authoritative recorded-plan execution requires caller/executor verification of the recorded
+implementation and artifact identities, plus recorded-bundle deployment
+([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)); planning-only drafts
 do not establish either. This backend does not require a pytest state-machine redesign or make
 existing workflows batch-capable.
 
