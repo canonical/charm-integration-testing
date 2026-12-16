@@ -6,8 +6,8 @@ This proposal complements the
 [charm-test-reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) and
 [Testflinger environment ADR](https://github.com/canonical/charm-integration-testing/pull/1488), as
 well as the scheduler's
-[environment and planning ADRs](https://github.com/canonical/test-scheduler/pull/169). These
-proposals are not yet accepted.
+[environment and planning ADRs](https://github.com/canonical/charm-integration-testing/pull/1489).
+These proposals are not yet accepted.
 
 ## Context and problem
 
@@ -82,8 +82,8 @@ is no new workflow engine or step DSL. Standalone suite use remains available wi
 ### Planning and intake boundary
 
 Temporal invokes the executor-independent planner against selected provisioning definitions. The
-[scheduler planning ADR](https://github.com/canonical/test-scheduler/pull/169) describes candidate
-selection and the resulting suite and provisioning plans.
+[scheduler planning ADR](https://github.com/canonical/charm-integration-testing/pull/1489) describes
+candidate selection and the resulting suite and provisioning plans.
 
 Persist the unresolved spec, immutable suite commit, topology/catalogue snapshot, accepted
 per-attempt plans and artifact digests before dispatch. Store sensitive snapshots outside Temporal
@@ -100,11 +100,12 @@ idempotency.
 
 ### Catalogues and admission
 
-The [scheduler ADR](https://github.com/canonical/test-scheduler/pull/169) defines the environment,
-executor and directed-topology catalogues. Admission uses their canonical resource identities and
-pinned revisions, not GitHub runner names. A topology tuple identifies an allowed combination, not a
-lock. Reject duplicate tuples, missing references and known aliases for constrained resources;
-physical aliasing may not always be discoverable. A catalogue key is not a runtime instance ID.
+The [scheduler ADR](https://github.com/canonical/charm-integration-testing/pull/1489) defines the
+environment, executor and directed-topology catalogues. Admission uses their canonical resource
+identities and pinned revisions, not GitHub runner names. A topology tuple identifies an allowed
+combination, not a lock. Reject duplicate tuples, missing references and known aliases for
+constrained resources; physical aliasing may not always be discoverable. A catalogue key is not a
+runtime instance ID.
 
 A single durable reservation authority must atomically acquire all claims before external dispatch:
 one executor permit per job, plus one permit per suite attempt for each distinct capacity-limited
