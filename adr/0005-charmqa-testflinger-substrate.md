@@ -97,8 +97,8 @@ executors:
       template: jobs/local.yaml
 ```
 
-Topologies can bind this executor to the same local multi-API environment recipe used on GitHub.
-The DUT provides both Kubernetes and LXD when required, including CMR roles on the same machine.
+Topologies can bind this executor to the separate `local-k8s` and `local-lxd` environment
+configurations used on GitHub. A mixed CMR topology can require both on the same DUT.
 
 The example permits two jobs, each accepting up to six ready compatible attempts. Six is neither
 a minimum fill nor a concurrency guarantee; `max-suites-per-job` defaults to one. Baseline execution
@@ -153,9 +153,11 @@ server. Every member retains its own TO identity and evidence, even when sharing
 
 ### Lifecycle callbacks and reporting
 
-DUT workers publish per-attempt JUnit, logs, artifact references and cleanup evidence through the
-reporter contract. Temporal is the single lifecycle/finalization owner; workers do not independently
-finish Test Observer (TO) executions or request competing reruns.
+DUT workers submit per-attempt JUnit and caller-provided links through ADR 0004's reporter.
+Logs and artifacts go to durable storage; non-secret resource receipts and cleanup evidence go to
+ADR 0006's durable lifecycle records, not the reporter or TO metadata. Temporal reconciles that
+evidence and is the single lifecycle/finalization owner; workers do not independently finish
+Test Observer (TO) executions or request competing reruns.
 
 An optional Testflinger webhook supplies backend lifecycle evidence, not a suite result or cleanup
 proof. A batch cannot use one member's TO endpoint as the finalization destination for all members.
@@ -182,14 +184,21 @@ is inlined as one `test_cmds` script because Testflinger runs list entries in se
    to `ubuntu@$DEVICE_IP`, with a manifest mapping input-relative paths to staged paths. Destinations
    must resolve beneath the attempt's staging root; reject absolute destinations, parent traversal
    and symlink escapes before transfer or archive extraction.
-4. Verifies code and input digests on the DUT before use and again on resume. A matching path alone
-   does not establish immutable artifact identity.
+4. Verifies accepted plans, declared inputs, pinned implementation and dependency artifact
+   identities on the DUT before use and again on resume, including exact commits for checkouts.
+   Expected identities must come from an authenticated, immutable manifest bound to the batch's
+   durable admission record. Verify against that record, not a replaceable manifest accompanying
+   the payload; missing or mismatched identities fail closed. A matching path alone does not
+   establish immutable artifact identity.
 5. Resolves `env:` secret bindings inside the executor trust boundary. Testflinger secret paths
    under `test_data.secrets` are injected on the agent and bound to the submitting client ID
-   (`docs/reference/secrets.rst`); only required values are forwarded securely to the DUT, never in
-   command arguments. Runtime `environment.yaml` refers to private material without containing
-   secret contents. Connection material must be recoverable through protected references if the
-   worker is lost, not assumed to survive on its filesystem.
+   (`docs/reference/secrets.rst`). Each attempt has an admitted secret-reference allowlist; only
+   those values are forwarded securely to its isolated DUT execution context, never in command
+   arguments. The trusted agent bootstrap alone accesses the job-wide secret environment; member
+   code must not run there or access another member's credentials through processes or files.
+   Runtime `environment.yaml` refers to private material without containing secret contents.
+   Connection material must be recoverable through protected references if the worker is lost,
+   not assumed to survive on its filesystem.
 6. Starts the DUT entrypoint under a supervisor with job/attempt correlation, then streams safe
    output and collects per-attempt evidence and explicitly selected logs.
 
@@ -199,10 +208,12 @@ not cover uploaded artifacts. The renderer must reject deprecated `{{` interpola
 unexpected file/secret references. SSH loss or a bootstrap trap does not prove the supervised DUT
 process stopped; cancellation must reach that process and be reconciled externally.
 
-Normal and interrupted cleanup must verify removal of attempt-private credential files before the
-next member starts. Any necessary job-private credentials stay isolated from members and are removed
-before DUT reuse or release. The agent/device lifecycle must enforce sanitization or quarantine and
-reimaging when verification fails; an entrypoint trap alone cannot enforce this backend requirement.
+Normal and interrupted cleanup must stop credential-bearing member processes and verify removal of
+attempt-private credential files and transient environment/process state on both the agent and DUT
+before the next member starts. Any necessary job-private credentials stay isolated from members and
+are removed before DUT reuse or release. The agent/device lifecycle must enforce sanitization or
+quarantine and reimaging when verification fails; an entrypoint trap alone cannot enforce this backend
+requirement. Executors that cannot enforce member isolation and verified cleanup must not batch.
 
 ### DUT execution, identity and recovery
 
@@ -255,9 +266,9 @@ existing workflows batch-capable.
 
 Before production rollout, exercise submission-response loss, worker loss during provisioning,
 partial batches, cancellation/SSH loss, stale registrations, credential recovery and TO outages.
-Also check DUT authentication, staging-path confinement and secret sanitization. Verify both cleanup
-ownership and actual DUT isolation; queue labels and machine size alone are not evidence that
-parallel execution is safe.
+Also check DUT authentication, staging-path confinement, rejection of payload/manifest replacement
+and secret isolation/sanitization on both agent and DUT. Verify both cleanup ownership and actual DUT
+isolation; queue labels and machine size alone are not evidence that parallel execution is safe.
 
 Concrete receipt storage/fencing, transport and protected-material retention mechanisms remain
 implementation decisions subject to those checks. Multi-device execution and additional
