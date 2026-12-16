@@ -130,7 +130,7 @@ match the name in its ``metadata.yaml``:
 
    models:
      - name: local-test
-       platform: kubernetes
+       features: [k8s-api]
        arch: amd64
        juju: '3.6.30'
        applications:
