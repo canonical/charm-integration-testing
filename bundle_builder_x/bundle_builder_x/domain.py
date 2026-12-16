@@ -6,7 +6,15 @@ from pathlib import Path
 import z3  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
-from .charm import Charm, CharmChannel, CharmConfigValue, CharmResourceValue, EndpointScope, EndpointType
+from .charm import (
+    Charm,
+    CharmAssumesEntry,
+    CharmChannel,
+    CharmConfigValue,
+    CharmResourceValue,
+    EndpointScope,
+    EndpointType,
+)
 from .juju_version import JujuVersion
 
 
@@ -107,6 +115,7 @@ class DomainModel(BaseModel):
     platform: str
     juju_version: JujuVersion
     features: frozenset[str] | None = None
+    assumes: CharmAssumesEntry = Field(default_factory=CharmAssumesEntry)
     admin: str = "admin"
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)

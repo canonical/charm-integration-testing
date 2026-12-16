@@ -12,13 +12,10 @@ Structure
 
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
        arch: amd64                # default: amd64
        juju: 3.6.4                # concrete Juju version or snap channel
-       k8s: true                  # services available to this model
-       lxd: false
-       openstack: false
-       s3: true
+       features: [k8s-api, s3-api] # services available to this model
+       assumes: [s3-api]          # requirements for this model
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -72,7 +69,7 @@ Model
    * - ``platform``
      - no
      - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
+     - Legacy input used only when ``features`` is omitted.
    * - ``arch``
      - no
      - ``amd64``
@@ -84,20 +81,21 @@ Model
    * - ``features``
      - no
      - --
-     - Legacy input for existing callers, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build. Do not mix this input with the
-       explicit service properties.
-   * - ``k8s``, ``lxd``, ``openstack``, ``s3``
+     - Available presence-only features. ``k8s-api`` selects a Kubernetes
+       bundle; without it the bundle is for a machine model. An empty list
+       offers no API features. For compatibility, legacy lists may instead
+       include exactly one of ``k8s-api``, ``lxd-api``, or ``o7k-api``, plus
+       one ``arch=<architecture>`` and concrete ``juju=<version>``. These
+       legacy values override the corresponding explicit fields.
+   * - ``assumes``
      - no
-     - --
-     - Available services. When any is supplied, omitted services are
-       unavailable. Multiple services can be available to the same model;
-       ``platform`` independently selects the Juju bundle substrate. If none
-       is supplied, the legacy platform-based behavior is preserved.
-       The selected charms' minimum satisfying capabilities are returned on
-       each built ``Bundle``, not included in its Juju bundle export.
+     - ``[]``
+     - Model requirements evaluated alongside the selected charms' assumptions.
+       Entries can be feature names, Juju version comparisons, or nested
+       ``all-of`` and ``any-of`` lists. Versioned API features are not supported.
+       The selected features are returned on each built ``Bundle``; they are
+       not included in its Juju bundle export. Callers must also retain
+       explicit requests and provisioning prerequisites.
    * - ``controller``
      - no
      - --
@@ -244,7 +242,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api]
        applications:
          pg:
            charm: postgresql-k8s

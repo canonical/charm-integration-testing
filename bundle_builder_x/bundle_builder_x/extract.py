@@ -8,25 +8,38 @@ from pathlib import Path
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
-from .charm import _PLATFORM_FEATURES, EndpointType
+from .charm import _PLATFORM_FEATURES, CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 from .juju_version import JujuVersion
 
-_CAPABILITIES = ("k8s-api", "lxd-api", "o7k-api", "s3-api")
+
+def _assumed_features(entry: CharmAssumesEntry) -> set[str]:
+    result = {entry.feature} if entry.feature is not None else set()
+    for child in (entry.all_of or frozenset()) | (entry.any_of or frozenset()):
+        result.update(_assumed_features(child))
+    return result
 
 
 def _required_capabilities(
-    applications: dict[str, Application], features: frozenset[str], juju_version: JujuVersion
+    applications: dict[str, Application],
+    features: frozenset[str],
+    juju_version: JujuVersion,
+    assumes: CharmAssumesEntry,
+    platform: str,
 ) -> set[str]:
-    offered = sorted(set(_CAPABILITIES) & features)
-    other_features = features - set(_CAPABILITIES)
+    fixed = {"k8s-api"} if platform == "kubernetes" and "k8s-api" in features else set()
+    facts = {feature for feature in features if feature.startswith(("arch=", "juju="))} | {"juju"}
+    needed = _assumed_features(assumes)
+    for app in applications.values():
+        needed.update(_assumed_features(app.charm.assumes))
+    offered = sorted((features & needed) - facts - fixed)
     for size in range(len(offered) + 1):
         for selected in combinations(offered, size):
+            selected_features = frozenset(facts | fixed | set(selected))
             if all(
-                app.charm.assumes.satisfied_by(juju_version, other_features | set(selected))
-                for app in applications.values()
-            ):
-                return set(selected)
+                app.charm.assumes.satisfied_by(juju_version, selected_features) for app in applications.values()
+            ) and assumes.satisfied_by(juju_version, selected_features):
+                return fixed | set(selected)
     raise ValueError("Selected charms have unsatisfied model assumptions")
 
 
@@ -254,7 +267,7 @@ def _extract_single_model(
     features = mc.features
     if features is None:
         features = _PLATFORM_FEATURES.get(mc.platform, frozenset({"juju"}))
-    required = _required_capabilities(applications, features, mc.juju_version)
+    selected = _required_capabilities(applications, features, mc.juju_version, mc.assumes, mc.platform)
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
@@ -265,10 +278,7 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
-        k8s_api="k8s-api" in required,
-        lxd_api="lxd-api" in required,
-        o7k_api="o7k-api" in required,
-        s3_api="s3-api" in required,
+        features=frozenset(selected),
     )
 
     return bundle, charm_id_to_app_name

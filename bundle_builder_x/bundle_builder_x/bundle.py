@@ -95,10 +95,7 @@ class Bundle(BaseModel):
     platform: str
     arch: str
     juju_version: JujuVersion
-    k8s_api: bool = Field(default=False, alias="k8s-api")
-    lxd_api: bool = Field(default=False, alias="lxd-api")
-    o7k_api: bool = Field(default=False, alias="o7k-api")
-    s3_api: bool = Field(default=False, alias="s3-api")
+    features: frozenset[str] | None = None
 
     def export(self) -> str:
         # Validate platform is supported
@@ -106,7 +103,8 @@ class Bundle(BaseModel):
             raise ValueError(f"Unsupported platform: {self.platform}")
 
         # Determine the correct scale/unit key based on platform
-        scale_key = "scale" if self.platform == "kubernetes" else "num_units"
+        kubernetes = "k8s-api" in self.features if self.features is not None else self.platform == "kubernetes"
+        scale_key = "scale" if kubernetes else "num_units"
 
         # Build offers grouped by (local_application, offer_name) -> list of endpoints
         offers_by_app: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -175,8 +173,8 @@ class Bundle(BaseModel):
             "applications": applications_dict,
             "relations": local_relations + cmr_relations,
         }
-        if self.platform == "kubernetes":
-            bundle_dict["bundle"] = self.platform
+        if kubernetes:
+            bundle_dict["bundle"] = "kubernetes"
 
         # Add saas section if there are consuming CMRs
         if saas_entries:

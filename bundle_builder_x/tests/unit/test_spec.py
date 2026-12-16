@@ -163,26 +163,13 @@ class TestModelSpec:
         [
             {},
             {"features": frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"})},
-            {"k8s": True, "lxd": False, "openstack": True, "s3": False},
+            {"features": frozenset({"k8s-api", "s3-api"}), "assumes": ["s3-api"]},
         ],
     )
     def test_service_inputs_round_trip(self, services: dict[str, object]) -> None:
         spec = ModelSpec.model_validate({"applications": {"app": {"charm": "app"}}, **services})
 
         assert ModelSpec.model_validate(spec.model_dump()) == spec
-
-    def test_explicit_services_cannot_be_mixed_with_legacy_features(self) -> None:
-        with pytest.raises(ValueError, match="features cannot be combined"):
-            ModelSpec(
-                applications={"app": AppSpec(charm="app")},
-                features=frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"}),
-                lxd=False,
-            )
-
-    @pytest.mark.parametrize("value", ["true", None, 1])
-    def test_capability_values_must_be_boolean(self, value: object) -> None:
-        with pytest.raises(ValueError):
-            ModelSpec.model_validate({"applications": {}, "s3": value})
 
     def test_unknown_service_property_is_rejected(self) -> None:
         with pytest.raises(ValueError, match="Extra inputs are not permitted"):
@@ -196,11 +183,17 @@ class TestModelSpec:
             {"k8s-api", "juju=3.6.4"},
             {"k8s-api", "arch=amd64", "juju=3/stable"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
+            {"k8s-api=1.31"},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+
+    @pytest.mark.parametrize("assumes", [["k8s-api >= 1.31"], [{"any-of": []}], [True], [{"unknown": ["s3-api"]}]])
+    def test_invalid_assumptions(self, assumes: list[object]) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec.model_validate({"applications": {}, "assumes": assumes})
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications

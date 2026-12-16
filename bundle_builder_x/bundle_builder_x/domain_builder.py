@@ -11,6 +11,7 @@ version resolution via the Snapstore API.
 import logging
 from typing import cast
 
+from .charm import parse_model_assumes
 from .domain import (
     Domain,
     DomainApplication,
@@ -113,18 +114,6 @@ def applications_from_spec(model_spec: ModelSpec) -> dict[str, DomainApplication
     }
 
 
-def _offered_features(model_spec: ModelSpec) -> frozenset[str] | None:
-    flags = {
-        "k8s-api": model_spec.k8s,
-        "lxd-api": model_spec.lxd,
-        "o7k-api": model_spec.openstack,
-        "s3-api": model_spec.s3,
-    }
-    if all(value is None for value in flags.values()):
-        return model_spec.features
-    return frozenset(name for name, enabled in flags.items() if enabled)
-
-
 class DomainBuilder:
     """Builds a Z3 Domain from a SpecFile.
 
@@ -148,12 +137,17 @@ class DomainBuilder:
             model_ref = ModelRef(name=cast(str, model_spec.name), controller=model_spec.controller)
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
-            features = _offered_features(model_spec)
+            features = model_spec.features
+            if features is not None:
+                features = features | {"juju"}
+            assumes = parse_model_assumes(model_spec.assumes)
+            juju_version = self._resolve_juju_version(model_spec.effective_juju)
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=model_spec.effective_platform,
-                juju_version=self._resolve_juju_version(model_spec.effective_juju),
-                features=features | {"juju"} if features is not None else None,
+                juju_version=juju_version,
+                features=features,
+                assumes=assumes,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

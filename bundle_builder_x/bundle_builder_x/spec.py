@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from .charm import _MODEL_FEATURE_RE, parse_model_assumes
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
@@ -23,10 +24,6 @@ def _offer_name_from_url(url: str) -> str:
     offer name is always the final ``.``-delimited segment.
     """
     return url.rsplit(".", 1)[-1]
-
-
-def _unset_service(value: bool | None) -> bool:
-    return value is None
 
 
 class AppSpec(BaseModel):
@@ -110,28 +107,24 @@ class ModelSpec(BaseModel):
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
-    k8s: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
-    lxd: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
-    openstack: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
-    s3: bool | None = Field(default=None, strict=True, exclude_if=_unset_service)
+    assumes: list[JsonValue] = Field(default_factory=list)
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
     integrations: list[IntegrationSpec] = Field(default_factory=list)
 
-    @field_validator("k8s", "lxd", "openstack", "s3", mode="before")
-    @classmethod
-    def _validate_service(cls, value: object) -> object:
-        if value is None:
-            raise ValueError("service properties must be true or false")
-        return value
-
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
+        parse_model_assumes(self.assumes)
         if self.features is None:
             return self
-        if any(value is not None for value in (self.k8s, self.lxd, self.openstack, self.s3)):
-            raise ValueError("features cannot be combined with explicit service properties")
+        valued = {feature for feature in self.features if "=" in feature}
+        if not valued:
+            if any(not _MODEL_FEATURE_RE.fullmatch(feature) for feature in self.features):
+                raise ValueError("features must be non-empty capability names")
+            return self
+        if any(not feature.startswith(("arch=", "juju=")) for feature in valued):
+            raise ValueError("versioned capabilities are not supported")
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
@@ -147,17 +140,17 @@ class ModelSpec(BaseModel):
     def effective_platform(self) -> str:
         if self.features is None:
             return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
+        return "kubernetes" if "k8s-api" in self.features else "machine"
 
     @property
     def effective_arch(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("arch=") for feature in self.features):
             return self.arch
         return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
 
     @property
     def effective_juju(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("juju=") for feature in self.features):
             return self.juju
         return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
 

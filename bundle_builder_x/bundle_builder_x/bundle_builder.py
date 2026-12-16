@@ -30,6 +30,7 @@ from .bundle_diagnostics import (
     BundleDiagnostic,
     DiagnosticEndpoint,
     FeatureMismatchDiagnostic,
+    ModelAssumesMismatchDiagnostic,
     PeerChannelMismatchDiagnostic,
     SubordinateBaseMismatchDiagnostic,
     UnfulfilledEndpointDiagnostic,
@@ -38,7 +39,7 @@ from .bundle_diagnostics import (
     canonicalize_diagnostics,
 )
 from .candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
-from .charm import Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
+from .charm import _PLATFORM_FEATURES, Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from .charmhub import CharmhubClient
 from .constraints import add_constraints
 from .domain import (
@@ -133,6 +134,16 @@ class BundleBuilder:
     def build(self, spec: SpecFile) -> Solution:
         """Build bundles for all models defined in a spec simultaneously."""
         domain = self._domain_builder.build(spec)
+        diagnostics = []
+        for ref, model in domain.models.items():
+            available = model.features
+            if available is None:
+                available = _PLATFORM_FEATURES.get(model.platform, frozenset({"juju"}))
+            failures = model.assumes.unsatisfied_requirements(model.juju_version, available)
+            if failures:
+                diagnostics.append(ModelAssumesMismatchDiagnostic(model=ref.key, requirements=failures))
+        if diagnostics:
+            raise UnsatisfiableBundleError(diagnostics)
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots = {}
         z3_model = self._solve(domain)
