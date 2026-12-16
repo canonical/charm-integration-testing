@@ -177,6 +177,8 @@ class Reporter:
             if app["name"] == _SQA_APPLICATION:
                 if context.origin is not None:
                     raise ValueError("origin is not allowed for the solutions-qa application")
+                if context.environment.keys() - {"topology"}:
+                    raise ValueError("only topology is allowed in the solutions-qa environment")
             elif context.origin is None:
                 raise ValueError("origin is required for non-SQA applications")
             body: dict[str, Any] = {

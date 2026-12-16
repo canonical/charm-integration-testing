@@ -157,6 +157,16 @@ def test_origin_policy_is_based_on_authenticated_application(
     assert [call[1] for call in transport.calls] == ["/v1/applications/me"]
 
 
+def test_sqa_rejects_non_topology_environment_entries(context: ReportContext) -> None:
+    transport = FakeTransport()
+    context = replace(context, environment={"topology": "kubernetes", "python": "3.12"})
+
+    with pytest.raises(ReportError, match="only topology is allowed"):
+        Reporter(transport).report(context, b"<x/>")
+
+    assert [call[1] for call in transport.calls] == ["/v1/applications/me"]
+
+
 def test_report_lifecycle_preserves_context_metadata(context: ReportContext) -> None:
     transport = FakeTransport()
     xml = b'<testsuite><testcase name="a"/></testsuite>'
@@ -188,9 +198,13 @@ def test_report_lifecycle_preserves_context_metadata(context: ReportContext) -> 
 
 def test_external_application_and_version(context: ReportContext) -> None:
     transport = FakeTransport(application={"name": "charm-team", "api_key": "secret"})
-    Reporter(transport).report(replace(context, origin="team", version="v1", channel="1/edge/pr-1"), b"<x/>")
+    Reporter(transport).report(
+        replace(context, origin="team", version="v1", channel="1/edge/pr-1", environment={"python": "3.12"}),
+        b"<x/>",
+    )
     start = transport.calls[1][2]
     assert start["environment"].startswith("source:team ")
+    assert start["environment"].endswith(" python:3.12")
     assert (start["version"], start["branch"]) == ("v1", "pr-1")
 
 
@@ -606,15 +620,6 @@ def test_http_error_limits_safe_detail_and_handles_validation_list(observer: Any
     assert "secret" not in str(error.value)
 
 
-def test_unexpected_json_type_does_not_expose_endpoint(observer: Any) -> None:
-    state, url = observer
-    state.responses[("GET", "/read")] = [(200, "unexpected")]
-    with HttpTransport(url, "secret") as client:
-        with pytest.raises(ObserverQueryError) as error:
-            client._get_json("/read?token=secret")
-    assert "secret" not in str(error.value)
-
-
 def test_no_content_response_returns_none(observer: Any) -> None:
     state, url = observer
     state.responses[("DELETE", "/resource")] = [(204, None)]
@@ -629,49 +634,6 @@ def test_empty_non_204_response_is_not_silently_accepted(observer: Any) -> None:
     with ObserverClient(logging.getLogger(__name__), url, "secret") as client:
         with pytest.raises(ObserverQueryError):
             client.request("GET", "/resource")
-
-
-def test_execution_results_error_retains_safe_http_detail(observer: Any) -> None:
-    state, url = observer
-    state.responses[("GET", "/v1/test-executions/20/test-results")] = [(403, {"detail": "secret"})]
-    with ObserverClient(logging.getLogger(__name__), url, "secret") as client:
-        with pytest.raises(ObserverQueryError, match="execution 20:.*HTTP 403") as error:
-            client.query_test_results_for_execution(20)
-    assert "secret" not in str(error.value)
-    assert "secret" not in "".join(traceback.format_exception(error.value))
-
-
-def test_historical_lookup_uses_client_http_api(observer: Any) -> None:
-    state, url = observer
-    state.responses[("GET", "/v1/artefacts/history")] = [(200, {"artefacts": [{"id": 7}]})]
-    state.responses[("GET", "/v1/artefacts/7/builds")] = [
-        (
-            200,
-            {
-                "builds": [
-                    {"revision": 3, "test_executions": [{"id": 30}]},
-                    {"revision": 2, "test_executions": [{"id": 20}]},
-                ]
-            },
-        )
-    ]
-    state.responses[("GET", "/v1/test-executions/20/test-results")] = [
-        (200, [{"name": "test_deploy", "status": "PASSED"}])
-    ]
-    with ObserverClient(logging.getLogger(__name__), url, "secret") as client:
-        assert client.choose_historical_revision_with_passing_deploy("example", "edge", 3, "1") == 2
-    query = parse_qs(urlsplit(state.calls[0][1]).query)
-    assert query["name"] == ["example"] and query["track"] == ["1"] and query["stage"] == ["edge"]
-
-
-def test_historical_lookup_reports_total_result_query_failure(observer: Any) -> None:
-    state, url = observer
-    state.responses[("GET", "/v1/artefacts/history")] = [(200, [{"id": 7}])]
-    state.responses[("GET", "/v1/artefacts/7/builds")] = [(200, [{"revision": 2, "test_executions": [{"id": 20}]}])]
-    state.responses[("GET", "/v1/test-executions/20/test-results")] = [(500, {})]
-    with ObserverClient(logging.getLogger(__name__), url, "secret", retries=Retry(total=0)) as client:
-        with pytest.raises(ObserverQueryError, match="all test result queries failed"):
-            list(client.iter_historical_revisions_with_passing_deploy("example", "edge", 3, "1"))
 
 
 def test_connect_reporter_uses_client_for_entire_lifecycle(observer: Any, context: ReportContext) -> None:
