@@ -8,11 +8,12 @@ requires-python = ">=3.10,<4.0"
 package = false
 
 [tool.uv.workspace]
-members = ["bundle_builder_x", "charm_integration_testing", "validators/*"]
+members = ["bundle_builder_x", "charm_integration_testing", "charm_provisioner", "validators/*"]
 
 [tool.uv.sources]
 "bundle-builder-x" = { workspace = true }
 "charm-integration-testing" = { workspace = true }
+"charm-provisioner" = { workspace = true }
 "validators-alertmanager-dispatch" = { workspace = true }
 "validators-azure-storage" = { workspace = true }
 "validators-base" = { workspace = true }

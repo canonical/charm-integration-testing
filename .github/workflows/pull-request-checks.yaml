@@ -54,6 +54,19 @@ jobs:
           groups: development
       - name: Run Charm Integration Testing Unit Tests
         run: mise run test:charm-integration-testing
+  provisioner-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up mise
+        uses: ./.github/actions/setup-mise
+        with:
+          groups: development
+      - name: Run provisioner unit tests
+        run: mise run test:provisioner
   charm-testing-integration-tests:
     uses: ./.github/workflows/charm-testing-integration-tests.yaml
     permissions:

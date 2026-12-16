@@ -15,6 +15,7 @@ members = [
     "bundle-builder-x",
     "charm-integration-testing",
     "charm-integration-testing-meta",
+    "charm-provisioner",
     "validators-alertmanager-dispatch",
     "validators-azure-storage",
     "validators-base",
@@ -384,6 +385,17 @@ dev = [
     { name = "ruff", specifier = "==0.5.7" },
     { name = "yamlfix", specifier = "==1.19.1" },
 ]
+
+[[package]]
+name = "charm-provisioner"
+version = "0.1.0"
+source = { editable = "charm_provisioner" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.12.5,<3" }]
 
 [[package]]
 name = "charset-normalizer"

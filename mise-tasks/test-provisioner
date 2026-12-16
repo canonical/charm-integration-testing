@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Run provisioner unit tests"
+#MISE raw_args=true
+#MISE alias=["test:provisioner"]
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+uv run --no-sync --all-packages -- pytest charm_provisioner/tests/unit "$@"
