@@ -1,0 +1,5 @@
+---
+# Machine image: https://github.com/canonical/charm-ubuntu
+overrides:
+  - assumes_add:
+      - any-of: [lxd-api, o7k-api]

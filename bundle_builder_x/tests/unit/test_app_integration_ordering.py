@@ -58,7 +58,6 @@ def _make_charm(
         ubuntu_version="22.04",
         ubuntu_arch="amd64",
         endpoints=endpoints or {},
-        platforms=["machine", "kubernetes"],
     )
 
 
@@ -213,7 +212,6 @@ class TestAppIntegrationOrderingConstraint:
                 "join": CharmEndpoint(type=EndpointType.REQUIRES, interface="cluster", optional=True, limit=1),
             },
             constraints=[parse_constraint("not (bool(endpoint[control]) and bool(endpoint[join]))")],
-            platforms=["machine", "kubernetes"],
         )
         ids = [add_charm_to_domain(charm, domain, ModelRef(name="m")) for _ in range(3)]
         _pair_all(domain, ids)
