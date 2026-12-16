@@ -14,38 +14,47 @@ making either subsystem depend on the other.
 
 ## Decision
 
-A neutral CIT integration composer takes `suite-spec.yaml` and `provisioning-spec.yaml`, calls the
-pure domain planners and the provisioner's pure same-model capability projection, and returns
-`plan/suite.yaml` and `plan/provisioning.yaml`. It validates the provisioning plan with the
-provisioner-owned model; there is no third combined execution-plan object. Suite planning and
+A neutral CIT integration composer takes unresolved `spec.yaml` and an offered `provisioning.yaml`,
+calls the pure domain planners and the provisioner's pure same-model capability projection, and
+returns resolved `plan.yaml` and selected `provisioning.yaml`. It validates the selected provisioning
+with the provisioner-owned model; there is no combined execution-plan object. Suite planning and
 composition live outside `charm_integration_testing/test_suite/fixtures`. The independently usable
 provisioner imports the suite-owned connection model, but not suite planning or pytest. Native
 workflows wire reusable Python and mise operations, not a workflow DSL.
 
-Planning has distinct owners and outputs:
+The five document types have distinct owners and purposes:
 
-| Input or output           | Owner         | Boundary                                                        |
-| ------------------------- | ------------- | --------------------------------------------------------------- |
-| `suite-spec.yaml`         | Suite         | Unresolved requested run; not a provisioning recipe.            |
-| `plan/suite.yaml`         | Suite planner | Resolved deployment and suite requirements.                     |
-| `provisioning-spec.yaml`  | Provisioner   | Unresolved provisioning request.                                |
-| `plan/provisioning.yaml`  | Provisioner   | Resolved resources for the suite.                               |
-| Environment recipe        | Provisioner   | Catalogue definition; not a plan or runtime connection file.    |
-| Runtime connection model  | Suite         | Versioned schema consumed with the suite plan.                  |
-| `environment.yaml`        | Suite model   | Runtime connections emitted by the provisioner, or by a caller. |
+| Document            | Owner                           | Boundary                                                  |
+| ------------------- | ------------------------------- | --------------------------------------------------------- |
+| `catalogue.yaml`    | Scheduler, adapters, provisioner | Executor, environment, and topology snapshot.             |
+| `spec.yaml`         | Suite domain                    | Unresolved suite intent.                                  |
+| `plan.yaml`         | Suite domain                    | Resolved suite work, including the authoritative bundle.  |
+| `provisioning.yaml` | Provisioner                     | Recipe, with offered and selected forms saved separately. |
+| `environment.yaml`  | Suite schema; provisioner emits | Concrete runtime access; a caller may also supply it.     |
 
-`plan/` is an artifact directory, not an executable workflow or umbrella schema. The bundle is
-authoritative for deployment facts; charm revisions and configuration are not duplicated in an
-envelope. Scheduler and executor selection, catalogue provenance, and attempt and batch bookkeeping
-are orchestration records, not a third planning schema.
+```text
+catalogue.yaml -> offered provisioning.yaml
+spec.yaml + offered provisioning.yaml -> planner -> plan.yaml + selected provisioning.yaml
+selected provisioning.yaml -> provisioner -> environment.yaml
+plan.yaml + environment.yaml -> suite
+```
 
-The following commands are proposed, not implemented. They compose the two domain plans and runtime
-connections without changing existing `test:suite` compatibility:
+Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner explicitly
+transforms Spec into Plan; neither inherits the other or relies on a shared base to juggle optional
+and required fields. Small identical semantic value types and validators may be shared.
+
+The bundle is authoritative for deployment facts; charm revisions and configuration are not
+duplicated in an envelope. Scheduler and executor selection, catalogue provenance, and attempt and
+batch bookkeeping are orchestration records, not a third planning schema.
+
+The following commands are proposed, not implemented. `resolved/` is only an illustrative output
+directory, not a schema or executable workflow. The first command emits `resolved/plan.yaml` and
+`resolved/provisioning.yaml`. Existing `test:suite` compatibility is unchanged:
 
 ```shell
-mise run plan -- --suite-spec suite-spec.yaml --provisioning-spec provisioning-spec.yaml --output plan/
-mise run provisioning:run -- --plan plan/provisioning.yaml --output environment.yaml
-mise run suite:run -- --plan plan/suite.yaml --environment environment.yaml
+mise run plan -- --suite-spec spec.yaml --provisioning-spec provisioning.yaml --output resolved/
+mise run provisioning:run -- --plan resolved/provisioning.yaml --output environment.yaml
+mise run suite:run -- --plan resolved/plan.yaml --environment environment.yaml
 ```
 
 The suite planner derives deployment requirements. The provisioner projection is pure and scoped to
@@ -57,22 +66,28 @@ neighbor charm because it is deployed in the target model. Requirements absent f
 explicit requests cannot be inferred; see the limitation tracked in
 [canonical/charm-integration-testing#1474](https://github.com/canonical/charm-integration-testing/issues/1474).
 
-The provisioner consumes `plan/provisioning.yaml` and emits `environment.yaml` using the suite-owned
-versioned connection schema; the suite consumes `plan/suite.yaml` and that file. Callers with existing
-infrastructure may provide connections and skip provisioning. Neither plan nor runtime files contain
-secret contents. Workers obtain secrets from their environment or private references; secrets do not
-enter Temporal history or public artifacts.
+The provisioner consumes selected `provisioning.yaml` and emits `environment.yaml` using the
+suite-owned versioned connection schema; the suite consumes `plan.yaml` and that file. Callers with
+existing infrastructure may provide connections and skip provisioning. Neither plan nor runtime
+files contain secret contents. Workers obtain secrets from their environment or private references;
+secrets do not enter Temporal history or public artifacts.
 
-Execution must use pinned implementations and inputs: resolve mutable source references to
-immutable commits or digests and verify the exact code and artifacts. Orchestration records the exact
-topology tuple rather than its list index, the catalogue-snapshot digest, and the versions of
-catalogue and shared contract inputs. Persist the accepted suite and provisioning plans without
-silent replanning. Record digests for local artifacts and map each relative file input to its staged
-DUT path. For a user-supplied full bundle, preserve and digest the exact input and verify the pins it
-explicitly provides; do not claim transitive immutability for mutable or unverifiable charm, image, or
-external references. Cloud registration names are runtime outputs; an input name is needed only for
-an explicit existing-registration lookup. Reuse requires the registration to match the actual
-resource and access; otherwise isolate it or fail, never reuse by name alone.
+Execution must use pinned implementations and inputs: the caller or integration records suite,
+provisioner, and dependency identities in CI or execution provenance, resolves mutable source
+references to immutable commits or digests, and verifies the exact code and artifacts. These pins are
+outside `plan.yaml`. Reproduction uses the same pinned implementations; the original planner is
+needed to regenerate a plan, not to execute a saved plan. The pure planner may be a pinned Python
+package without a checkout; it does not run git, inspect a checkout, or infer `GITHUB_SHA`.
+
+Orchestration records the exact topology tuple rather than its list index, the catalogue-snapshot
+digest, and the versions of catalogue and shared contract inputs. A `version: 1` denotes schema
+compatibility, not reproducibility or package semver. Persist accepted suite and selected provisioning
+without silent replanning. Record digests for local artifacts and map each relative file input to its
+staged DUT path. For a user-supplied full bundle, preserve and digest the exact input and verify the
+pins it explicitly provides; do not claim transitive immutability for mutable or unverifiable charm,
+image, or external references. Cloud registration names are runtime outputs; an input name is needed
+only for an explicit existing-registration lookup. Reuse requires the registration to match the
+actual resource and access; otherwise isolate it or fail, never reuse by name alone.
 
 ## Ownership beyond planning
 

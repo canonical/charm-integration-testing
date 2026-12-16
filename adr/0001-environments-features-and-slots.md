@@ -14,7 +14,7 @@ encode capacity as inventory and duplicate topology configuration.
 
 ## Decision
 
-Use three catalogues:
+Use one versioned `catalogue.yaml` with three sections:
 
 - **Environments** identify a provisioner-owned recipe and optionally cap concurrent
   `SUITE-ATTEMPT`s. A catalogue key describes a resource type, not a concrete instance.
@@ -24,40 +24,15 @@ Use three catalogues:
   tuples. Omitting `neighbor` means a single-model run. There are no pools, profiles, named slots,
   numbered slots, or wildcard matches.
 
-Ownership follows those boundaries: the provisioner owns each environment recipe and its capability
-projection; the suite planner owns deployment requirements; the executor owns backend configuration
-and job capacity; the scheduler owns the exact topology allowlist and admission. Capabilities are
-not duplicated as topology flags.
+Ownership follows those boundaries: the provisioner owns nested provisioning recipes and their
+capability projection; the suite planner owns deployment requirements; backend adapters own executor
+fields; the scheduler owns composite references, the exact topology allowlist, and admission.
+Capabilities are not duplicated as topology flags.
 
-The following versioned files are representative, not an implemented schema. The version denotes
-the contract, not a package version. Recipes are inline in the environment catalogue; there is no
-separate recipe catalogue. These examples abbreviate existing proxy, bootstrap, logging, and remote
-S3 configuration; they are not a migration recipe that removes it.
-
-`environments.yaml`:
-
-```yaml
-version: 1
-environments:
-  github-local:
-    provisioning:
-      arch: amd64
-      k8s: {mode: local}
-      lxd: {mode: local}
-      s3: {mode: local}
-  ps7-lxd:
-    capacity: 10
-    provisioning:
-      arch: amd64
-      lxd: {mode: remote, config: 'env:PROD_PS7_LXD'}
-  ps7-k8s:
-    capacity: 10
-    provisioning:
-      arch: amd64
-      k8s: {mode: remote, kubeconfig: 'env:PROD_PS7_KUBECONFIG'}
-```
-
-`executors.yaml`:
+The following `catalogue.yaml` is representative, not an implemented schema. Its version denotes
+schema compatibility, not a package version or reproducibility. Recipes are inline; there is no
+separate recipe catalogue. The example abbreviates existing proxy, bootstrap, logging, and remote
+S3 configuration; it is not a migration recipe that removes it.
 
 ```yaml
 version: 1
@@ -78,12 +53,25 @@ executors:
     capacity: 2
     max-suites-per-job: 6
     backend: {type: testflinger, queue: large-amd64, template: jobs/local.yaml}
-```
 
-`topologies.yaml`:
+environments:
+  github-local:
+    provisioning:
+      arch: amd64
+      k8s: {mode: local}
+      lxd: {mode: local}
+      s3: {mode: local}
+  ps7-lxd:
+    capacity: 10
+    provisioning:
+      arch: amd64
+      lxd: {mode: remote, config: 'env:PROD_PS7_LXD'}
+  ps7-k8s:
+    capacity: 10
+    provisioning:
+      arch: amd64
+      k8s: {mode: remote, kubeconfig: 'env:PROD_PS7_KUBECONFIG'}
 
-```yaml
-version: 1
 topologies:
   - {executor: github-local, target: github-local}
   - {executor: github-local, target: github-local, neighbor: github-local}
@@ -112,8 +100,8 @@ Executor `max-suites-per-job` limits how many attempts one job may carry.
 
 Batch members have distinct stable attempt, result, and rerun identities. The recipe owns safe
 execution: run serially with verified cleanup, or use parallel execution only when isolation has
-been demonstrated. In an environment catalogue, `capacity` bounds concurrent suite attempts; in an
-executor catalogue, it bounds concurrent jobs. Omitted capacity adds no bound. Configured capacities
+been demonstrated. In the environment section, `capacity` bounds concurrent suite attempts; in the
+executor section, it bounds concurrent jobs. Omitted capacity adds no bound. Configured capacities
 are concurrency ceilings, not batch targets; admission waits when available configured capacity is
 insufficient, not to fill a batch. Durable intent, fencing, and reconciliation details are owned by
 [CIT ADR 0006](https://github.com/canonical/charm-integration-testing/pull/1469).
