@@ -16,6 +16,10 @@ from .conftest import JUJU_VERSION, StrictChannelCatalog, build_single_model, ma
 
 
 class CapabilityCatalog(StrictChannelCatalog):
+    def __init__(self, *charms: Charm) -> None:
+        super().__init__(*charms)
+        self.offers: dict[str, tuple[str, JujuVersion | None, frozenset[str] | None]] = {}
+
     def charm_from_store(
         self,
         charm_name: str,
@@ -29,6 +33,7 @@ class CapabilityCatalog(StrictChannelCatalog):
         charm_branch: str | None = None,
         features: frozenset[str] | None = None,
     ) -> Charm:
+        self.offers[charm_name] = (ubuntu_arch, juju_version, features)
         charm = super().charm_from_store(
             charm_name,
             ubuntu_arch,
@@ -113,15 +118,23 @@ def test_cross_model_reports_each_models_assumptions(monkeypatch: pytest.MonkeyP
         ]
     )
 
-    bundles = {
-        bundle.model: bundle
-        for bundle in BundleBuilder(charmhub_client=CapabilityCatalog(target, neighbor)).build(spec).bundles
-    }
+    catalog = CapabilityCatalog(target, neighbor)
+    bundles = {bundle.model: bundle for bundle in BundleBuilder(charmhub_client=catalog).build(spec).bundles}
 
     assert bundles["controller/target"].k8s_api and not bundles["controller/target"].s3_api
     assert bundles["controller/neighbor"].s3_api and not bundles["controller/neighbor"].k8s_api
     assert bundles["controller/neighbor"].arch == "arm64"
     assert str(bundles["controller/neighbor"].juju_version) == "3.5.0"
+    assert catalog.offers["target"] == (
+        "amd64",
+        JujuVersion.parse("3.6.0"),
+        frozenset({"juju", "k8s-api", "s3-api"}),
+    )
+    assert catalog.offers["neighbor"] == (
+        "arm64",
+        JujuVersion.parse("3.5.0"),
+        frozenset({"juju", "lxd-api", "s3-api"}),
+    )
 
 
 def test_satisfied_juju_alternative_needs_no_api_capability() -> None:
