@@ -24,8 +24,8 @@ without requiring a GitHub workflow to stay alive to manage a Testflinger job.
 
 ## Decision drivers
 
-- Every admitted execution should eventually have a terminal Test Observer outcome, including
-  infrastructure failure, interruption and cancellation.
+- Give each admitted execution a terminal Test Observer outcome, including infrastructure failure,
+  interruption and cancellation, once its outcome is reconciled and reporting is available.
 - Limit concurrent runs against the actual shared environments and resources, including
   multi-environment topologies, independently of GitHub runner names.
 - Allow GitHub Actions and Testflinger to execute runs without making either the lifecycle owner.
@@ -53,18 +53,20 @@ distinct. Test Observer records results; it is not the capacity authority.
 
 Each attempt has a stable workflow and execution identity. Duplicate submissions must not create
 duplicate runs, including after workflow history expires. A retry or resume must not accidentally
-create a fresh attempt; an intentional rerun gets a new attempt identity. ID derivation, retention
-and deduplication beyond Temporal history remain to be designed.
+create a fresh attempt; an intentional rerun gets a new attempt identity. Before rollout, durable
+deduplication must cover the supported retry and rerun horizon beyond Temporal history retention;
+its record, lookup and retention mechanisms remain to be designed.
 
 Temporal persists accepted plans and batch membership, atomically admits the batch, dispatches one
 backend job, and reconciles each member through cleanup and finalization. It waits durably for
 events or uses short polling activities and timers, without holding an activity for the test.
 
 GitHub and Testflinger adapters submit, inspect and cancel backend jobs. Workers produce per-attempt
-evidence and may publish artifacts; Temporal is the single lifecycle and Test Observer finalization
-writer, including rerun reconciliation. The
-[reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) covers reporting
-interfaces. A backend terminal state alone does not establish a test verdict.
+evidence and may publish artifacts; Temporal is the fenced single lifecycle and Test Observer
+finalization writer, including rerun reconciliation. The
+[reporter ADR](https://github.com/canonical/charm-integration-testing/pull/1458) and
+[external reporting ADR](https://github.com/canonical/charm-integration-testing/pull/1490) cover
+reporting interfaces. A backend terminal state alone does not establish a test verdict.
 
 The lifecycle must represent at least **queued/planning**, **reserved**, **provisioning**,
 **running**, **collecting/finalizing**, and **terminal** (including cancellation), plus an explicit
@@ -74,10 +76,11 @@ cancellation requests backend cancellation and proceeds through reconciliation a
 Terminating a Temporal workflow can bypass its cleanup: operational policy must use a controlled
 cancellation and provide an independent recovery path for forced termination.
 
-The suite owns its intent schema and planner; the provisioner owns provisioning schemas and
-operations. A neutral integration layer composes them without making the suite provision
-infrastructure or the provisioner import the suite. Native workflows compose these operations; there
-is no new workflow engine or step DSL. Standalone suite use remains available without Temporal.
+The suite owns its schemas, planner and runtime connection model; the provisioner owns provisioning
+schemas and operations and emits the suite-owned connection model. A neutral integration layer
+composes them without making the suite provision infrastructure or the provisioner depend on the
+suite planner or pytest. Native workflows compose these operations; there is no new workflow engine
+or step DSL. Standalone suite use remains available without Temporal.
 
 ### Planning and intake boundary
 
@@ -103,9 +106,9 @@ idempotency.
 The [scheduler ADR](https://github.com/canonical/charm-integration-testing/pull/1489) defines the
 environment, executor and directed-topology catalogues. Admission uses their canonical resource
 identities and pinned revisions, not GitHub runner names. A topology tuple identifies an allowed
-combination, not a lock. Reject duplicate tuples, missing references and known aliases for
-constrained resources; physical aliasing may not always be discoverable. A catalogue key is not a
-runtime instance ID.
+combination, not a lock. Each constrained remote resource has one authoritative environment entry.
+Reject duplicate tuples, missing references and known aliases; physical aliasing may not always be
+discoverable. A catalogue key is not a runtime instance ID.
 
 A single durable reservation authority must atomically acquire all claims before external dispatch:
 one executor permit per job, plus one permit per suite attempt for each distinct capacity-limited
@@ -138,8 +141,8 @@ clean, and the executor permit only after the job safely ends and is cleaned up.
 
 ### Failures, retries and finalization
 
-External calls can succeed even if their response is lost. Persist stable attempt, job, operation
-and resource intent, including intended ownership, before submission or provisioning; record
+External calls can succeed even if their response is lost. Persist stable attempt, job and operation
+identities and intended resource identities and ownership before submission or provisioning; record
 observed IDs as soon as known. Reconcile a missing receipt or ambiguous outcome before retrying,
 resubmitting or reprovisioning. If ownership, deduplication or safe cleanup cannot be established,
 quarantine capacity and escalate. Late notifications and duplicate completion attempts must not
@@ -155,7 +158,8 @@ Claims must survive restarts and release idempotently; fencing prevents competin
 reusing them while an old job can still mutate resources. Lease expiry alone is not proof of safety.
 Retry transient reporting failures and alert when recovery is exhausted; never report success while
 required results are missing. Reporting retries continue independently after clean capacity is
-released.
+released. Unreconciled outcomes remain unknown for operator intervention rather than being reported
+as terminal test results; Temporal retains finalization responsibility after recovery.
 
 ### Resource and cleanup ownership
 
@@ -199,9 +203,11 @@ path. Before a lock governs execution, implement recorded-bundle deployment
 ([#1418](https://github.com/canonical/charm-integration-testing/issues/1418)) and verify the exact
 suite commit and artifacts. No state-machine overhaul is needed for shadow planning.
 
-When migrating admission, map old slots explicitly to environment capacities and prevent old and new
-paths from allocating the same resources independently. Enable batching and Testflinger execution
-only after their recovery and isolation requirements are met.
+Before migrating admission, map old slots to environment capacities and ensure old and new paths
+share the authority or fence the old path before enabling the new one. Likewise, fence the former
+finalizer per execution before Temporal takes ownership, so late worker results cannot finalize it.
+Batching and Testflinger execution are not yet implemented; enable them only after their recovery
+and isolation requirements are met.
 
 Before rollout, validate real interrupted and resumed Juju runs and inject failures around external
 mutations, reporting, cancellation and host loss. Exercise concurrent dispatch, atomic multi-member
