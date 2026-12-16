@@ -102,7 +102,9 @@ reporting. This ADR defines planning boundaries, not those transport or lifecycl
 ## Immediate scope
 
 Temporal planning is the immediate implementation priority. Execution from an authoritative recorded
-bundle remains gated on exact suite-commit enforcement and recorded-bundle deployment in
+bundle remains gated on caller/executor verification of pinned implementation and dependency artifact
+identities (including exact commit verification for checkout-based executions), recorded-bundle
+deployment in
 [canonical/charm-integration-testing#1418](https://github.com/canonical/charm-integration-testing/issues/1418)
 and verification of the exact implementation path. This ADR does not claim that path exists and does
 not redesign applicability, tests, or suite state machines.
