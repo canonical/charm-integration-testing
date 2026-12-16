@@ -176,11 +176,12 @@ def test_build_uses_each_models_features() -> None:
         "target": "kubernetes",
         "neighbor": "machine",
     }
-    assert {call["features"] for call in client.charm_from_store_calls} == {
-        frozenset({"k8s-api", "s3-api", "juju"}),
-        frozenset({"o7k-api", "juju"}),
+    assert {
+        (call["ubuntu_arch"], call["juju_version"], call["features"]) for call in client.charm_from_store_calls
+    } == {
+        ("amd64", JujuVersion.parse("3.6.4"), frozenset({"k8s-api", "s3-api", "juju"})),
+        ("arm64", JujuVersion.parse("4.0.0"), frozenset({"o7k-api", "juju"})),
     }
-    assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 
 
 def _domain_with_base_mismatch() -> Domain:
