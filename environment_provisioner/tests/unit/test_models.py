@@ -57,6 +57,31 @@ def test_catalogue_recipe_round_trips_without_runtime_access_fields() -> None:
     assert EnvironmentRecipe.model_validate_json(model.model_dump_json()) == model
 
 
+@pytest.mark.parametrize("version", ["3.6.21", "4.1.0-beta1-c7c73d7", "3.6.21+build.1"])
+def test_selected_juju_version_round_trips_without_normalization(version: str) -> None:
+    selected = {
+        "version": 1,
+        "host": {"arch": "amd64"},
+        "target": {"arch": "amd64", "juju": {"version": version}},
+        "neighbor": {"arch": "arm64", "juju": {"version": "3.6.22"}},
+    }
+
+    model = Provisioning.model_validate(selected)
+    restored = Provisioning.model_validate_json(model.model_dump_json())
+
+    assert restored.target.juju is not None
+    assert restored.target.juju.version == version
+    assert restored.neighbor is not None
+    assert restored.neighbor.juju is not None
+    assert restored.neighbor.juju.version == "3.6.22"
+
+
+@pytest.mark.parametrize("version", ["3", "3.6", "3/stable", "3.6/stable", "3.6.21-", "", "3.6.21\n", 3])
+def test_invalid_juju_version_is_rejected(version: object) -> None:
+    with pytest.raises(ValidationError):
+        EnvironmentRecipe.model_validate({"arch": "amd64", "juju": {"version": version}})
+
+
 @pytest.mark.parametrize(
     "recipe",
     [

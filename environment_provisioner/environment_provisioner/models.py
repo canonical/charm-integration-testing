@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Architecture = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]*$")]
+JujuVersion = Annotated[str, StringConstraints(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?$")]
 PrivateReference = Annotated[
     str,
     StringConstraints(pattern=r"^(env:[A-Za-z_][A-Za-z0-9_]*|file:[^\x00-\x1f\x7f]+)$"),
@@ -38,6 +39,7 @@ KubernetesService = Annotated[LocalService | RemoteKubernetes, Field(discriminat
 
 
 class JujuSettings(_RecipeModel):
+    version: JujuVersion | None = None
     bootstrap_config: dict[str, ConfigValue] | PrivateReference = Field(default_factory=dict, alias="bootstrap-config")
     bootstrap_constraints: dict[str, ConfigValue] = Field(default_factory=dict, alias="bootstrap-constraints")
     model_config_values: dict[str, ConfigValue] | PrivateReference = Field(default_factory=dict, alias="model-config")
