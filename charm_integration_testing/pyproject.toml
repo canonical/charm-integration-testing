@@ -20,6 +20,7 @@ dependencies = [
     "tenacity (>=9.0.0,<10.0.0)",
     "jubilant (>=1.9.0,<2.0.0)",
     "bundle-builder-x",
+    "environment-provisioner",
     "validators-base",
     "validators-runner",
     "kubernetes (>=32.0.0, < 33.0.0)",

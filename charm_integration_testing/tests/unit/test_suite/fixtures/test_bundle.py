@@ -451,6 +451,8 @@ def test_target_uses_the_exported_solution(pytester: pytest.Pytester, cmr: bool)
         """,
     )
     args = [
+        "--rootdir",
+        str(pytester.path),
         "--target-charm",
         "nrpe",
         "--target-application",

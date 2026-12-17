@@ -13,7 +13,9 @@ Contents
    provisioning
 
    execution-metadata
+   provisioning
    run-spec
+   suite-spec
    charm-deployment-constraints
    constraint-dsl
    spec-file

@@ -322,6 +322,7 @@ source = { editable = "charm_integration_testing" }
 dependencies = [
     { name = "boto3" },
     { name = "bundle-builder-x" },
+    { name = "environment-provisioner" },
     { name = "jubilant" },
     { name = "kubernetes" },
     { name = "pydantic" },
@@ -344,6 +345,7 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.40.0,<2.0.0" },
     { name = "bundle-builder-x", editable = "bundle_builder_x" },
+    { name = "environment-provisioner", editable = "environment_provisioner" },
     { name = "jubilant", specifier = ">=1.9.0,<2.0.0" },
     { name = "kubernetes", specifier = ">=32.0.0,<33.0.0" },
     { name = "pydantic", specifier = ">=2.11.3,<3.0.0" },
