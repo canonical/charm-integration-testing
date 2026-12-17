@@ -138,29 +138,13 @@ class BundleBuilder:
             return self._build(spec, frozenset())
         required = frozenset(model.key for model in spec.models if model.k8s == "required")
         optional = [model.key for model in spec.models if model.k8s == "optional"]
-        best: Solution | None = None
-        best_count: int | None = None
         failure: UnsatisfiableBundleError | None = None
         for choices in product((False, True), repeat=len(optional)):
             selected = required | frozenset(name for name, enabled in zip(optional, choices) if enabled)
             try:
-                solution = self._build(spec, selected)
+                return self._build(spec, selected)
             except UnsatisfiableBundleError as exc:
                 failure = exc
-                continue
-            bundles = {bundle.model: bundle for bundle in solution.bundles}
-            count = sum(
-                bool(getattr(bundles[model.key], name))
-                for model in spec.models
-                for name in ("k8s", "lxd", "openstack", "s3")
-                if getattr(model, name) == "optional"
-            )
-            if best_count is None or count < best_count:
-                best, best_count = solution, count
-            if count == 0:
-                break
-        if best is not None:
-            return best
         if failure is not None:
             raise failure
         raise RuntimeError("No model capability configurations were evaluated")
