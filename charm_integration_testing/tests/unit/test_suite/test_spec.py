@@ -16,11 +16,10 @@ def test_single_model_keeps_neighbor_capability_requests(tmp_path: Path) -> None
 version: 1
 target:
   charm: target
-  assumes: [k8s-api]
+  requires: [k8s]
 neighbor:
   charm: neighbor
-  assumes:
-    - any-of: [s3-api, lxd-api]
+  requires: [s3, lxd]
 """,
         encoding="utf-8",
     )
@@ -28,9 +27,9 @@ neighbor:
     spec = Spec.from_file(path)
 
     assert spec.topology == "single-model"
-    assert spec.target.assumes == ["k8s-api"]
+    assert spec.target.requires == ["k8s"]
     assert spec.neighbor is not None
-    assert spec.neighbor.assumes == [{"any-of": ["s3-api", "lxd-api"]}]
+    assert spec.neighbor.requires == ["s3", "lxd"]
     path.write_text(yaml.safe_dump(spec.model_dump(mode="json", by_alias=True)), encoding="utf-8")
     assert Spec.from_file(path) == spec
 
@@ -47,8 +46,11 @@ def test_cross_model_requires_neighbor(topology: str) -> None:
         {"version": 2, "target": {"charm": "target"}},
         {"version": True, "target": {"charm": "target"}},
         {"target": {"charm": "target", "s3-api": "true"}},
-        {"target": {"charm": "target", "assumes": [{"any-of": []}]}},
-        {"target": {"charm": "target", "assumes": [False]}},
+        {"target": {"charm": "target", "assumes": ["s3-api"]}},
+        {"target": {"charm": "target", "requires": ["s3-api"]}},
+        {"target": {"charm": "target", "requires": [{"any-of": ["s3", "lxd"]}]}},
+        {"target": {"charm": "target", "requires": [False]}},
+        {"target": {"charm": "target", "requires": {"s3": "optional"}}},
         {"target": {"charm": "target", "revision": 0}},
         {"target": {"charm": "target", "local_resources": {"resource": "image"}}},
         {"target": {"charm": "target"}, "bundles": {"neighbor": "neighbor.yaml"}},
@@ -75,3 +77,19 @@ def test_local_charm_and_resources_are_references() -> None:
     assert spec.target.local_charm == "artifacts/target.charm"
     assert spec.target.local_resources == {"image": "artifacts/local image.tar"}
     assert spec.bundles == {"target": "artifacts/user bundle.yaml"}
+
+
+@pytest.mark.parametrize("topology", ["cross-model", "cross-controller"])
+def test_multi_model_keeps_distinct_capability_requirements(topology: str) -> None:
+    spec = Spec.model_validate(
+        {
+            "topology": topology,
+            "target": {"charm": "target", "requires": ["k8s", "s3"]},
+            "neighbor": {"charm": "neighbor", "requires": ["openstack", "lxd"]},
+        }
+    )
+
+    assert spec.target.requires == ["k8s", "s3"]
+    assert spec.neighbor is not None
+    assert spec.neighbor.requires == ["openstack", "lxd"]
+    assert Spec.model_validate_json(spec.model_dump_json()) == spec
