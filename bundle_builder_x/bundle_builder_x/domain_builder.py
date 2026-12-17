@@ -165,7 +165,7 @@ class DomainBuilder:
             if features is not None:
                 features = features | {"juju"}
             assumes = parse_model_assumes(model_spec.assumes)
-            juju_version = self._resolve_juju_version(model_spec.effective_juju)
+            juju_version = self._resolve_juju_version(model_spec.effective_juju, model_spec.effective_arch)
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
                 platform=platform,
@@ -181,9 +181,9 @@ class DomainBuilder:
             )
         return domain
 
-    def _resolve_juju_version(self, juju_str: str) -> JujuVersion:
+    def _resolve_juju_version(self, juju_str: str, arch: str) -> JujuVersion:
         if "/" in juju_str:
-            resolved = self._snapstore.resolve_snap_version("juju", juju_str)
+            resolved = self._snapstore.resolve_snap_version("juju", juju_str, arch)
             self._logger.debug(f"Resolved Juju version {resolved} from channel reference '{juju_str}'")
             return JujuVersion.parse(resolved)
         return JujuVersion.parse(juju_str)
