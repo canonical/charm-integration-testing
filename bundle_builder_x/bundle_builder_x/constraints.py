@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import z3  # type: ignore[import-untyped]
+from pydantic import BaseModel
 
 from .assertion_tags import (
     AppEndpointPayload,
@@ -27,6 +28,7 @@ from .assertion_tags import (
     SubordinateBaseMismatchTag,
 )
 from .charm import EndpointScope
+from .constraints_dsl import EndpointExpr
 from .domain import (
     Domain,
     DomainApplicationIntegration,
@@ -35,6 +37,16 @@ from .domain import (
     ModelRef,
 )
 from .dsl_lowering import DSLLoweringError, LoweringContext, config_value_to_z3, lower
+
+
+def _references_endpoint(expression: object) -> bool:
+    if isinstance(expression, EndpointExpr):
+        return True
+    if isinstance(expression, BaseModel):
+        return any(_references_endpoint(value) for value in expression.__dict__.values())
+    if isinstance(expression, (list, tuple, set, frozenset)):
+        return any(_references_endpoint(value) for value in expression)
+    return False
 
 
 def _app_endpoints_from_integration(integration: DomainApplicationIntegration) -> list[AppEndpointPayload]:
@@ -275,6 +287,8 @@ def add_charm_metadata_constraints(solver: z3.Solver, domain: Domain) -> None:
 
     # Ensure non-optional endpoints have at least one integration if charm exists
     for charm_id, charm in enumerate(domain.charms):
+        if domain.models[charm.model].integration_mode == "none":
+            continue
         for endpoint_name, spec_endpoint in charm.spec.endpoints.items():
             if not spec_endpoint.optional:
                 solver.assert_and_track(
@@ -395,6 +409,7 @@ def add_charm_metadata_constraints(solver: z3.Solver, domain: Domain) -> None:
     for charm_id, charm in enumerate(domain.charms):
         if not charm.spec.constraints:
             continue
+        integration_mode = domain.models[charm.model].integration_mode
         ctx = LoweringContext(charm_id=charm_id, domain_charm=charm, domain=domain)
         # Collect sub-assertion tags across all constraints for this charm to
         # avoid duplicate named assertions.  Two different constraints can
@@ -402,6 +417,8 @@ def add_charm_metadata_constraints(solver: z3.Solver, domain: Domain) -> None:
         # track 8"); adding it once is sufficient.
         seen_sub_tags: set[str] = set()
         for idx, expr in enumerate(charm.spec.constraints):
+            if integration_mode == "none" and _references_endpoint(expr):
+                continue
             try:
                 result = lower(expr, ctx)
             except DSLLoweringError as e:

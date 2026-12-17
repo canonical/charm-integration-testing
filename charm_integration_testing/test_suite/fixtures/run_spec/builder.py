@@ -77,6 +77,7 @@ def to_builder_spec(
                     ),
                     applications={**applications, neighbor_name: neighbor_app},
                     integrations=[IntegrationSpec(**integration)] if has_integration else [],
+                    integration_mode="none" if not has_integration else "automatic",
                 )
             ],
         )

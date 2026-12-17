@@ -723,9 +723,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         _record_infrastructure_failure(config, exc)
         pytest.exit(f"Planning failed: {exc}", returncode=PLAN_ERROR_EXIT_CODE)
     except OSError as exc:
-        error = PlanInfrastructureError(f"Cannot write plan to {output}: {exc}")
+        error = PlanInfrastructureError(f"Cannot write plan: {exc}")
         _record_infrastructure_failure(config, error)
-        pytest.exit(f"Planning failed: {error}", returncode=PLAN_ERROR_EXIT_CODE)
+        pytest.exit(f"Planning failed: {error} (output: {output})", returncode=PLAN_ERROR_EXIT_CODE)
     except ValueError as exc:
         pytest.exit(f"Invalid planning input: {exc}", returncode=USAGE_ERROR_EXIT_CODE)
     pytest.exit(f"Run plan written to {output}.", returncode=0)

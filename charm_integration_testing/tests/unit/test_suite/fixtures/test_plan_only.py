@@ -326,6 +326,7 @@ def test_single_model_neighbor_without_endpoints_is_planned_without_integration(
             model = spec.models[0]
             assert set(model.applications) == {"postgresql", "data-integrator"}
             assert model.integrations == []
+            assert model.integration_mode == "none"
             return super().build(spec)
 
     result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))

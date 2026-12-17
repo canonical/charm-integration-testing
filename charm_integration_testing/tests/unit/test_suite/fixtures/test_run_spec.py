@@ -269,8 +269,8 @@ def _probe(pytester: pytest.Pytester, *args: str) -> dict[str, object]:
     pytester.makepyfile(test_probe=_PROBE)
     result = pytester.runpytest_subprocess("-s", "-q", "-p", "no:cacheprovider", *args)
     result.assert_outcomes(passed=1)
-    line = next(line for line in result.outlines if line.startswith("PROBE "))
-    return cast(dict[str, object], json.loads(line.removeprefix("PROBE ")))
+    line = next(line for line in result.outlines if "PROBE " in line)
+    return cast(dict[str, object], json.loads(line.split("PROBE ", 1)[1]))
 
 
 def test_fixtures_read_the_run_spec(pytester: pytest.Pytester) -> None:

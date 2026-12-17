@@ -27,6 +27,7 @@ Structure
        juju: 3.6.4                # concrete Juju version or snap channel
        k8s: required              # available and retained
        s3: optional               # available but removable
+       integration_mode: none     # optional; build without relations or endpoint constraints
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -70,7 +71,10 @@ capability decisions. Each is ``required`` or ``optional``; omission means
 unavailable. The builder evaluates charm assumptions using the offered
 capabilities and returns selected booleans on each ``Bundle``. A selected
 ``k8s`` renders a Kubernetes bundle; otherwise it renders a machine bundle.
-``juju`` must be a concrete version in version 2.
+``juju`` must be a concrete version in version 2. ``integration_mode`` defaults
+to ``automatic``; ``none`` builds only the listed applications and ignores
+endpoint requirements and endpoint-referencing charm constraints. It cannot
+be combined with explicit integrations.
 
 Unversioned input retains the version 1 defaults below. Use ``version: 2``
 even when all capabilities are omitted: an unversioned spec can still default
@@ -127,6 +131,11 @@ to Kubernetes. Version 2 rejects the legacy ``platform``, ``features``, and
      - no
      - ``admin``
      - Admin user (metadata only).
+   * - ``integration_mode``
+     - no
+     - ``automatic``
+     - ``none`` disables automatic relation discovery and relation-dependent
+       endpoint constraints. Explicit integrations must be absent.
    * - ``applications``
      - yes
      - --

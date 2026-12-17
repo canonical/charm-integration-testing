@@ -76,6 +76,57 @@ class TestBundleExportOffers:
         assert "postgresql-offer" in app["offers"]
         assert app["offers"]["postgresql-offer"]["endpoints"] == ["database"]
 
+    def test_inline_offers_mapping_exports_to_base_and_overlay_documents(self) -> None:
+        # GIVEN a provider bundle represented with inline offers
+        charm = _make_charm(
+            "postgresql",
+            endpoints={"database": CharmEndpoint(type=EndpointType.PROVIDES, interface="postgresql")},
+        )
+        bundle = _make_bundle(
+            applications={"postgresql": Application(charm=charm)},
+            platform="machine",
+            cross_model_integrations=[
+                CrossModelIntegration(
+                    local=ApplicationEndpoint(application="postgresql", endpoint="database"),
+                    local_role=EndpointType.PROVIDES,
+                    remote_model="model-a",
+                    remote_application="db-proxy",
+                    remote_endpoint="database",
+                    offer_name="postgresql-offer",
+                ),
+            ],
+        )
+        mapping = bundle.to_dict()
+
+        # WHEN exporting that mapping for deployment
+        exported = Bundle.export_mapping(mapping)
+        assert exported == bundle.export()
+        documents = list(yaml.safe_load_all(exported))
+        applications = mapping["applications"]
+        assert isinstance(applications, dict)
+        provider_application = applications["postgresql"]
+        assert isinstance(provider_application, dict)
+
+        # THEN the plan representation has inline offers and deployment YAML retains its overlay
+        assert provider_application["offers"] == {"postgresql-offer": {"endpoints": ["database"]}}
+        assert documents == [
+            {
+                "applications": {
+                    "postgresql": {
+                        "base": "ubuntu@22.04",
+                        "channel": "1/stable",
+                        "charm": "postgresql",
+                        "num_units": 1,
+                        "options": {},
+                        "revision": 1,
+                        "trust": True,
+                    }
+                },
+                "relations": [],
+            },
+            {"applications": {"postgresql": {"offers": {"postgresql-offer": {"endpoints": ["database"]}}}}},
+        ]
+
     def test_requires_side_emits_saas(self) -> None:
         # GIVEN a bundle where the local app requires an endpoint via CMR
         charm = _make_charm(
