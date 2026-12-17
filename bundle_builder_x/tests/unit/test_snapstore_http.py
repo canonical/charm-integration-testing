@@ -3,11 +3,36 @@
 
 import pytest
 
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.snapstore_http import (
     DEFAULT_SNAPCRAFT_API_URL,
     SNAPCRAFT_API_URL_ENV,
+    SnapInfoResponse,
     SnapstoreHttpClient,
+    SnapVersionNotFoundException,
 )
+
+
+def test_channel_resolution_uses_requested_architecture() -> None:
+    class HttpClient(SnapstoreHttpClient):
+        def snap_info(self, snap_name: str) -> SnapInfoResponse:
+            return SnapInfoResponse.model_validate(
+                {
+                    "channel-map": [
+                        {
+                            "channel": {"name": "3/stable", "track": "3", "risk": "stable", "architecture": arch},
+                            "version": version,
+                        }
+                        for arch, version in (("amd64", "3.6.21"), ("arm64", "3.6.22"))
+                    ]
+                }
+            )
+
+    client = SnapstoreClient(http_client=HttpClient())
+
+    assert client.resolve_snap_version("juju", "3/stable", "arm64") == "3.6.22"
+    with pytest.raises(SnapVersionNotFoundException):
+        client.resolve_snap_version("juju", "3/stable", "s390x")
 
 
 class TestSnapstoreHttpClient:

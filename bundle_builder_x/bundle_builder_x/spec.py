@@ -257,9 +257,11 @@ class SpecFile(BaseModel):
             if self.version == 2:
                 if "platform" in model_spec.model_fields_set or model_spec.features is not None or model_spec.assumes:
                     raise ValueError("Version 2 does not support platform, features, or assumes")
-                if not re.match(r"^\d+\.\d+\.\d+(?:[-+]|$)", model_spec.juju, flags=re.ASCII):
-                    raise ValueError("Version 2 requires a concrete Juju version, including patch")
-                JujuVersion.parse(model_spec.juju)
+                if "/" in model_spec.juju:
+                    if not re.fullmatch(r"[^/\s]+/(?:stable|candidate|beta|edge)(?:/[^/\s]+)?", model_spec.juju):
+                        raise ValueError("Version 2 requires a valid Juju snap channel")
+                else:
+                    JujuVersion.parse_concrete(model_spec.juju)
             if model_spec.name is None:
                 raise ValueError(f"Model at index {i} is missing a 'name' field")
             key = model_spec.key

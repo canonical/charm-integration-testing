@@ -44,5 +44,15 @@ class JujuVersion(BaseModel):
             patch=int(match.group(3)) if match.group(3) is not None else 0,
         )
 
+    @classmethod
+    def parse_concrete(cls, version: str) -> "JujuVersion":
+        match = _VERSION_RE.fullmatch(version)
+        if match is None or match.group(3) is None:
+            raise ValueError(f"Expected a concrete Juju version including patch: {version!r}")
+        parsed = cls.parse(version)
+        if str(parsed) != version:
+            raise ValueError(f"Cannot preserve exact Juju version: {version!r}")
+        return parsed
+
     def __str__(self) -> str:
         return f"{self.major}.{self.minor}.{self.patch}"

@@ -10,6 +10,7 @@ from bundle_builder_x.candidate_discovery import CandidateDiscovery, DependencyA
 from bundle_builder_x.charm import Charm, CharmAssumesEntry, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from bundle_builder_x.domain import DomainModel, ModelRef
 from bundle_builder_x.juju_version import JujuVersion
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
 from .conftest import JUJU_VERSION, CharmhubClientStub, StrictChannelCatalog, build_single_model, make_charm
@@ -309,6 +310,34 @@ def test_optional_k8s_is_selected_when_charm_requires_it() -> None:
 
     assert bundle.k8s is True
     assert "bundle: kubernetes" in bundle.export()
+
+
+def test_optional_k8s_alternatives_use_one_juju_resolution() -> None:
+    class Snapstore(SnapstoreClient):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def resolve_snap_version(self, snap: str, channel: str, architecture: str | None = None) -> str:
+            self.calls += 1
+            return f"3.6.{self.calls}"
+
+    snapstore = Snapstore()
+    charm = make_charm("worker").model_copy(
+        update={"platforms": ["kubernetes"], "assumes": CharmAssumesEntry(feature="k8s-api")}
+    )
+    builder = BundleBuilder(CapabilityCatalog(charm), snapstore)
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(name="target", juju="3/stable", k8s="optional", applications={"worker": AppSpec(charm="worker")})
+        ],
+    )
+
+    bundle = builder.build(spec).bundles[0]
+
+    assert bundle.k8s is True
+    assert str(bundle.juju_version) == "3.6.1"
+    assert snapstore.calls == 1
 
 
 def test_optional_k8s_is_not_probed_after_a_valid_machine_solution() -> None:

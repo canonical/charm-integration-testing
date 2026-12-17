@@ -50,6 +50,7 @@ from bundle_builder_x.domain import (
 )
 from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.overrides import OverridesClient
+from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, ModelSpec, SpecFile
 
 _JUJU = JujuVersion(major=3, minor=6, patch=0)
@@ -147,6 +148,36 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint], ubuntu_version: 
         ubuntu_arch="amd64",
         endpoints=endpoints,
     )
+
+
+def test_version_two_resolves_channel_per_build_for_model_architecture() -> None:
+    class Snapstore(SnapstoreClient):
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, str | None]] = []
+            self.version = "3.6.21"
+
+        def resolve_snap_version(self, snap: str, channel: str, architecture: str | None = None) -> str:
+            self.calls.append((snap, channel, architecture))
+            return self.version
+
+    snapstore = Snapstore()
+    builder = BundleBuilder(_FakeCharmhubClient(charm_responses=_make_charm("app", {})), snapstore)
+    spec = SpecFile(
+        version=2,
+        models=[ModelSpec(name="target", arch="arm64", juju="3/stable", applications={"app": AppSpec(charm="app")})],
+    )
+
+    first = builder.build(spec)
+    snapstore.version = "3.6.22"
+    second = builder.build(spec)
+
+    assert str(first.bundles[0].juju_version) == "3.6.21"
+    assert str(second.bundles[0].juju_version) == "3.6.22"
+    assert snapstore.calls == [("juju", "3/stable", "arm64"), ("juju", "3/stable", "arm64")]
+
+    snapstore.version = "3.6"
+    with pytest.raises(ValueError, match="concrete Juju version"):
+        builder.build(spec)
 
 
 def test_build_uses_each_models_features() -> None:
