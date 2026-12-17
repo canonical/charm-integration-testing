@@ -48,12 +48,16 @@ flowchart LR
 - Suite-domain Pydantic `Spec` and `Plan` are separate top-level contracts. The pure planner
   transforms Spec into Plan; neither inherits the other or uses a shared base to juggle optional
   and required fields. Small identical semantic value types and validators may be shared.
-- The composer translates the provisioner's typed recipes into per-model builder offers: typed
-  `arch` and `juju`, plus presence-only `features` such as `k8s-api` and `s3-api`. It passes
-  suite requirements as model `assumes` alongside charm assumptions; they are not added to charm
-  metadata. The builder returns the selected features and bundle, not a second list of requirements.
-  The composer validates selected provisioning with the provisioner-owned model. The provisioner
-  does not own the builder feature vocabulary.
+- The composer combines provisioner recipes and suite, executor, provisioner, and cleanup
+  requirements into per-model builder inputs. The builder accepts typed `arch` and `juju` and
+  named presence-only capabilities with `required` or `optional` values; omission means
+  unavailable. `required` means offered and retained, while `optional` means offered but removable.
+  The composer verifies required capabilities are offered before combining the inputs.
+  The builder owns translation to Juju assumptions, evaluates charm assumptions and overrides,
+  and returns the selected configuration with each bundle. It chooses the bundle and its
+  capabilities consistently; it does not report separate required and optional lists. The composer
+  validates selected provisioning with the provisioner-owned model. The provisioner does not own
+  the builder feature vocabulary.
   Suite planning and composition live outside `charm_integration_testing/test_suite/fixtures`. The
   independently usable provisioner imports the suite-owned connection model, but not suite planning
   or pytest.
@@ -67,18 +71,35 @@ flowchart LR
   duplicated in an envelope. Scheduler and executor selection, catalogue provenance, and attempt
   and batch bookkeeping are orchestration records, not a third planning schema.
 
-The builder treats capabilities independently. A selected `k8s-api` produces a Kubernetes bundle;
-otherwise it produces a machine bundle. Catalogue recipes select the offered model environment,
-so no new public platform field is needed. The composer must retain explicit requests and
-infrastructure prerequisites even when no charm assumes them. The builder's selected features
-alone do not prove that other recipe services are unnecessary.
+For example, the following planner-produced builder spec pins the selected Kubernetes model and
+offers S3 for optional selection:
+
+```yaml
+models:
+  - name: target
+    arch: amd64
+    juju: "3.6.4"
+    k8s: required
+    s3: optional
+    applications:
+      app:
+        charm: example
+```
+
+The resulting bundle records `k8s: true`. It records `s3: true` only if S3 is needed by the
+selected solution; otherwise it records `s3: false`. If a test or infrastructure prerequisite needs S3,
+the composer marks it `required` rather than `optional`. The builder treats capabilities
+independently. A selected `k8s` produces a Kubernetes bundle; otherwise it produces a machine
+bundle. The composer pins the selected model configuration so optional selection cannot silently
+change its rendering. Catalogue recipes select the offered model environment, so no new public
+platform field is needed.
 
 In the future, a recipe could offer installable Kubernetes or Juju versions, and a builder could
-select a concrete version satisfying both suite and charm constraints. A versioned `k8s-api`
-fact would need defined presence and comparison semantics; a list of installable versions is a
-set of alternatives, not a claim that all are installed. This is not implemented: API features
-currently indicate presence only, and the provisioner realizes a concrete recipe rather than
-choosing a version independently.
+select a concrete version satisfying both suite and charm constraints. An environment's actual
+version and a requirement's version constraint are different facts; their syntax and comparison
+semantics need a separate decision. A list of installable versions is a set of alternatives, not a
+claim that all are installed. API capabilities are presence-only for the initial implementation,
+and the provisioner realizes a concrete recipe rather than choosing a version independently.
 
 ### Proposed toolchain
 

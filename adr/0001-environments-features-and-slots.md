@@ -25,9 +25,9 @@ Use one versioned `catalogue.yaml` with three sections:
   numbered slots, or wildcard matches.
 
 Ownership follows those boundaries: the environment provisioner owns validated nested provisioning
-recipes; the planner translates recipe fields to explicit builder inputs and owns deployment
-requirements; backend adapters own executor fields; the scheduler owns composite references, the
-exact topology allowlist, and admission. Capabilities are not duplicated as topology flags.
+recipes; the planner combines recipe offers and deployment requirements into named builder inputs;
+backend adapters own executor fields; the scheduler owns composite references, the exact topology
+allowlist, and admission. Capabilities are not duplicated as topology flags.
 
 The following `catalogue.yaml` is representative, not an implemented schema. Its version denotes
 schema compatibility, not a package version or reproducibility. Recipes are inline; there is no
