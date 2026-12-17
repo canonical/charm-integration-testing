@@ -49,6 +49,19 @@ class CapabilityCatalog(StrictChannelCatalog):
         return self._ensure_compatibility(charm, juju_version, platform, features)
 
 
+class MachineOnlyLookupCatalog(CapabilityCatalog):
+    def _ensure_compatibility(
+        self,
+        charm: Charm,
+        juju_version: JujuVersion | None,
+        platform: str | None,
+        features: frozenset[str] | None = None,
+    ) -> Charm:
+        if platform == "kubernetes":
+            raise AssertionError("A successful machine solution must not trigger another lookup")
+        return super()._ensure_compatibility(charm, juju_version, platform, features)
+
+
 def test_single_model_reports_combined_charm_assumptions() -> None:
     either = CharmAssumesEntry(
         any_of=frozenset({CharmAssumesEntry(feature="k8s-api"), CharmAssumesEntry(feature="s3-api")})
@@ -250,6 +263,27 @@ def test_optional_k8s_is_selected_with_a_kubernetes_only_charm() -> None:
 
     assert bundle.k8s is True
     assert "bundle: kubernetes" in bundle.export()
+
+
+def test_optional_k8s_is_not_probed_after_a_valid_machine_solution() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(
+                name="target",
+                juju=JUJU_VERSION,
+                k8s="optional",
+                s3="optional",
+                applications={"worker": AppSpec(charm="worker")},
+            )
+        ],
+    )
+
+    bundle = BundleBuilder(charmhub_client=MachineOnlyLookupCatalog(charm)).build(spec).bundles[0]
+
+    assert bundle.k8s is False
+    assert bundle.s3 is True
 
 
 def test_version_two_omissions_do_not_inherit_legacy_kubernetes() -> None:
