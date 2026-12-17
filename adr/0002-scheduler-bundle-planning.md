@@ -75,6 +75,7 @@ For example, the following planner-produced builder spec pins the selected Kuber
 offers S3 for optional selection:
 
 ```yaml
+version: 2
 models:
   - name: target
     arch: amd64
@@ -94,10 +95,9 @@ bundle. The composer pins the selected model configuration so optional selection
 change its rendering. Catalogue recipes select the offered model environment, so no new public
 platform field is needed.
 
-The transition must not silently reinterpret existing unversioned builder specs: an all-omitted
-capability input in the new contract means no offered APIs, while legacy inputs can rely on an
-implicit Kubernetes platform. The implementation must provide an explicit compatibility boundary
-before removing legacy behavior.
+Version 2 distinguishes the new input from existing unversioned builder specs: an all-omitted
+capability input in version 2 means no offered APIs, while legacy inputs can rely on an implicit
+Kubernetes platform.
 
 In the future, a recipe could offer installable Kubernetes or Juju versions, and a builder could
 select a concrete version satisfying both suite and charm constraints. An environment's actual
