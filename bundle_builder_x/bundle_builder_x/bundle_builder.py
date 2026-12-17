@@ -53,6 +53,7 @@ from .domain import (
 )
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
+from .juju_version import JujuVersion
 from .local_charm import LocalBaseNotFoundError
 from .release_errors import CharmReleaseNotFoundException
 from .snapstore import SnapstoreClient
@@ -134,6 +135,19 @@ class BundleBuilder:
 
     def build(self, spec: SpecFile) -> Solution:
         """Build bundles for all models defined in a spec simultaneously."""
+        versions: dict[tuple[str, str], str] = {}
+        models = []
+        for model in spec.models:
+            juju = model.effective_juju
+            if "/" in juju:
+                key = (juju, model.effective_arch)
+                if key not in versions:
+                    versions[key] = self.snapstore_client.resolve_snap_version("juju", *key)
+                    if spec.version == 2:
+                        JujuVersion.parse_concrete(versions[key])
+                model = model.model_copy(update={"juju": versions[key]})
+            models.append(model)
+        spec = spec.model_copy(update={"models": models})
         if spec.version == 1:
             return self._build(spec, frozenset())
         required = frozenset(model.key for model in spec.models if model.k8s == "required")
