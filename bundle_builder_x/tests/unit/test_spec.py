@@ -188,6 +188,11 @@ class TestModelSpec:
         with pytest.raises(ValueError, match="require spec version 2"):
             SpecFile(models=[ModelSpec(name="target", k8s="required", applications={"app": AppSpec(charm="c")})])
 
+    @pytest.mark.parametrize("juju", ["3/stable", "3", "3.6"])
+    def test_version_two_requires_a_concrete_juju_version(self, juju: str) -> None:
+        with pytest.raises(ValueError, match="concrete Juju version"):
+            SpecFile(version=2, models=[ModelSpec(name="target", juju=juju, applications={"app": AppSpec(charm="c")})])
+
     @pytest.mark.parametrize(
         "legacy",
         [
