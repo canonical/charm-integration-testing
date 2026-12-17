@@ -1,34 +1,38 @@
 Suite spec
 ==========
 
-``test_suite.spec.Spec`` represents unresolved suite intent. It is not yet wired
-to the existing test-suite CLI or a planner.
+``test_suite.spec.Spec`` represents unresolved suite intent. It is not wired to
+the existing test-suite CLI. ``test_suite.composer.compose`` consumes a spec
+and an offered provisioning recipe to build a model-level plan without
+provisioning infrastructure or executing tests.
 
 The version 1 document identifies a target charm and optionally a neighbor,
 their release and endpoint selectors, model architecture, Juju version or
-channel, and named model capability requirements. ``topology`` defaults to
+channel, selected test names, an optional chosen downgrade revision for
+either participant, and named model capability requirements. ``topology`` defaults to
 ``single-model``; ``cross-model`` and ``cross-controller`` require a neighbor.
 Each participant's ``requires`` list accepts ``k8s``, ``lxd``, ``openstack``,
 and ``s3``; every listed capability is required, and omission adds no
 requirement. These describe test needs, not offered infrastructure or Juju
 assumptions. Neighbor requirements remain valid in a single-model run.
 
-The future planner combines test requirements with executor, provisioner, and
+The planner combines test requirements with executor, provisioner, and
 cleanup requirements per model, including both participants for a shared
 model. It checks that each required capability is offered, passes required
 ones to the builder as ``required``, other offered capabilities as ``optional``,
 and omits unavailable ones. The builder alone translates names to Juju
-assumptions and returns the selected configuration with the bundle. This
-contract does not implement that planner.
+assumptions and returns the selected configuration with the bundle.
 
 .. code-block:: yaml
 
    target:
      charm: example
+     downgrade_revision: 42
      requires: [k8s, s3]
    neighbor:
      charm: neighbor
      requires: [lxd]
+   tests: [test_deploy, test_upgrade]
 
 Local charm and resource values, and optional per-model ``bundles`` supplied by
 the caller, are file references; loading a spec does not read the referenced
@@ -79,3 +83,24 @@ controller or model identity. A future runner must allocate or verify distinct
 execution models and, for cross-controller plans, distinct controllers, even
 when roles share a context. Recorded-plan execution is future work; the
 existing suite CLI is unchanged.
+
+Composition
+-----------
+
+The composer validates required capabilities against offered services before
+building. It combines suite requirements with caller-supplied infrastructure
+prerequisites. A single-model run combines target and neighbor requirements
+on its one model. Selected bundle text must match the complete solver output,
+including overlays; unresolved local charm staging is rejected.
+
+For cross-model runs, or single-model runs with at least one requested endpoint,
+the composer resolves a missing endpoint only when the selected charms expose
+exactly one compatible pair. It rebuilds with that pair pinned and records the
+resolved endpoints in the plan. If no pair or multiple pairs match, composition
+is rejected. A single-model neighbor with no endpoints does not imply an
+integration.
+
+The optional downgrade revision is carried into the plan for each participant;
+this contract does not discover historical revisions. Bundle references must be
+resolved to bundle text by the caller before composition. Recorded-plan
+execution and integration with the existing CLI remain future work.

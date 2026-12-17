@@ -10,7 +10,18 @@ from typing import Literal, Protocol
 
 import yaml
 
-from bundle_builder_x import AppSpec, Bundle, CharmChannel, IntegrationSpec, JujuVersion, ModelSpec, Solution, SpecFile
+from bundle_builder_x import (
+    AppSpec,
+    Bundle,
+    Charm,
+    CharmChannel,
+    EndpointType,
+    IntegrationSpec,
+    JujuVersion,
+    ModelSpec,
+    Solution,
+    SpecFile,
+)
 from environment_provisioner.models import EnvironmentRecipe, Provisioning
 
 from .plan import Participant, Plan
@@ -72,6 +83,12 @@ def _capability_decisions(
         capability: "required" if capability in required else "optional" if capability in offered else None
         for capability in _CAPABILITIES
     }
+
+
+def _needs_integration(spec: Spec) -> bool:
+    return spec.neighbor is not None and (
+        spec.topology != "single-model" or spec.target.endpoint is not None or spec.neighbor.endpoint is not None
+    )
 
 
 def _effective_juju(specified: str | None, selected: str | None, role: ModelRole) -> str:
@@ -236,6 +253,7 @@ def _builder_spec(
                     app_specs=target_apps,
                     required=_required(spec, "target", prerequisites),
                     juju=target_juju,
+                    integration_mode="automatic" if _needs_integration(spec) else "none",
                 )
             ],
         )
@@ -243,8 +261,6 @@ def _builder_spec(
     neighbor_application = spec.neighbor.application or spec.neighbor.charm
     if neighbor_application == target_application:
         raise CompositionRejectedError("target and neighbor must use distinct application names")
-    if (spec.target.endpoint is None) != (spec.neighbor.endpoint is None):
-        raise CompositionRejectedError("target and neighbor endpoints must either both be specified or both omitted")
     neighbor_selected = selected_bundles.get("neighbor")
     neighbor_app = _app_spec(
         "neighbor", spec.neighbor, neighbor_application, neighbor_selected[0] if neighbor_selected else None
@@ -274,7 +290,7 @@ def _builder_spec(
                     required=_required(spec, "target", prerequisites),
                     juju=target_juju,
                     integration=integration,
-                    integration_mode="none" if integration is None else "automatic",
+                    integration_mode="automatic" if _needs_integration(spec) else "none",
                 )
             ],
         )
@@ -359,6 +375,59 @@ def _selected_recipe(recipe: EnvironmentRecipe, bundle: Bundle) -> EnvironmentRe
     )
 
 
+def _participant_charms(solution: Solution, spec: Spec) -> tuple[Charm, Charm]:
+    if spec.neighbor is None:
+        raise CompositionRejectedError("endpoint resolution requires a neighbor")
+    target_bundle = _bundle_for(solution, "target")
+    neighbor_bundle = target_bundle if spec.topology == "single-model" else _bundle_for(solution, "neighbor")
+    target_name = spec.target.application or spec.target.charm
+    neighbor_name = spec.neighbor.application or spec.neighbor.charm
+    try:
+        return (
+            target_bundle.applications[target_name].charm,
+            neighbor_bundle.applications[neighbor_name].charm,
+        )
+    except KeyError as exc:
+        raise CompositionRejectedError(f"bundle solver omitted participant application {exc.args[0]!r}") from exc
+
+
+def _resolve_endpoints(spec: Spec, target_charm: Charm, neighbor_charm: Charm) -> tuple[str, str]:
+    if spec.neighbor is None:
+        raise CompositionRejectedError("endpoint resolution requires a neighbor")
+    candidates: list[tuple[str, str]] = []
+    for target_name, target_endpoint in target_charm.endpoints.items():
+        if spec.target.endpoint is not None and spec.target.endpoint != target_name:
+            continue
+        if target_endpoint.type not in (EndpointType.REQUIRES, EndpointType.PROVIDES):
+            continue
+        for neighbor_name, neighbor_endpoint in neighbor_charm.endpoints.items():
+            if spec.neighbor.endpoint is not None and spec.neighbor.endpoint != neighbor_name:
+                continue
+            if target_endpoint.interface != neighbor_endpoint.interface:
+                continue
+            if (target_endpoint.type, neighbor_endpoint.type) not in (
+                (EndpointType.REQUIRES, EndpointType.PROVIDES),
+                (EndpointType.PROVIDES, EndpointType.REQUIRES),
+            ):
+                continue
+            candidates.append((target_name, neighbor_name))
+    if len(candidates) != 1:
+        raise CompositionRejectedError(f"cannot uniquely resolve endpoints: {len(candidates)} matching pairs")
+    return candidates[0]
+
+
+def _with_endpoints(spec: Spec, endpoints: tuple[str, str]) -> Spec:
+    if spec.neighbor is None:
+        raise CompositionRejectedError("endpoint resolution requires a neighbor")
+    target_endpoint, neighbor_endpoint = endpoints
+    return spec.model_copy(
+        update={
+            "target": spec.target.model_copy(update={"endpoint": target_endpoint}),
+            "neighbor": spec.neighbor.model_copy(update={"endpoint": neighbor_endpoint}),
+        }
+    )
+
+
 def compose(
     spec: Spec,
     offered: Provisioning,
@@ -373,8 +442,23 @@ def compose(
         if reference_role == "neighbor" and spec.topology == "single-model":
             raise CompositionRejectedError("single-model specs cannot select a neighbor bundle")
     resolved_bundles, selectors = _selected_documents(spec, selected_bundles)
-    builder_spec = _builder_spec(spec, offered, juju_versions, prerequisites or {}, selectors)
+    resolved_spec = spec
+    builder_spec = _builder_spec(resolved_spec, offered, juju_versions, prerequisites or {}, selectors)
     solution = bundle_solver.build(builder_spec)
+    if _needs_integration(spec):
+        target_charm, neighbor_charm = _participant_charms(solution, spec)
+        endpoints = _resolve_endpoints(spec, target_charm, neighbor_charm)
+        if (spec.target.endpoint, spec.neighbor.endpoint if spec.neighbor else None) != endpoints:
+            resolved_spec = _with_endpoints(spec, endpoints)
+            builder_spec = _builder_spec(resolved_spec, offered, juju_versions, prerequisites or {}, selectors)
+            solution = bundle_solver.build(builder_spec)
+        target_charm, neighbor_charm = _participant_charms(solution, resolved_spec)
+        if _resolve_endpoints(resolved_spec, target_charm, neighbor_charm) != (
+            resolved_spec.target.endpoint,
+            resolved_spec.neighbor.endpoint if resolved_spec.neighbor else None,
+        ):
+            raise CompositionRejectedError("resolved endpoints changed during bundle solving")
+
     target_bundle = _bundle_for(solution, "target")
     bundle_roles: dict[ModelRole, Bundle] = {"target": target_bundle}
     if spec.topology != "single-model":
@@ -388,19 +472,20 @@ def compose(
     }
     neighbor = (
         Participant(
-            application=spec.neighbor.application or spec.neighbor.charm,
-            endpoint=spec.neighbor.endpoint,
+            application=resolved_spec.neighbor.application or resolved_spec.neighbor.charm,
+            endpoint=resolved_spec.neighbor.endpoint,
+            downgrade_revision=resolved_spec.neighbor.downgrade_revision,
         )
-        if spec.neighbor is not None
+        if resolved_spec.neighbor is not None
         else None
     )
     plan = Plan(
         topology=spec.topology,
         tests=spec.tests,
         target=Participant(
-            application=spec.target.application or spec.target.charm,
-            endpoint=spec.target.endpoint,
-            downgrade_revision=spec.target.downgrade_revision,
+            application=resolved_spec.target.application or resolved_spec.target.charm,
+            endpoint=resolved_spec.target.endpoint,
+            downgrade_revision=resolved_spec.target.downgrade_revision,
         ),
         neighbor=neighbor,
         bundles=plan_bundles,

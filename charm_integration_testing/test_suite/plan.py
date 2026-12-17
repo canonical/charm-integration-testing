@@ -8,7 +8,7 @@ from typing import Annotated
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from .spec import ModelRole, Token, Topology
+from .spec import ModelRole, Revision, Token, Topology
 
 Version = Annotated[int, Field(strict=True, ge=1, le=1)]
 BundleText = Annotated[str, StringConstraints(strict=True, min_length=1)]
@@ -21,6 +21,7 @@ class Participant(BaseModel):
 
     application: Token
     endpoint: Token | None = None
+    downgrade_revision: Revision | None = None
 
 
 class Plan(BaseModel):
@@ -30,12 +31,15 @@ class Plan(BaseModel):
 
     version: Version = 1
     topology: Topology
+    tests: list[Token] | None = Field(default=None, min_length=1)
     target: Participant
     neighbor: Participant | None = None
     bundles: dict[ModelRole, BundleText]
 
     @model_validator(mode="after")
     def _check_topology(self) -> "Plan":
+        if self.tests is not None and len(set(self.tests)) != len(self.tests):
+            raise ValueError("tests must not contain duplicates")
         if "target" not in self.bundles:
             raise ValueError("target bundle is required")
         if self.topology == "single-model":

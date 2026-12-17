@@ -26,6 +26,7 @@ class CharmSpec(BaseModel):
     application: Token | None = None
     channel: Token | None = None
     revision: Revision | None = None
+    downgrade_revision: Revision | None = None
     base: Token | None = None
     endpoint: Token | None = None
     arch: Token | None = None
@@ -48,6 +49,7 @@ class Spec(BaseModel):
 
     version: Literal[1] = 1
     topology: Topology = "single-model"
+    tests: list[Token] | None = Field(default=None, min_length=1)
     target: CharmSpec
     neighbor: CharmSpec | None = None
     bundles: dict[ModelRole, Reference] = Field(default_factory=dict)
@@ -61,6 +63,8 @@ class Spec(BaseModel):
 
     @model_validator(mode="after")
     def _check_topology(self) -> "Spec":
+        if self.tests is not None and len(set(self.tests)) != len(self.tests):
+            raise ValueError("tests must not contain duplicates")
         if self.topology != "single-model" and self.neighbor is None:
             raise ValueError(f"{self.topology} requires a neighbor")
         if self.topology == "single-model" and "neighbor" in self.bundles:

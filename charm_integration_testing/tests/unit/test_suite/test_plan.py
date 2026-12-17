@@ -28,6 +28,12 @@ def test_plan_round_trip_preserves_bundle_documents() -> None:
     "data",
     [
         {"version": True, "topology": "single-model", "target": {"application": "app"}, "bundles": {}},
+        {
+            "topology": "single-model",
+            "tests": ["test_deploy", "test_deploy"],
+            "target": {"application": "app"},
+            "bundles": {"target": "applications: {app: {}}"},
+        },
         {"topology": "single-model", "target": {"application": "app"}, "bundles": {"target": "invalid: ["}},
         {"topology": "single-model", "target": {"application": "app"}, "bundles": {"target": "applications: []"}},
         {"topology": "single-model", "target": {"application": "app"}, "bundles": {}},
@@ -65,3 +71,35 @@ def test_cross_model_plan_has_separate_bundles() -> None:
     )
 
     assert set(plan.bundles) == {"target", "neighbor"}
+
+
+def test_plan_preserves_test_selection_and_both_downgrade_revisions() -> None:
+    plan = Plan.model_validate(
+        {
+            "topology": "single-model",
+            "tests": ["test_deploy"],
+            "target": {"application": "app", "downgrade_revision": 42},
+            "neighbor": {"application": "db", "downgrade_revision": 18},
+            "bundles": {"target": "applications:\n  app: {}\n  db: {}\n"},
+        }
+    )
+
+    assert plan.tests == ["test_deploy"]
+    assert plan.target.downgrade_revision == 42
+    assert plan.neighbor is not None
+    assert plan.neighbor.downgrade_revision == 18
+
+
+def test_plan_accepts_neighbor_application_in_an_overlay() -> None:
+    plan = Plan(
+        topology="cross-model",
+        target={"application": "application"},
+        neighbor={"application": "database"},
+        bundles={
+            "target": "applications: {application: {charm: application}}",
+            "neighbor": "applications: {}\n---\napplications: {database: {charm: database}}",
+        },
+    )
+
+    assert plan.neighbor is not None
+    assert plan.neighbor.application == "database"
