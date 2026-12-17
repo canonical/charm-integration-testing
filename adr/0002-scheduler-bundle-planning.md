@@ -94,6 +94,11 @@ bundle. The composer pins the selected model configuration so optional selection
 change its rendering. Catalogue recipes select the offered model environment, so no new public
 platform field is needed.
 
+The transition must not silently reinterpret existing unversioned builder specs: an all-omitted
+capability input in the new contract means no offered APIs, while legacy inputs can rely on an
+implicit Kubernetes platform. The implementation must provide an explicit compatibility boundary
+before removing legacy behavior.
+
 In the future, a recipe could offer installable Kubernetes or Juju versions, and a builder could
 select a concrete version satisfying both suite and charm constraints. An environment's actual
 version and a requirement's version constraint are different facts; their syntax and comparison
