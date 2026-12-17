@@ -10,6 +10,7 @@ Contents
    :maxdepth: 1
 
    environments
+   provisioning
 
    execution-metadata
    charm-deployment-constraints
