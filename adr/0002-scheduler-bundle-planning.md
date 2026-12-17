@@ -106,6 +106,12 @@ semantics need a separate decision. A list of installable versions is a set of a
 claim that all are installed. API capabilities are presence-only for the initial implementation,
 and the provisioner realizes a concrete recipe rather than choosing a version independently.
 
+The builder needs a concrete Juju version per model. The current provisioner recipe does not
+specify one, and suite intent can specify a channel. Ownership and representation of version
+resolution and runtime enforcement remain open; the selected version must be honored by
+provisioning and execution. Validating a selected recipe against its schema alone does not
+establish that explicit requests or prerequisites were retained.
+
 ### Proposed toolchain
 
 Native workflows wire reusable Python and mise operations, not a workflow DSL. These commands are
