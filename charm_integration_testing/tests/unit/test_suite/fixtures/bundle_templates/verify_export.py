@@ -16,6 +16,7 @@ def test_export_matches_target(
     assert app["base"] == "ubuntu@" + target_resolved_charm.ubuntu_version
     assert bundle_builder.builds == 1
     expected_arches = ["amd64", "arm64"] if len(bundle_builder.spec.models) == 2 else ["amd64"]
-    assert [(model.arch, model.juju, model.features) for model in bundle_builder.spec.models] == [
-        (arch, "3.6.29", {"lxd-api", "s3-api", "juju"}) for arch in expected_arches
+    assert bundle_builder.spec.version == 2
+    assert [(model.arch, model.juju, model.k8s, model.lxd, model.s3) for model in bundle_builder.spec.models] == [
+        (arch, "3.6.29", None, "optional", "optional") for arch in expected_arches
     ]

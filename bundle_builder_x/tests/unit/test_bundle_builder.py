@@ -153,21 +153,23 @@ def _make_charm(name: str, endpoints: dict[str, CharmEndpoint], ubuntu_version: 
 def test_build_uses_each_models_features() -> None:
     client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
     spec = SpecFile(
+        version=2,
         models=[
             ModelSpec(
                 name="target",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"k8s-api", "s3-api"}),
+                k8s="required",
+                s3="optional",
                 juju="3.6.4",
             ),
             ModelSpec(
                 name="neighbor",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"o7k-api"}),
+                openstack="optional",
                 arch="arm64",
                 juju="4.0.0",
             ),
-        ]
+        ],
     )
 
     solution = BundleBuilder(client).build(spec)
