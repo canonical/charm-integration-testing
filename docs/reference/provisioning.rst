@@ -84,6 +84,14 @@ may remove a role or service only after proving it unused, retaining explicit
 requests and execution, provisioning, and cleanup prerequisites. This package
 does not make those suite-domain decisions.
 
+For each model role, ``juju.version`` can record the concrete model/agent
+version selected by planning, for example ``3.6.21`` or ``4.1.0-beta1-c7c73d7``.
+The field is optional in the shared recipe schema, including offered recipes;
+when present, it requires a major, minor and patch version, not a channel.
+Suffixes are preserved. Selected-plan execution must require this field for each
+model and enforce the recorded version. This package only validates the
+document; runtime enforcement is not implemented.
+
 Validate the selected mapping again with ``Provisioning.model_validate()``.
 It is a recipe, not runtime access: cloud registration names, controller
 connections, and resolved credentials do not belong in it.
