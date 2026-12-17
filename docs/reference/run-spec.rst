@@ -1,6 +1,16 @@
 Run spec options
 ================
 
+.. warning::
+
+   This is the legacy pytest fixture contract, not the ADR 0002 planner contract.
+   ``--plan-only`` still consumes ``RunSpec`` and ``EnvironmentSpec`` and writes a
+   ``LockedRunSpec``. It does not compose suite ``Spec`` with provisioner recipes,
+   include executor/provisioner/cleanup prerequisites, validate selected input bundles,
+   or enable deployment from a recorded bundle. Do not treat this output as the ADR
+   ``plan.yaml``. The adapter is retained pending coordinated integration of the suite
+   and provisioner contracts.
+
 ``--spec FILE`` takes a run spec describing test intent: a target, an optional
 neighbor, ``topology`` and the tests to run. Omitting ``tests`` runs the full
 suite, and test names that are not in the suite are rejected. ``topology`` is

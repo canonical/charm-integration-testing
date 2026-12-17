@@ -1,10 +1,13 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-"""Plan a run (``--plan-only``): resolve a run spec against an environment into a locked run plan.
+"""Legacy pytest plan-only adapter for RunSpec and EnvironmentSpec inputs.
 
-Exit codes: ``0`` plan written, ``4`` invalid input (permanent), ``6`` the spec cannot be satisfied
-(the JUnit file records why), ``7`` a planning dependency failed and the run should be retried.
+This fixture-layer prototype is not the ADR 0002 Spec/Plan composer. It remains until that
+composer can replace the legacy RunSpec contract.
+
+Exit codes are 0 for a written plan, 4 for invalid input, 6 for an unsatisfied spec, and 7 for a
+transient planning dependency failure.
 """
 
 import logging
@@ -44,6 +47,7 @@ from bundle_builder_x import (
 )
 from bundle_builder_x.charmhub_http import UnparsableCharmException
 from bundle_builder_x.snapstore_http import DEFAULT_SNAPCRAFT_API_URL
+from bundle_builder_x.spec import CAPABILITY_FEATURES
 from test_suite.fixtures.run_spec.builder import to_builder_spec
 from test_suite.fixtures.run_spec.locked import (
     CAPABILITIES,
@@ -320,7 +324,9 @@ def _bundle_for(solution: Solution, role: str) -> Bundle:
 
 
 def _deployment(bundle: Bundle) -> dict[str, object]:
-    return {"format": "juju-bundle", "bundle": bundle.to_dict()}
+    documents = list(yaml.safe_load_all(bundle.export()))
+    exported: object = documents[0] if len(documents) == 1 else documents
+    return {"format": "juju-bundle", "bundle": exported}
 
 
 def _endpoint_role(charm: Charm, endpoint: str, application: str) -> tuple[Role, str]:
@@ -368,10 +374,11 @@ def _resolve_endpoints(spec: RunSpec, target_charm: Charm, neighbor_charm: Charm
 def _capabilities(
     bundle: Bundle, substrate: str, requested: Collection[str], offered: Collection[str], role: str
 ) -> list[str]:
-    if bundle.features is None:
-        raise ValueError(f"Bundle builder returned no selected features for {role}.")
-    required = set(bundle.features).intersection(CAPABILITIES)
-    capabilities = sorted(required | {substrate} | set(requested))
+    if bundle.features is not None:
+        selected = set(bundle.features).intersection(CAPABILITIES)
+    else:
+        selected = {feature for name, feature in CAPABILITY_FEATURES.items() if getattr(bundle, name) is True}
+    capabilities = sorted(selected | {substrate} | set(requested))
     _check_offered(capabilities, offered, role)
     return capabilities
 
@@ -463,6 +470,8 @@ def build_plan(
     neighbor_environment = environment.neighbor if cross_model else None
 
     target_requested = capabilities(spec.target)
+    if not cross_model and spec.neighbor is not None:
+        target_requested |= capabilities(spec.neighbor)
     _check_offered(target_requested, environment.target.capabilities, "target")
     target_substrate = _select_substrate(
         target_requested.intersection(SUBSTRATE_CAPABILITIES), environment.target.capabilities, "target"
@@ -485,8 +494,10 @@ def build_plan(
     )
     target_features = _model_features(environment.target, target_substrate)
     neighbor_features = None
+    neighbor_requested: frozenset[str] = frozenset()
     if neighbor_environment is not None and neighbor_substrate is not None and juju.neighbor is not None:
         neighbor_features = _model_features(neighbor_environment, neighbor_substrate)
+        neighbor_requested = capabilities(spec.neighbor) if spec.neighbor is not None else frozenset()
 
     solution = _build_bundles(
         deps.bundle_solver,
@@ -494,6 +505,8 @@ def build_plan(
             spec,
             target_features,
             neighbor_features,
+            target_requested | {target_substrate},
+            (neighbor_requested | {neighbor_substrate}) if neighbor_substrate is not None else None,
             target_arch=environment.target.arch,
             target_juju=juju.target.version,
             neighbor_arch=neighbor_environment.arch if neighbor_environment else None,
@@ -518,7 +531,7 @@ def build_plan(
         neighbor_capabilities = _capabilities(
             neighbor_bundle,
             neighbor_substrate,
-            capabilities(spec.neighbor) if spec.neighbor else frozenset(),
+            neighbor_requested,
             neighbor_environment.capabilities,
             "neighbor",
         )

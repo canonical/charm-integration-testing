@@ -27,6 +27,7 @@ from bundle_builder_x import (
     UnexpectedStoreResponseError,
 )
 from bundle_builder_x.charmhub_http import UnparsableCharmException
+from bundle_builder_x.spec import CAPABILITY_FEATURES
 
 pytest_plugins = ["pytester"]
 
@@ -47,11 +48,12 @@ def _charm(name: str, channel: str, revision: int, endpoint: str, endpoint_type:
 
 
 def _bundle(model: str, applications: dict[str, Any], requirements: frozenset[str]) -> Any:
+    application_data = {name: {"charm": charm.name} for name, charm in applications.items()}
     return SimpleNamespace(
         model=model,
         applications={name: SimpleNamespace(charm=charm) for name, charm in applications.items()},
         features=requirements,
-        to_dict=lambda: {"applications": {name: {"charm": charm.name} for name, charm in applications.items()}},
+        export=lambda: yaml.safe_dump({"applications": application_data}, sort_keys=False),
     )
 
 
@@ -81,7 +83,9 @@ class _Solver:
             return SimpleNamespace(bundles=[_bundle("target", applications, self.target_features)])
         neighbor_model = next(model for model in spec.models if model.name == "neighbor")
         neighbor_substrates = frozenset(
-            name for name in ("k8s-api", "lxd-api", "o7k-api") if name in neighbor_model.features
+            feature
+            for name, feature in CAPABILITY_FEATURES.items()
+            if name in {"k8s", "lxd", "openstack"} and getattr(neighbor_model, name) == "required"
         )
         return SimpleNamespace(
             bundles=[
@@ -322,7 +326,6 @@ def test_single_model_neighbor_without_endpoints_is_planned_without_integration(
             model = spec.models[0]
             assert set(model.applications) == {"postgresql", "data-integrator"}
             assert model.integrations == []
-            assert model.integration_mode == "none"
             return super().build(spec)
 
     result, output, _ = _plan(project, monkeypatch, _dependencies(solver=Solver()))
@@ -390,17 +393,13 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
             neighbor=neighbor,
         ),
     )
-    seen_models: dict[str, tuple[str, str, frozenset[str], list[str]]] = {}
+    seen_models: dict[str, tuple[str | None, str | None, str | None, str | None]] = {}
 
     class Solver(_Solver):
         def build(self, spec: Any) -> Any:
+            assert spec.version == 2
             for model in spec.models:
-                seen_models[model.name] = (
-                    model.arch,
-                    model.juju,
-                    model.features,
-                    model.assumes,
-                )
+                seen_models[model.name] = (model.k8s, model.lxd, model.openstack, model.s3)
             return super().build(spec)
 
     result, output, _ = _plan(
@@ -415,8 +414,8 @@ def test_multi_substrate_slot_passes_only_requested_substrate_per_role(
     )
 
     assert result.ret == 0
-    assert seen_models["target"] == ("amd64", "3.6.4", frozenset({"k8s-api", "s3-api"}), ["k8s-api"])
-    assert seen_models["neighbor"] == ("amd64", "3.6.4", frozenset({"lxd-api", "s3-api"}), ["lxd-api"])
+    assert seen_models["target"] == ("required", None, None, "optional")
+    assert seen_models["neighbor"] == (None, "required", None, "optional")
     plan = _load(output)
     assert plan.target.capabilities == {"k8s-api"}
     assert plan.neighbor is not None and plan.neighbor.capabilities == {"lxd-api"}
@@ -440,6 +439,49 @@ def test_solved_capability_is_locked_but_not_in_spec_properties(
     assert capabilities(plan.origin.target) == {"k8s-api"}
     assert _properties(root, "charm_qa:spec:")["charm_qa:spec:target.k8s-api"] == ["true"]
     assert from_extras(_properties(root, "charm_qa:")) == plan.origin
+
+
+def test_selected_builder_capabilities_are_projected_to_locked_plan() -> None:
+    bundle = SimpleNamespace(
+        features=None,
+        k8s=True,
+        lxd=False,
+        openstack=False,
+        s3=True,
+    )
+
+    assert plan_only._capabilities(
+        bundle,
+        "k8s-api",
+        requested=(),
+        offered=("k8s-api", "lxd-api", "o7k-api", "s3-api"),
+        role="target",
+    ) == ["k8s-api", "s3-api"]
+
+
+def test_deployment_preserves_bundle_overlays() -> None:
+    bundle_text = """\
+---
+applications:
+  app:
+    charm: example
+---
+applications:
+  app:
+    offers:
+      db:
+        endpoints:
+          - database
+"""
+    bundle = SimpleNamespace(export=lambda: bundle_text)
+
+    assert plan_only._deployment(bundle) == {
+        "format": "juju-bundle",
+        "bundle": [
+            {"applications": {"app": {"charm": "example"}}},
+            {"applications": {"app": {"offers": {"db": {"endpoints": ["database"]}}}}},
+        ],
+    }
 
 
 def test_unmet_capability_is_rejected(project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
