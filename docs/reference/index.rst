@@ -15,4 +15,5 @@ Contents
    charm-deployment-constraints
    constraint-dsl
    spec-file
+   suite-spec
    validators
