@@ -106,11 +106,12 @@ semantics need a separate decision. A list of installable versions is a set of a
 claim that all are installed. API capabilities are presence-only for the initial implementation,
 and the provisioner realizes a concrete recipe rather than choosing a version independently.
 
-The builder needs a concrete Juju version per model. The current provisioner recipe does not
-specify one, and suite intent can specify a channel. Ownership and representation of version
-resolution and runtime enforcement remain open; the selected version must be honored by
-provisioning and execution. Validating a selected recipe against its schema alone does not
-establish that explicit requests or prerequisites were retained.
+Planning resolves a concrete Juju version per model. The bundle builder can resolve a channel
+or accept an already resolved version and returns its selection with the bundle. The current
+provisioner recipe does not specify a version, and suite intent can specify a channel.
+Representation and runtime enforcement of the selected version remain open; provisioning and
+execution must honor it. Validating a selected recipe against its schema alone does not establish
+that explicit requests or prerequisites were retained.
 
 ### Proposed toolchain
 
