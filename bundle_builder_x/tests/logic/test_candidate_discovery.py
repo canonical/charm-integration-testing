@@ -211,6 +211,139 @@ def test_openstack_feature_satisfies_o7k_assumptions() -> None:
     assert catalog.offers["worker"][2] == frozenset({"juju", "o7k-api"})
 
 
+def test_named_capabilities_keep_requirements_and_drop_unused_offers() -> None:
+    charm = make_charm("worker")
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(
+                name="target",
+                juju=JUJU_VERSION,
+                k8s="required",
+                s3="required",
+                lxd="optional",
+                applications={"worker": AppSpec(charm="worker")},
+            )
+        ],
+    )
+
+    bundle = BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec).bundles[0]
+
+    assert (bundle.k8s, bundle.s3, bundle.lxd, bundle.openstack) == (True, True, False, False)
+    assert "bundle: kubernetes" in bundle.export()
+
+
+def test_optional_k8s_is_selected_with_a_kubernetes_only_charm() -> None:
+    charm = make_charm("worker").model_copy(
+        update={"platforms": ["kubernetes"], "assumes": CharmAssumesEntry(feature="k8s-api")}
+    )
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(
+                name="target", juju=JUJU_VERSION, k8s="optional", applications={"worker": AppSpec(charm="worker")}
+            )
+        ],
+    )
+
+    bundle = BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec).bundles[0]
+
+    assert bundle.k8s is True
+    assert "bundle: kubernetes" in bundle.export()
+
+
+def test_version_two_omissions_do_not_inherit_legacy_kubernetes() -> None:
+    charm = make_charm("worker")
+    model = ModelSpec(name="target", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")})
+    builder = BundleBuilder(charmhub_client=CapabilityCatalog(charm))
+
+    named = builder.build(SpecFile(version=2, models=[model])).bundles[0]
+    legacy = builder.build(SpecFile(models=[model])).bundles[0]
+
+    assert named.k8s is False
+    assert "num_units: 1" in named.export()
+    assert legacy.features == frozenset({"k8s-api"})
+    assert "bundle: kubernetes" in legacy.export()
+
+
+def test_named_optional_capability_is_selected_when_charm_needs_it() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="o7k-api")})
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(
+                name="target",
+                juju=JUJU_VERSION,
+                openstack="optional",
+                applications={"worker": AppSpec(charm="worker")},
+            )
+        ],
+    )
+
+    bundle = BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec).bundles[0]
+
+    assert bundle.openstack is True
+    assert bundle.k8s is False
+
+
+def test_named_capabilities_are_selected_per_model() -> None:
+    target = make_charm(
+        "target", endpoints={"db": CharmEndpoint(type=EndpointType.REQUIRES, interface="db")}
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    neighbor = make_charm(
+        "neighbor", endpoints={"db": CharmEndpoint(type=EndpointType.PROVIDES, interface="db")}
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        version=2,
+        models=[
+            ModelSpec(
+                name="target",
+                controller="controller",
+                juju=JUJU_VERSION,
+                k8s="required",
+                s3="optional",
+                applications={"target": AppSpec(charm="target")},
+                integrations=[
+                    IntegrationSpec(
+                        application="target",
+                        endpoint="db",
+                        remote_application="neighbor",
+                        remote_endpoint="db",
+                        remote_model="neighbor",
+                        remote_controller="controller",
+                    )
+                ],
+            ),
+            ModelSpec(
+                name="neighbor",
+                controller="controller",
+                juju=JUJU_VERSION,
+                s3="optional",
+                applications={"neighbor": AppSpec(charm="neighbor")},
+            ),
+        ],
+    )
+
+    bundles = {
+        bundle.model: bundle
+        for bundle in BundleBuilder(charmhub_client=CapabilityCatalog(target, neighbor)).build(spec).bundles
+    }
+
+    assert (bundles["controller/target"].k8s, bundles["controller/target"].s3) == (True, False)
+    assert (bundles["controller/neighbor"].k8s, bundles["controller/neighbor"].s3) == (False, True)
+
+
+def test_unoffered_named_capability_rejects_charm() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="s3-api")})
+    spec = SpecFile(
+        version=2,
+        models=[ModelSpec(name="target", juju=JUJU_VERSION, applications={"worker": AppSpec(charm="worker")})],
+    )
+
+    with pytest.raises(UnsatisfiableBundleError):
+        BundleBuilder(charmhub_client=CapabilityCatalog(charm)).build(spec)
+
+
 def test_model_assumptions_are_selected_and_respected() -> None:
     charm = make_charm("worker")
     spec = SpecFile(

@@ -22,7 +22,7 @@ from .domain import (
 )
 from .juju_version import JujuVersion
 from .snapstore import SnapstoreClient
-from .spec import ModelSpec, SpecFile
+from .spec import CAPABILITY_FEATURES, ModelSpec, SpecFile
 
 
 def classify_integrations(
@@ -129,8 +129,14 @@ class DomainBuilder:
         self._snapstore = snapstore_client
         self._logger = logger
 
-    def build(self, spec: SpecFile) -> Domain:
+    def build(self, spec: SpecFile, *, selected_k8s: frozenset[str] | None = None) -> Domain:
         """Convert a spec file into an initialized Z3 domain."""
+        required_k8s = frozenset(model.key for model in spec.models if model.k8s == "required")
+        offered_k8s = frozenset(model.key for model in spec.models if model.k8s is not None)
+        if selected_k8s is None:
+            selected_k8s = required_k8s
+        if not required_k8s <= selected_k8s <= offered_k8s:
+            raise ValueError("Selected Kubernetes capabilities must include all requirements and be offered")
         all_models = spec.models_by_name
         domain = Domain()
         for model_spec in spec.models:
@@ -138,16 +144,36 @@ class DomainBuilder:
             applications = applications_from_spec(model_spec)
             integration_constraints = classify_integrations(model_spec, all_models)
             features = model_spec.features
+            required_features: frozenset[str] = frozenset()
+            platform = model_spec.effective_platform
+            if spec.version == 2:
+                decisions = {
+                    "k8s": model_spec.k8s,
+                    "lxd": model_spec.lxd,
+                    "openstack": model_spec.openstack,
+                    "s3": model_spec.s3,
+                }
+                required_features = frozenset(
+                    CAPABILITY_FEATURES[name] for name, decision in decisions.items() if decision == "required"
+                )
+                features = frozenset(
+                    CAPABILITY_FEATURES[name]
+                    for name, decision in decisions.items()
+                    if decision is not None and (name != "k8s" or model_spec.key in selected_k8s)
+                )
+                platform = "kubernetes" if model_spec.key in selected_k8s else "machine"
             if features is not None:
                 features = features | {"juju"}
             assumes = parse_model_assumes(model_spec.assumes)
             juju_version = self._resolve_juju_version(model_spec.effective_juju)
             domain.models[model_ref] = DomainModel(
                 arch=model_spec.effective_arch,
-                platform=model_spec.effective_platform,
+                platform=platform,
                 juju_version=juju_version,
                 features=features,
                 assumes=assumes,
+                required_features=required_features,
+                named_capabilities=spec.version == 2,
                 admin=model_spec.admin,
                 ref=model_ref,
                 applications=applications,

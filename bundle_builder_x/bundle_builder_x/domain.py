@@ -116,6 +116,8 @@ class DomainModel(BaseModel):
     juju_version: JujuVersion
     features: frozenset[str] | None = None
     assumes: CharmAssumesEntry = Field(default_factory=CharmAssumesEntry)
+    required_features: frozenset[str] = Field(default_factory=frozenset)
+    named_capabilities: bool = False
     admin: str = "admin"
     ref: ModelRef = Field(default_factory=ModelRef)
     applications: dict[str, DomainApplication] = Field(default_factory=dict)

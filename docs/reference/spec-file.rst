@@ -10,12 +10,13 @@ Structure
 
 .. code-block:: yaml
 
+   version: 2
    models:
      - name: my-model
        arch: amd64                # default: amd64
        juju: 3.6.4                # concrete Juju version or snap channel
-       features: [k8s-api, s3-api] # services available to this model
-       assumes: [s3-api]          # requirements for this model
+       k8s: required              # available and retained
+       s3: optional               # available but removable
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -53,6 +54,18 @@ Fields
 
 Model
 ~~~~~
+
+Version 2 accepts ``k8s``, ``lxd``, ``openstack``, and ``s3`` as named
+capability decisions. Each is ``required`` or ``optional``; omission means
+unavailable. The builder evaluates charm assumptions using the offered
+capabilities and returns selected booleans on each ``Bundle``. A selected
+``k8s`` renders a Kubernetes bundle; otherwise it renders a machine bundle.
+``juju`` must be a concrete version in version 2.
+
+Unversioned input retains the version 1 defaults below. Use ``version: 2``
+even when all capabilities are omitted: an unversioned spec can still default
+to Kubernetes. Version 2 rejects the legacy ``platform``, ``features``, and
+``assumes`` fields.
 
 .. list-table::
    :header-rows: 1

@@ -175,6 +175,36 @@ class TestModelSpec:
         with pytest.raises(ValueError, match="Extra inputs are not permitted"):
             ModelSpec.model_validate({"applications": {}, "k8s-api": True})
 
+    def test_version_two_round_trips_without_legacy_inputs(self) -> None:
+        spec = SpecFile(
+            version=2,
+            models=[ModelSpec(name="target", juju="3.6.4", k8s="required", applications={"app": AppSpec(charm="c")})],
+        )
+
+        assert SpecFile.model_validate(spec.model_dump()) == spec
+        assert "platform" not in spec.model_dump()["models"][0]
+
+    def test_named_capabilities_require_version_two(self) -> None:
+        with pytest.raises(ValueError, match="require spec version 2"):
+            SpecFile(models=[ModelSpec(name="target", k8s="required", applications={"app": AppSpec(charm="c")})])
+
+    @pytest.mark.parametrize(
+        "legacy",
+        [
+            {"platform": "kubernetes"},
+            {"features": ["s3-api"]},
+            {"assumes": ["s3-api"]},
+        ],
+    )
+    def test_version_two_rejects_legacy_inputs(self, legacy: dict[str, object]) -> None:
+        with pytest.raises(ValueError, match="does not support"):
+            SpecFile.model_validate(
+                {
+                    "version": 2,
+                    "models": [{"name": "target", "juju": "3.6.4", "applications": {"a": {"charm": "a"}}, **legacy}],
+                }
+            )
+
     @pytest.mark.parametrize(
         "features",
         [

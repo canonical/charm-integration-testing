@@ -96,6 +96,10 @@ class Bundle(BaseModel):
     arch: str
     juju_version: JujuVersion
     features: frozenset[str] | None = None
+    k8s: bool | None = None
+    lxd: bool | None = None
+    openstack: bool | None = None
+    s3: bool | None = None
 
     def export(self) -> str:
         # Validate platform is supported
@@ -103,7 +107,12 @@ class Bundle(BaseModel):
             raise ValueError(f"Unsupported platform: {self.platform}")
 
         # Determine the correct scale/unit key based on platform
-        kubernetes = "k8s-api" in self.features if self.features is not None else self.platform == "kubernetes"
+        if self.k8s is not None:
+            kubernetes = self.k8s
+        elif self.features is not None:
+            kubernetes = "k8s-api" in self.features
+        else:
+            kubernetes = self.platform == "kubernetes"
         scale_key = "scale" if kubernetes else "num_units"
 
         # Build offers grouped by (local_application, offer_name) -> list of endpoints

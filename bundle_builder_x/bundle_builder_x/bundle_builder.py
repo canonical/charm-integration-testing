@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import product
 from pathlib import Path
 from typing import cast
 
@@ -133,7 +134,39 @@ class BundleBuilder:
 
     def build(self, spec: SpecFile) -> Solution:
         """Build bundles for all models defined in a spec simultaneously."""
-        domain = self._domain_builder.build(spec)
+        if spec.version == 1:
+            return self._build(spec, frozenset())
+        required = frozenset(model.key for model in spec.models if model.k8s == "required")
+        optional = [model.key for model in spec.models if model.k8s == "optional"]
+        best: Solution | None = None
+        best_count: int | None = None
+        failure: UnsatisfiableBundleError | None = None
+        for choices in product((False, True), repeat=len(optional)):
+            selected = required | frozenset(name for name, enabled in zip(optional, choices) if enabled)
+            try:
+                solution = self._build(spec, selected)
+            except UnsatisfiableBundleError as exc:
+                failure = exc
+                continue
+            bundles = {bundle.model: bundle for bundle in solution.bundles}
+            count = sum(
+                bool(getattr(bundles[model.key], name))
+                for model in spec.models
+                for name in ("k8s", "lxd", "openstack", "s3")
+                if getattr(model, name) == "optional"
+            )
+            if best_count is None or count < best_count:
+                best, best_count = solution, count
+            if count == 0:
+                break
+        if best is not None:
+            return best
+        if failure is not None:
+            raise failure
+        raise RuntimeError("No model capability configurations were evaluated")
+
+    def _build(self, spec: SpecFile, selected_k8s: frozenset[str]) -> Solution:
+        domain = self._domain_builder.build(spec, selected_k8s=selected_k8s)
         diagnostics = []
         for ref, model in domain.models.items():
             available = model.features

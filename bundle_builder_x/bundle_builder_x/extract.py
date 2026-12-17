@@ -10,6 +10,7 @@ from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegrat
 from .charm import _PLATFORM_FEATURES, ASSUMES_OPS, CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
 from .juju_version import JujuVersion
+from .spec import CAPABILITY_FEATURES
 
 
 def _assumed_features(entry: CharmAssumesEntry) -> set[str]:
@@ -25,8 +26,11 @@ def _required_capabilities(
     juju_version: JujuVersion,
     assumes: CharmAssumesEntry,
     platform: str,
+    required_features: frozenset[str] = frozenset(),
 ) -> set[str]:
-    fixed = {"k8s-api"} if platform == "kubernetes" and "k8s-api" in features else set()
+    fixed = set(required_features)
+    if platform == "kubernetes" and "k8s-api" in features:
+        fixed.add("k8s-api")
     facts = {feature for feature in features if feature.startswith(("arch=", "juju="))} | {"juju"}
     needed = _assumed_features(assumes)
     for app in applications.values():
@@ -289,7 +293,9 @@ def _extract_single_model(
     features = mc.features
     if features is None:
         features = _PLATFORM_FEATURES.get(mc.platform, frozenset({"juju"}))
-    selected = _required_capabilities(applications, features, mc.juju_version, mc.assumes, mc.platform)
+    selected = _required_capabilities(
+        applications, features, mc.juju_version, mc.assumes, mc.platform, mc.required_features
+    )
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
@@ -300,7 +306,11 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
-        features=frozenset(selected),
+        features=None if mc.named_capabilities else frozenset(selected),
+        k8s=CAPABILITY_FEATURES["k8s"] in selected if mc.named_capabilities else None,
+        lxd=CAPABILITY_FEATURES["lxd"] in selected if mc.named_capabilities else None,
+        openstack=CAPABILITY_FEATURES["openstack"] in selected if mc.named_capabilities else None,
+        s3=CAPABILITY_FEATURES["s3"] in selected if mc.named_capabilities else None,
     )
 
     return bundle, charm_id_to_app_name

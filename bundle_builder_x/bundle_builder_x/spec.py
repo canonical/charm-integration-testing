@@ -6,15 +6,29 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Any, Literal, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from .charm import _MODEL_FEATURE_RE, parse_model_assumes
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+CAPABILITY_FEATURES = {
+    "k8s": "k8s-api",
+    "lxd": "lxd-api",
+    "openstack": "o7k-api",
+    "s3": "s3-api",
+}
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -108,6 +122,10 @@ class ModelSpec(BaseModel):
     juju: str = "3/stable"
     features: frozenset[str] | None = None
     assumes: list[JsonValue] = Field(default_factory=list)
+    k8s: Literal["required", "optional"] | None = None
+    lxd: Literal["required", "optional"] | None = None
+    openstack: Literal["required", "optional"] | None = None
+    s3: Literal["required", "optional"] | None = None
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -172,7 +190,17 @@ class SpecFile(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    version: Literal[1, 2] = 1
     models: list[ModelSpec]
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.version == 2:
+            for model in data.get("models", []):
+                for field in ("platform", "features", "assumes"):
+                    model.pop(field, None)
+        return data
 
     @property
     def models_by_name(self) -> dict[str, ModelSpec]:
@@ -209,6 +237,13 @@ class SpecFile(BaseModel):
         # Validate names are present and unique within each controller
         seen_keys: set[str] = set()
         for i, model_spec in enumerate(self.models):
+            capabilities = (model_spec.k8s, model_spec.lxd, model_spec.openstack, model_spec.s3)
+            if self.version == 1 and any(value is not None for value in capabilities):
+                raise ValueError("Named capabilities require spec version 2")
+            if self.version == 2:
+                if "platform" in model_spec.model_fields_set or model_spec.features is not None or model_spec.assumes:
+                    raise ValueError("Version 2 does not support platform, features, or assumes")
+                JujuVersion.parse(model_spec.juju)
             if model_spec.name is None:
                 raise ValueError(f"Model at index {i} is missing a 'name' field")
             key = model_spec.key
