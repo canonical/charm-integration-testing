@@ -102,7 +102,7 @@ class MachineOnlyLookupCatalog(CapabilityCatalog):
         self,
         charm: Charm,
         juju_version: JujuVersion | None,
-        platform: str | None,
+        platform: str | None = None,
         features: frozenset[str] | None = None,
     ) -> Charm:
         if platform == "kubernetes":
