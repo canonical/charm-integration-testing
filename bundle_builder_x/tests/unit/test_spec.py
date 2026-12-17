@@ -188,9 +188,28 @@ class TestModelSpec:
         with pytest.raises(ValueError, match="require spec version 2"):
             SpecFile(models=[ModelSpec(name="target", k8s="required", applications={"app": AppSpec(charm="c")})])
 
-    @pytest.mark.parametrize("juju", ["3/stable", "3", "3.6"])
+    @pytest.mark.parametrize("juju", ["3", "3.6"])
     def test_version_two_requires_a_concrete_juju_version(self, juju: str) -> None:
         with pytest.raises(ValueError, match="concrete Juju version"):
+            SpecFile(version=2, models=[ModelSpec(name="target", juju=juju, applications={"app": AppSpec(charm="c")})])
+
+    def test_version_two_accepts_a_juju_channel(self) -> None:
+        spec = SpecFile(
+            version=2, models=[ModelSpec(name="target", juju="3/stable", applications={"app": AppSpec(charm="c")})]
+        )
+
+        assert spec.models[0].juju == "3/stable"
+
+    def test_version_two_rejects_an_unpreservable_juju_version(self) -> None:
+        with pytest.raises(ValueError, match="Cannot preserve exact Juju version"):
+            SpecFile(
+                version=2,
+                models=[ModelSpec(name="target", juju="3.6.1-beta1", applications={"app": AppSpec(charm="c")})],
+            )
+
+    @pytest.mark.parametrize("juju", ["3/", "/stable", "3/invalid", "3/stable/"])
+    def test_version_two_rejects_invalid_juju_channels(self, juju: str) -> None:
+        with pytest.raises(ValueError, match="valid Juju snap channel"):
             SpecFile(version=2, models=[ModelSpec(name="target", juju=juju, applications={"app": AppSpec(charm="c")})])
 
     @pytest.mark.parametrize(

@@ -4,7 +4,6 @@
 import logging
 import os
 from datetime import timedelta
-from functools import cache
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,6 +23,7 @@ class SnapChannel(BaseModel):
     name: str
     track: str
     risk: str
+    architecture: str | None = None
 
 
 class SnapChannelMapEntry(BaseModel):
@@ -72,7 +72,6 @@ class SnapstoreHttpClient:
         self.session.mount("https://", adapter)
         self.session.mount("http://", adapter)
 
-    @cache
     def snap_info(self, snap_name: str) -> SnapInfoResponse:
         self.logger.debug(f"Calling snap info for snap {snap_name}")
 
