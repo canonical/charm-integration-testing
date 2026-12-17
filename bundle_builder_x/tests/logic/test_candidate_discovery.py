@@ -281,10 +281,8 @@ def test_named_capabilities_keep_requirements_and_drop_unused_offers() -> None:
     assert "bundle: kubernetes" in bundle.export()
 
 
-def test_optional_k8s_is_selected_with_a_kubernetes_only_charm() -> None:
-    charm = make_charm("worker").model_copy(
-        update={"platforms": ["kubernetes"], "assumes": CharmAssumesEntry(feature="k8s-api")}
-    )
+def test_optional_k8s_is_selected_when_charm_requires_it() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
     spec = SpecFile(
         version=2,
         models=[

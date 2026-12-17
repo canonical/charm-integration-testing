@@ -4,10 +4,11 @@ Spec file reference
 The spec file is a YAML document that describes the models, applications, and
 integrations you want bundle builder X to solve. The builder reads this file,
 fetches charm metadata from Charmhub, and produces a bundle for each model.
-The Python ``Bundle.features`` set reports selected capabilities such as
-``k8s-api``, ``lxd-api``, ``o7k-api``, and ``s3-api``. An omitted feature was
-not selected, not forbidden. The builder checks declared assumptions and
-overrides; it cannot infer undeclared requirements from charm metadata.
+For version 2 inputs, the Python ``Bundle`` reports selected capabilities as
+``k8s``, ``lxd``, ``openstack``, and ``s3`` booleans. Legacy inputs report a
+``Bundle.features`` set instead. An unselected capability was not forbidden.
+The builder checks declared assumptions and overrides; it cannot infer
+undeclared requirements from charm metadata.
 Unknown or unsupported Juju assumptions are not offered and must be satisfied
 by another branch of the assumption expression for a build to succeed.
 
