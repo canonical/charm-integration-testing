@@ -71,6 +71,28 @@ DEFAULT_JUJU_CHANNEL = "3/stable"
 _ENDPOINT_ROLES: dict[EndpointType, Role] = {EndpointType.PROVIDES: "provider", EndpointType.REQUIRES: "requirer"}
 _OPPOSITE_ROLE: dict[Role, Role] = {"provider": "requirer", "requirer": "provider"}
 
+
+class _BundleCapabilitySelection(Protocol):
+    @property
+    def features(self) -> frozenset[str] | None: ...
+
+    @property
+    def k8s(self) -> bool | None: ...
+
+    @property
+    def lxd(self) -> bool | None: ...
+
+    @property
+    def openstack(self) -> bool | None: ...
+
+    @property
+    def s3(self) -> bool | None: ...
+
+
+class _ExportableBundle(Protocol):
+    def export(self) -> str: ...
+
+
 logger = logging.getLogger("test_suite.plan_only")
 
 
@@ -323,7 +345,7 @@ def _bundle_for(solution: Solution, role: str) -> Bundle:
     raise ValueError(f"Bundle builder returned no bundle for the {role} model.")
 
 
-def _deployment(bundle: Bundle) -> dict[str, object]:
+def _deployment(bundle: _ExportableBundle) -> dict[str, object]:
     documents = list(yaml.safe_load_all(bundle.export()))
     exported: object = documents[0] if len(documents) == 1 else documents
     return {"format": "juju-bundle", "bundle": exported}
@@ -372,7 +394,11 @@ def _resolve_endpoints(spec: RunSpec, target_charm: Charm, neighbor_charm: Charm
 
 
 def _capabilities(
-    bundle: Bundle, substrate: str, requested: Collection[str], offered: Collection[str], role: str
+    bundle: _BundleCapabilitySelection,
+    substrate: str,
+    requested: Collection[str],
+    offered: Collection[str],
+    role: str,
 ) -> list[str]:
     if bundle.features is not None:
         selected = set(bundle.features).intersection(CAPABILITIES)

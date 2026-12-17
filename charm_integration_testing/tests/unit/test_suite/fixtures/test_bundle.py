@@ -284,10 +284,14 @@ neighbor:
 
         def test_bundle(bundle_solution):
             target, neighbor = bundle_solution.models
-            assert {target_substrate!r} in target.features
-            assert "lxd-api" not in target.features
-            assert {neighbor_substrate!r} in neighbor.features
-            assert "lxd-api" not in neighbor.features
+            assert target.k8s == {("required" if target_substrate == "k8s-api" else None)!r}
+            assert target.openstack == {("required" if target_substrate == "o7k-api" else None)!r}
+            assert neighbor.k8s == {("required" if neighbor_substrate == "k8s-api" else None)!r}
+            assert neighbor.openstack == {("required" if neighbor_substrate == "o7k-api" else None)!r}
+            assert target.lxd is None
+            assert neighbor.lxd is None
+            assert target.s3 == "optional"
+            assert neighbor.s3 == "optional"
         """
     )
 

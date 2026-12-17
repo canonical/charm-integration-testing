@@ -4,6 +4,7 @@
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -35,6 +36,23 @@ _TEMPLATES = Path(__file__).parent / "plan_only_templates"
 _RUN_SPEC_TEMPLATE = (_TEMPLATES / "run_spec.yaml.template").read_text()
 _NEIGHBOR_TEMPLATE = (_TEMPLATES / "neighbor.yaml.template").read_text()
 _ENVIRONMENT_TEMPLATE = (_TEMPLATES / "environment.yaml.template").read_text()
+
+
+@dataclass(frozen=True)
+class _SelectedBundle:
+    features: frozenset[str] | None
+    k8s: bool | None
+    lxd: bool | None
+    openstack: bool | None
+    s3: bool | None
+
+
+@dataclass(frozen=True)
+class _ExportedBundle:
+    document: str
+
+    def export(self) -> str:
+        return self.document
 
 
 def _charm(name: str, channel: str, revision: int, endpoint: str, endpoint_type: EndpointType, interface: str) -> Any:
@@ -443,7 +461,7 @@ def test_solved_capability_is_locked_but_not_in_spec_properties(
 
 
 def test_selected_builder_capabilities_are_projected_to_locked_plan() -> None:
-    bundle = SimpleNamespace(
+    bundle = _SelectedBundle(
         features=None,
         k8s=True,
         lxd=False,
@@ -474,7 +492,7 @@ applications:
         endpoints:
           - database
 """
-    bundle = SimpleNamespace(export=lambda: bundle_text)
+    bundle = _ExportedBundle(bundle_text)
 
     assert plan_only._deployment(bundle) == {
         "format": "juju-bundle",
