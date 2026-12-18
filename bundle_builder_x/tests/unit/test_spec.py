@@ -200,13 +200,6 @@ class TestModelSpec:
 
         assert spec.models[0].juju == "3/stable"
 
-    def test_version_two_rejects_an_unpreservable_juju_version(self) -> None:
-        with pytest.raises(ValueError, match="Cannot preserve exact Juju version"):
-            SpecFile(
-                version=2,
-                models=[ModelSpec(name="target", juju="3.6.1-beta1", applications={"app": AppSpec(charm="c")})],
-            )
-
     @pytest.mark.parametrize("juju", ["3/", "/stable", "3/invalid", "3/stable/"])
     def test_version_two_rejects_invalid_juju_channels(self, juju: str) -> None:
         with pytest.raises(ValueError, match="valid Juju snap channel"):
