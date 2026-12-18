@@ -73,7 +73,6 @@ capabilities and returns selected booleans on each ``Bundle``. A selected
 ``k8s`` renders a Kubernetes bundle; otherwise it renders a machine bundle.
 ``juju`` accepts a concrete version or snap channel. Channels resolve for the
 model architecture once per build; the returned bundle records the version.
-Version 2 rejects suffixed versions until their exact value can be preserved.
 ``integration_mode`` defaults to ``automatic``; ``none`` builds only the listed
 applications and ignores endpoint requirements and endpoint-referencing charm
 constraints. It cannot be combined with explicit integrations.
