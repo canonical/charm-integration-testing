@@ -29,27 +29,43 @@ from bundle_builder_x import (
 )
 
 from ..scheduler.states import State
+from .run_spec.legacy import legacy_offered_features
+from .run_spec.locked import capabilities
+from .run_spec.plugin import AnyRunSpec
+from .run_spec.schema import NeighborAppSpec, TargetAppSpec
 
 
 class _CapabilityDecisions(TypedDict):
     k8s: Literal["required"] | None
-    lxd: Literal["optional"] | None
-    s3: Literal["optional"]
+    lxd: Literal["required", "optional"] | None
+    openstack: Literal["required"] | None
+    s3: Literal["required", "optional"]
 
 
-def _capability_decisions(platform: str) -> _CapabilityDecisions:
+def _capability_decisions(platform: str, role: TargetAppSpec | NeighborAppSpec | None) -> _CapabilityDecisions:
     if platform not in ("kubernetes", "machine"):
         raise ValueError(f"Unsupported platform: {platform}")
+    required = capabilities(role) if role is not None else frozenset()
+    explicit_substrate = required.intersection({"k8s-api", "lxd-api", "o7k-api"})
+    offered = set(required) | {"s3-api"}
+    if not explicit_substrate:
+        if platform == "kubernetes":
+            required = required | {"k8s-api"}
+            offered.add("k8s-api")
+        else:
+            offered.add("lxd-api")
     return {
-        "k8s": "required" if platform == "kubernetes" else None,
-        "lxd": "optional" if platform == "machine" else None,
-        "s3": "optional",
+        "k8s": "required" if "k8s-api" in required else None,
+        "lxd": (
+            "required"
+            if "lxd-api" in required
+            else "optional"
+            if "lxd-api" in offered and not explicit_substrate
+            else None
+        ),
+        "openstack": "required" if "o7k-api" in required else None,
+        "s3": "required" if "s3-api" in required else "optional",
     }
-
-
-def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
-    substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, "juju", "s3-api", f"arch={arch}", f"juju={juju_version}"})
 
 
 @pytest.fixture(scope="session")
@@ -98,6 +114,7 @@ def bundle_solution(
     neighbor_platform: str,
     neighbor_arch: str,
     is_cmr_test: bool,
+    run_spec: AnyRunSpec,
 ) -> Solution:
     """Synthesize the immutable test plan once, including all integration constraints."""
     target_app_spec = AppSpec(
@@ -117,7 +134,7 @@ def bundle_solution(
                     name=model,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    **_capability_decisions(target_platform),
+                    **_capability_decisions(target_platform, run_spec.target),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -144,7 +161,7 @@ def bundle_solution(
                     name=model,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    **_capability_decisions(target_platform),
+                    **_capability_decisions(target_platform, run_spec.target),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -162,7 +179,7 @@ def bundle_solution(
                     name=neighbor_model,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    **_capability_decisions(neighbor_platform),
+                    **_capability_decisions(neighbor_platform, run_spec.neighbor),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
                 ),
@@ -232,6 +249,7 @@ def target_resolved_charm(
     target_application: str,
     target_controller: str,
     model: str,
+    run_spec: AnyRunSpec,
 ) -> Charm | None:
     """Resolve the target, returning None when expected release constraints cannot be met."""
     try:
@@ -282,7 +300,7 @@ def target_resolved_charm(
             ubuntu_arch=arch,
             platform=platform,
             juju_version=BundleJujuVersion.parse(str(juju_cli_version)),
-            features=_legacy_offered_features(platform, arch, juju_cli_version),
+            features=legacy_offered_features(platform, arch, juju_cli_version, run_spec.target),
             charm_track=(channel.track or None) if channel is not None else None,
             charm_risk=(channel.risk or None) if channel is not None else None,
             charm_branch=(channel.branch or None) if channel is not None else None,

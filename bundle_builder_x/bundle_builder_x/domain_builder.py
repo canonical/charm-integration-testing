@@ -180,6 +180,7 @@ class DomainBuilder:
                 ref=model_ref,
                 applications=applications,
                 application_integrations=integration_constraints,
+                integration_mode=model_spec.integration_mode,
             )
         return domain
 

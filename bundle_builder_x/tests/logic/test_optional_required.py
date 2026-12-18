@@ -12,7 +12,7 @@ import pytest
 
 from bundle_builder_x.bundle_builder import BundleBuilder, UncompletableBundleError
 from bundle_builder_x.charm import CharmEndpoint, EndpointType
-from bundle_builder_x.spec import AppSpec, IntegrationSpec
+from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
 from .conftest import CharmhubClientStub, build_single_model, make_charm
 
@@ -70,6 +70,53 @@ class TestRequiredEndpoints:
                 builder,
                 applications={"app": AppSpec(charm="my-app")},
             )
+
+    def test_integration_mode_none_ignores_endpoint_constraints(self) -> None:
+        # GIVEN two requested applications with compatible endpoints
+        app = make_charm(
+            "my-app",
+            endpoints={"database": CharmEndpoint(type=EndpointType.REQUIRES, interface="pgsql", optional=True)},
+            constraint_strs=["bool(endpoint[database])"],
+        )
+        pg = make_charm(
+            "postgresql",
+            endpoints={"database": CharmEndpoint(type=EndpointType.PROVIDES, interface="pgsql", optional=False)},
+        )
+        builder = BundleBuilder(charmhub_client=CharmhubClientStub(app, pg))
+
+        # WHEN the model explicitly disallows integrations
+        solution = builder.build(
+            SpecFile(
+                models=[
+                    ModelSpec(
+                        name="default",
+                        applications={"app": AppSpec(charm="my-app"), "postgresql": AppSpec(charm="postgresql")},
+                        features=frozenset({"k8s-api"}),
+                        juju="3.6.4",
+                        integration_mode="none",
+                    )
+                ]
+            )
+        )
+
+        # THEN both apps are present and no relation is fabricated
+        bundle = solution.bundles[0]
+        assert set(bundle.applications) == {"app", "postgresql"}
+        assert bundle.integrations == set()
+
+    def test_integration_constraints_remain_active_by_default(self) -> None:
+        # GIVEN an application whose override requires an integration
+        app = make_charm(
+            "my-app",
+            endpoints={"database": CharmEndpoint(type=EndpointType.REQUIRES, interface="pgsql", optional=True)},
+            constraint_strs=["bool(endpoint[database])"],
+        )
+        builder = BundleBuilder(charmhub_client=CharmhubClientStub(app))
+
+        # WHEN integrations are enabled but no provider exists
+        # THEN the custom integration constraint remains unsatisfied
+        with pytest.raises(UncompletableBundleError):
+            build_single_model(builder, applications={"app": AppSpec(charm="my-app")})
 
     def test_optional_endpoint_not_expanded_when_no_provider(self) -> None:
         # GIVEN a charm with only optional endpoints
