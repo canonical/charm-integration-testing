@@ -2,9 +2,10 @@
 # Unsupported pending a safe Istio deployment and testing approach.
 # https://github.com/canonical/charm-integration-testing/issues/1219
 # https://github.com/canonical/istio-operators/issues/672
-platforms: [kubernetes]
+# Kubernetes assumption: canonical/istio-operators/charms/istio-pilot/metadata.yaml.
 overrides:
   - assumes: [unsupported-istio]
+    assumes_add: [k8s-api]
     provides:
       istio-pilot:
         features: [istio-pilot]

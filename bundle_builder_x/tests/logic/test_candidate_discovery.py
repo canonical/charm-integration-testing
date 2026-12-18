@@ -13,7 +13,55 @@ from bundle_builder_x.juju_version import JujuVersion
 from bundle_builder_x.snapstore import SnapstoreClient
 from bundle_builder_x.spec import AppSpec, IntegrationSpec, ModelSpec, SpecFile
 
-from .conftest import JUJU_VERSION, StrictChannelCatalog, build_single_model, make_charm
+from .conftest import JUJU_VERSION, CharmhubClientStub, StrictChannelCatalog, build_single_model, make_charm
+
+
+def test_incompatible_dependency_is_skipped_for_compatible_candidate() -> None:
+    class AssumptionCatalog(CharmhubClientStub):
+        def charm_from_store(
+            self,
+            charm_name: str,
+            ubuntu_arch: str,
+            juju_version: JujuVersion | None = None,
+            platform: str | None = None,
+            charm_track: str | None = None,
+            charm_risk: str | None = None,
+            charm_revision: int | None = None,
+            ubuntu_version: str | None = None,
+            charm_branch: str | None = None,
+            features: frozenset[str] | None = None,
+        ) -> Charm:
+            charm = super().charm_from_store(
+                charm_name,
+                ubuntu_arch,
+                juju_version,
+                platform,
+                charm_track,
+                charm_risk,
+                charm_revision,
+                ubuntu_version,
+                charm_branch,
+                features,
+            )
+            return self._ensure_compatibility(charm, juju_version, platform, features)
+
+    worker = make_charm(
+        "worker", endpoints={"storage": CharmEndpoint(type=EndpointType.REQUIRES, interface="s3", optional=False)}
+    )
+    incompatible = make_charm(
+        "incompatible", endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")}
+    ).model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
+    compatible = make_charm(
+        "compatible", endpoints={"storage": CharmEndpoint(type=EndpointType.PROVIDES, interface="s3")}
+    )
+
+    bundle = build_single_model(
+        BundleBuilder(AssumptionCatalog(worker, incompatible, compatible)),
+        {"worker": AppSpec(charm="worker")},
+        platform="machine",
+    )
+
+    assert {app.charm.name for app in bundle.applications.values()} == {"worker", "compatible"}
 
 
 class CapabilityCatalog(StrictChannelCatalog):
@@ -55,7 +103,7 @@ class MachineOnlyLookupCatalog(CapabilityCatalog):
         self,
         charm: Charm,
         juju_version: JujuVersion | None,
-        platform: str | None,
+        platform: str | None = None,
         features: frozenset[str] | None = None,
     ) -> Charm:
         if platform == "kubernetes":
@@ -247,10 +295,8 @@ def test_named_capabilities_keep_requirements_and_drop_unused_offers() -> None:
     assert "bundle: kubernetes" in bundle.export()
 
 
-def test_optional_k8s_is_selected_with_a_kubernetes_only_charm() -> None:
-    charm = make_charm("worker").model_copy(
-        update={"platforms": ["kubernetes"], "assumes": CharmAssumesEntry(feature="k8s-api")}
-    )
+def test_optional_k8s_is_selected_when_charm_requires_it() -> None:
+    charm = make_charm("worker").model_copy(update={"assumes": CharmAssumesEntry(feature="k8s-api")})
     spec = SpecFile(
         version=2,
         models=[

@@ -58,25 +58,6 @@ class UnexpectedStoreResponseError(Exception):
         super().__init__(detail)
 
 
-class PlatformMismatchError(CharmReleaseNotFoundException):
-    """A release supports different platforms from the requested model."""
-
-    def __init__(
-        self,
-        *,
-        request: ReleaseRequest,
-        requested_platform: str,
-        supported_platforms: tuple[str, ...],
-    ) -> None:
-        self.requested_platform = requested_platform
-        self.supported_platforms = tuple(sorted(supported_platforms))
-        super().__init__(
-            f"Charm {request.charm_name!r} supports platform(s) {list(self.supported_platforms)!r}, "
-            f"but platform {requested_platform!r} was requested",
-            request=request,
-        )
-
-
 class AssumesMismatchError(CharmReleaseNotFoundException):
     """A release's assumes expression is not satisfied by the target environment."""
 
@@ -185,8 +166,6 @@ def release_error_key(error: CharmReleaseNotFoundException) -> tuple[Any, ...]:
     )
     detail: tuple[Any, ...]
     match error:
-        case PlatformMismatchError():
-            detail = (error.requested_platform, error.supported_platforms)
         case AssumesMismatchError():
             detail = (error.unmet_requirements, error.available_features)
         case BaseMismatchError():
