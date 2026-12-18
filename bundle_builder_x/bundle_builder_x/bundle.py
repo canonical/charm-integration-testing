@@ -84,6 +84,8 @@ class CrossModelIntegration(BaseModel):
 
 
 class Bundle(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     model: str | None = None
     controller: str | None = None
     admin: str = "admin"
@@ -93,6 +95,11 @@ class Bundle(BaseModel):
     platform: str
     arch: str
     juju_version: JujuVersion
+    features: frozenset[str] | None = None
+    k8s: bool | None = None
+    lxd: bool | None = None
+    openstack: bool | None = None
+    s3: bool | None = None
 
     def export(self) -> str:
         # Validate platform is supported
@@ -100,7 +107,13 @@ class Bundle(BaseModel):
             raise ValueError(f"Unsupported platform: {self.platform}")
 
         # Determine the correct scale/unit key based on platform
-        scale_key = "scale" if self.platform == "kubernetes" else "num_units"
+        if self.k8s is not None:
+            kubernetes = self.k8s
+        elif self.features is not None:
+            kubernetes = "k8s-api" in self.features
+        else:
+            kubernetes = self.platform == "kubernetes"
+        scale_key = "scale" if kubernetes else "num_units"
 
         # Build offers grouped by (local_application, offer_name) -> list of endpoints
         offers_by_app: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -169,8 +182,8 @@ class Bundle(BaseModel):
             "applications": applications_dict,
             "relations": local_relations + cmr_relations,
         }
-        if self.platform == "kubernetes":
-            bundle_dict["bundle"] = self.platform
+        if kubernetes:
+            bundle_dict["bundle"] = "kubernetes"
 
         # Add saas section if there are consuming CMRs
         if saas_entries:

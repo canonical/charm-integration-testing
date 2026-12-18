@@ -7,8 +7,66 @@ from pathlib import Path
 import z3  # type: ignore[import-untyped]
 
 from .bundle import Application, ApplicationEndpoint, Bundle, CrossModelIntegration, Integration, Solution
-from .charm import EndpointType
+from .charm import _PLATFORM_FEATURES, ASSUMES_OPS, CharmAssumesEntry, EndpointType
 from .domain import Domain, DomainApplicationIntegration, DomainCharmIntegration, ModelRef
+from .juju_version import JujuVersion
+from .spec import CAPABILITY_FEATURES
+
+
+def _assumed_features(entry: CharmAssumesEntry) -> set[str]:
+    result = {entry.feature} if entry.feature is not None else set()
+    for child in (entry.all_of or frozenset()) | (entry.any_of or frozenset()):
+        result.update(_assumed_features(child))
+    return result
+
+
+def _required_capabilities(
+    applications: dict[str, Application],
+    features: frozenset[str],
+    juju_version: JujuVersion,
+    assumes: CharmAssumesEntry,
+    platform: str,
+    required_features: frozenset[str] = frozenset(),
+) -> set[str]:
+    fixed = set(required_features)
+    if platform == "kubernetes" and "k8s-api" in features:
+        fixed.add("k8s-api")
+    facts = {feature for feature in features if feature.startswith(("arch=", "juju="))} | {"juju"}
+    needed = _assumed_features(assumes)
+    for app in applications.values():
+        needed.update(_assumed_features(app.charm.assumes))
+    offered = sorted((features & needed) - facts - fixed)
+    variables = {name: z3.Bool(f"capability_{i}") for i, name in enumerate(offered)}
+
+    def constraint(entry: CharmAssumesEntry) -> z3.BoolRef:
+        terms = []
+        if entry.all_of is not None:
+            terms.append(z3.And(*(constraint(child) for child in entry.all_of)))
+        if entry.any_of is not None:
+            terms.append(z3.Or(*(constraint(child) for child in entry.any_of)))
+        if entry.op is not None and entry.required_version is not None:
+            terms.append(z3.BoolVal(ASSUMES_OPS[entry.op](juju_version, entry.required_version)))
+        if entry.feature is not None:
+            if entry.feature in facts or entry.feature in fixed:
+                terms.append(z3.BoolVal(True))
+            else:
+                terms.append(variables.get(entry.feature, z3.BoolVal(False)))
+        return z3.And(*terms)
+
+    optimizer = z3.Optimize()
+    optimizer.add(constraint(assumes))
+    for app in applications.values():
+        optimizer.add(constraint(app.charm.assumes))
+    optimizer.minimize(z3.Sum([z3.IntVal(0), *(z3.If(variable, 1, 0) for variable in variables.values())]))
+    for variable in variables.values():
+        optimizer.maximize(z3.If(variable, 1, 0))
+    result = optimizer.check()
+    if result == z3.unsat:
+        raise ValueError("Selected charms have unsatisfied model assumptions")
+    if result != z3.sat:
+        raise RuntimeError(f"Unable to select model capabilities: {optimizer.reason_unknown()}")
+    model = optimizer.model()
+    return fixed | {name for name, variable in variables.items() if z3.is_true(model.eval(variable))}
 
 
 def _active_charm_integration_for_app_int(
@@ -232,6 +290,12 @@ def _extract_single_model(
             )
         )
 
+    features = mc.features
+    if features is None:
+        features = _PLATFORM_FEATURES.get(mc.platform, frozenset({"juju"}))
+    selected = _required_capabilities(
+        applications, features, mc.juju_version, mc.assumes, mc.platform, mc.required_features
+    )
     bundle = Bundle(
         model=model_ref.key,
         controller=mc.ref.controller,
@@ -242,6 +306,11 @@ def _extract_single_model(
         platform=mc.platform,
         arch=mc.arch,
         juju_version=mc.juju_version,
+        features=None if mc.named_capabilities else frozenset(selected),
+        k8s=CAPABILITY_FEATURES["k8s"] in selected if mc.named_capabilities else None,
+        lxd=CAPABILITY_FEATURES["lxd"] in selected if mc.named_capabilities else None,
+        openstack=CAPABILITY_FEATURES["openstack"] in selected if mc.named_capabilities else None,
+        s3=CAPABILITY_FEATURES["s3"] in selected if mc.named_capabilities else None,
     )
 
     return bundle, charm_id_to_app_name

@@ -10,11 +10,13 @@ Structure
 
 .. code-block:: yaml
 
+   version: 2
    models:
      - name: my-model
-       platform: kubernetes       # or "machine"
        arch: amd64                # default: amd64
-       juju: 3/stable             # Juju snap channel
+       juju: 3.6.4                # concrete Juju version or snap channel
+       k8s: required              # available and retained
+       s3: optional               # available but removable
        controller: my-controller  # optional
        admin: admin               # optional
        applications:
@@ -53,6 +55,19 @@ Fields
 Model
 ~~~~~
 
+Version 2 accepts ``k8s``, ``lxd``, ``openstack``, and ``s3`` as named
+capability decisions. Each is ``required`` or ``optional``; omission means
+unavailable. The builder evaluates charm assumptions using the offered
+capabilities and returns selected booleans on each ``Bundle``. A selected
+``k8s`` renders a Kubernetes bundle; otherwise it renders a machine bundle.
+``juju`` accepts a concrete version or snap channel. Channels resolve for the
+model architecture once per build; the returned bundle records the version.
+
+Unversioned input retains the version 1 defaults below. Use ``version: 2``
+even when all capabilities are omitted: an unversioned spec can still default
+to Kubernetes. Version 2 rejects the legacy ``platform``, ``features``, and
+``assumes`` fields.
+
 .. list-table::
    :header-rows: 1
    :widths: 15 10 12 63
@@ -68,7 +83,7 @@ Model
    * - ``platform``
      - no
      - ``kubernetes``
-     - ``kubernetes`` or ``machine``.
+     - Legacy input used only when ``features`` is omitted.
    * - ``arch``
      - no
      - ``amd64``
@@ -76,14 +91,25 @@ Model
    * - ``juju``
      - no
      - ``3/stable``
-     - Juju snap channel for version resolution.
+     - Concrete Juju version or snap channel for version resolution.
    * - ``features``
      - no
      - --
-     - Offered features for this model, including exactly one of ``k8s-api``,
-       ``lxd-api``, or ``o7k-api``, one ``arch=<architecture>``, and one
-       concrete ``juju=<version>``. When provided, these replace ``platform``,
-       ``arch``, and ``juju`` for the build.
+     - Available presence-only features. ``k8s-api`` selects a Kubernetes
+       bundle; without it the bundle is for a machine model. An empty list
+       offers no API features. For compatibility, legacy lists may instead
+       include exactly one of ``k8s-api``, ``lxd-api``, or ``o7k-api``, plus
+       one ``arch=<architecture>`` and concrete ``juju=<version>``. These
+       legacy values override the corresponding explicit fields.
+   * - ``assumes``
+     - no
+     - ``[]``
+     - Model requirements evaluated alongside the selected charms' assumptions.
+       Entries can be feature names, Juju version comparisons, or nested
+       ``all-of`` and ``any-of`` lists. Versioned API features are not supported.
+       The selected features are returned on each built ``Bundle``; they are
+       not included in its Juju bundle export. Callers must also retain
+       explicit requests and provisioning prerequisites.
    * - ``controller``
      - no
      - --
@@ -186,6 +212,7 @@ Validation rules
 The spec is validated on load. The following rules are enforced:
 
 - At least one model must be defined.
+- Unknown model fields are rejected.
 - Every model must have a unique, non-empty name.
 - Every model must have at least one application.
 - Application names within a model must be unique (enforced by YAML map keys).
@@ -229,7 +256,7 @@ Minimal example
 
    models:
      - name: my-app
-       platform: kubernetes
+       features: [k8s-api]
        applications:
          pg:
            charm: postgresql-k8s

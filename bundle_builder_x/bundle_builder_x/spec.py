@@ -5,15 +5,31 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import cast
+from typing import Any, Literal, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from .charm import _MODEL_FEATURE_RE, parse_model_assumes
 from .juju_version import JujuVersion
 
 _SUBSTRATE_PLATFORMS = {"k8s-api": "kubernetes", "lxd-api": "machine", "o7k-api": "machine"}
+CAPABILITY_FEATURES = {
+    "k8s": "k8s-api",
+    "lxd": "lxd-api",
+    "openstack": "o7k-api",
+    "s3": "s3-api",
+}
 
 
 def _offer_name_from_url(url: str) -> str:
@@ -99,13 +115,18 @@ class IntegrationSpec(BaseModel):
 class ModelSpec(BaseModel):
     """Specification for a single Juju model."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = None
     arch: str = "amd64"
     platform: str = "kubernetes"
     juju: str = "3/stable"
     features: frozenset[str] | None = None
+    assumes: list[JsonValue] = Field(default_factory=list)
+    k8s: Literal["required", "optional"] | None = None
+    lxd: Literal["required", "optional"] | None = None
+    openstack: Literal["required", "optional"] | None = None
+    s3: Literal["required", "optional"] | None = None
     controller: str | None = None
     admin: str = "admin"
     applications: dict[str, AppSpec]
@@ -113,8 +134,16 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_features(self) -> ModelSpec:
+        parse_model_assumes(self.assumes)
         if self.features is None:
             return self
+        valued = {feature for feature in self.features if "=" in feature}
+        if any(not _MODEL_FEATURE_RE.fullmatch(feature) for feature in self.features - valued):
+            raise ValueError("features must be non-empty capability names")
+        if not valued:
+            return self
+        if any(not feature.startswith(("arch=", "juju=")) for feature in valued):
+            raise ValueError("versioned capabilities are not supported")
         substrates = self.features.intersection(_SUBSTRATE_PLATFORMS)
         if len(substrates) != 1:
             raise ValueError("features must contain exactly one substrate")
@@ -130,17 +159,17 @@ class ModelSpec(BaseModel):
     def effective_platform(self) -> str:
         if self.features is None:
             return self.platform
-        return _SUBSTRATE_PLATFORMS[next(iter(self.features.intersection(_SUBSTRATE_PLATFORMS)))]
+        return "kubernetes" if "k8s-api" in self.features else "machine"
 
     @property
     def effective_arch(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("arch=") for feature in self.features):
             return self.arch
         return next(feature.removeprefix("arch=") for feature in self.features if feature.startswith("arch="))
 
     @property
     def effective_juju(self) -> str:
-        if self.features is None:
+        if self.features is None or not any(feature.startswith("juju=") for feature in self.features):
             return self.juju
         return next(feature.removeprefix("juju=") for feature in self.features if feature.startswith("juju="))
 
@@ -162,7 +191,17 @@ class SpecFile(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    version: Literal[1, 2] = 1
     models: list[ModelSpec]
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.version == 2:
+            for model in data.get("models", []):
+                for field in ("platform", "features", "assumes"):
+                    model.pop(field, None)
+        return data
 
     @property
     def models_by_name(self) -> dict[str, ModelSpec]:
@@ -199,6 +238,17 @@ class SpecFile(BaseModel):
         # Validate names are present and unique within each controller
         seen_keys: set[str] = set()
         for i, model_spec in enumerate(self.models):
+            capabilities = (model_spec.k8s, model_spec.lxd, model_spec.openstack, model_spec.s3)
+            if self.version == 1 and any(value is not None for value in capabilities):
+                raise ValueError("Named capabilities require spec version 2")
+            if self.version == 2:
+                if "platform" in model_spec.model_fields_set or model_spec.features is not None or model_spec.assumes:
+                    raise ValueError("Version 2 does not support platform, features, or assumes")
+                if "/" in model_spec.juju:
+                    if not re.fullmatch(r"[^/\s]+/(?:stable|candidate|beta|edge)(?:/[^/\s]+)?", model_spec.juju):
+                        raise ValueError("Version 2 requires a valid Juju snap channel")
+                else:
+                    JujuVersion.parse_concrete(model_spec.juju)
             if model_spec.name is None:
                 raise ValueError(f"Model at index {i} is missing a 'name' field")
             key = model_spec.key

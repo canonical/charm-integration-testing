@@ -24,6 +24,20 @@ class BundleDiagnostic(ABC):
 
 
 @dataclass(frozen=True)
+class ModelAssumesMismatchDiagnostic(BundleDiagnostic):
+    model: str
+    requirements: tuple[str, ...]
+
+    @property
+    def description(self) -> str:
+        return f"Model {self.model!r} has unsatisfied assumptions: {', '.join(self.requirements)}"
+
+    @property
+    def identity(self) -> tuple[Any, ...]:
+        return (self.model, self.requirements)
+
+
+@dataclass(frozen=True)
 class DiagnosticEndpoint:
     """Charm/application endpoint context without solver-internal identifiers."""
 
@@ -228,6 +242,7 @@ def canonicalize_diagnostics(
     kind's own structured identity.
     """
     diagnostic_order: tuple[type[BundleDiagnostic], ...] = (
+        ModelAssumesMismatchDiagnostic,
         UnfulfilledEndpointDiagnostic,
         FeatureMismatchDiagnostic,
         PeerChannelMismatchDiagnostic,

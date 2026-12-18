@@ -9,6 +9,7 @@ from typing import Any
 from requests import HTTPError
 
 from .charm import (
+    _PLATFORM_FEATURES,
     ASSUMES_OPS,
     JUJU_INFO_INTERFACE,
     Charm,
@@ -54,11 +55,6 @@ from .timing import NullTimeline, Timeline
 _ASSUMES_JUJU_RE = re.compile(
     rf"^juju\s*({'|'.join(re.escape(op) for op in sorted(ASSUMES_OPS, key=len, reverse=True))})\s*(\S+)$"
 )
-
-_PLATFORM_FEATURES: dict[str, frozenset[str]] = {
-    "kubernetes": frozenset(["juju", "k8s-api"]),
-    "machine": frozenset(["juju"]),
-}
 
 
 class CharmhubClient:

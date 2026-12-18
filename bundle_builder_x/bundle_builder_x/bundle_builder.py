@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import product
 from pathlib import Path
 from typing import cast
 
@@ -30,6 +31,7 @@ from .bundle_diagnostics import (
     BundleDiagnostic,
     DiagnosticEndpoint,
     FeatureMismatchDiagnostic,
+    ModelAssumesMismatchDiagnostic,
     PeerChannelMismatchDiagnostic,
     SubordinateBaseMismatchDiagnostic,
     UnfulfilledEndpointDiagnostic,
@@ -38,7 +40,7 @@ from .bundle_diagnostics import (
     canonicalize_diagnostics,
 )
 from .candidate_discovery import CandidateDiscovery, DependencyAlternative, ReleaseRequirements
-from .charm import Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
+from .charm import _PLATFORM_FEATURES, Charm, CharmChannel, CharmEndpoint, EndpointScope, EndpointType
 from .charmhub import CharmhubClient
 from .constraints import add_constraints
 from .domain import (
@@ -51,6 +53,7 @@ from .domain import (
 )
 from .domain_builder import DomainBuilder
 from .extract import extract_solution
+from .juju_version import JujuVersion
 from .local_charm import LocalBaseNotFoundError
 from .release_errors import CharmReleaseNotFoundException
 from .snapstore import SnapstoreClient
@@ -132,7 +135,46 @@ class BundleBuilder:
 
     def build(self, spec: SpecFile) -> Solution:
         """Build bundles for all models defined in a spec simultaneously."""
-        domain = self._domain_builder.build(spec)
+        if spec.version == 2:
+            versions: dict[tuple[str, str], str] = {}
+            models = []
+            for model in spec.models:
+                juju = model.effective_juju
+                if "/" in juju:
+                    key = (juju, model.effective_arch)
+                    if key not in versions:
+                        versions[key] = self.snapstore_client.resolve_snap_version("juju", *key)
+                        JujuVersion.parse_concrete(versions[key])
+                    model = model.model_copy(update={"juju": versions[key]})
+                models.append(model)
+            spec = spec.model_copy(update={"models": models})
+        if spec.version == 1:
+            return self._build(spec, frozenset())
+        required = frozenset(model.key for model in spec.models if model.k8s == "required")
+        optional = [model.key for model in spec.models if model.k8s == "optional"]
+        failure: UnsatisfiableBundleError | None = None
+        for choices in product((False, True), repeat=len(optional)):
+            selected = required | frozenset(name for name, enabled in zip(optional, choices) if enabled)
+            try:
+                return self._build(spec, selected)
+            except UnsatisfiableBundleError as exc:
+                failure = exc
+        if failure is not None:
+            raise failure
+        raise RuntimeError("No model capability configurations were evaluated")
+
+    def _build(self, spec: SpecFile, selected_k8s: frozenset[str]) -> Solution:
+        domain = self._domain_builder.build(spec, selected_k8s=selected_k8s)
+        diagnostics = []
+        for ref, model in domain.models.items():
+            available = model.features
+            if available is None:
+                available = _PLATFORM_FEATURES.get(model.platform, frozenset({"juju"}))
+            failures = model.assumes.unsatisfied_requirements(model.juju_version, available)
+            if failures:
+                diagnostics.append(ModelAssumesMismatchDiagnostic(model=ref.key, requirements=failures))
+        if diagnostics:
+            raise UnsatisfiableBundleError(diagnostics)
         self._discovery = CandidateDiscovery(self.charmhub_client)
         self._variant_roots = {}
         z3_model = self._solve(domain)

@@ -159,6 +159,70 @@ class TestIntegrationSpec:
 
 class TestModelSpec:
     @pytest.mark.parametrize(
+        "services",
+        [
+            {},
+            {"features": frozenset({"k8s-api", "arch=arm64", "juju=3.6.4"})},
+            {"features": frozenset({"k8s-api", "s3-api"}), "assumes": ["s3-api"]},
+        ],
+    )
+    def test_service_inputs_round_trip(self, services: dict[str, object]) -> None:
+        spec = ModelSpec.model_validate({"applications": {"app": {"charm": "app"}}, **services})
+
+        assert ModelSpec.model_validate(spec.model_dump()) == spec
+
+    def test_unknown_service_property_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Extra inputs are not permitted"):
+            ModelSpec.model_validate({"applications": {}, "k8s-api": True})
+
+    def test_version_two_round_trips_without_legacy_inputs(self) -> None:
+        spec = SpecFile(
+            version=2,
+            models=[ModelSpec(name="target", juju="3.6.4", k8s="required", applications={"app": AppSpec(charm="c")})],
+        )
+
+        assert SpecFile.model_validate(spec.model_dump()) == spec
+        assert "platform" not in spec.model_dump()["models"][0]
+
+    def test_named_capabilities_require_version_two(self) -> None:
+        with pytest.raises(ValueError, match="require spec version 2"):
+            SpecFile(models=[ModelSpec(name="target", k8s="required", applications={"app": AppSpec(charm="c")})])
+
+    @pytest.mark.parametrize("juju", ["3", "3.6"])
+    def test_version_two_requires_a_concrete_juju_version(self, juju: str) -> None:
+        with pytest.raises(ValueError, match="concrete Juju version"):
+            SpecFile(version=2, models=[ModelSpec(name="target", juju=juju, applications={"app": AppSpec(charm="c")})])
+
+    def test_version_two_accepts_a_juju_channel(self) -> None:
+        spec = SpecFile(
+            version=2, models=[ModelSpec(name="target", juju="3/stable", applications={"app": AppSpec(charm="c")})]
+        )
+
+        assert spec.models[0].juju == "3/stable"
+
+    @pytest.mark.parametrize("juju", ["3/", "/stable", "3/invalid", "3/stable/"])
+    def test_version_two_rejects_invalid_juju_channels(self, juju: str) -> None:
+        with pytest.raises(ValueError, match="valid Juju snap channel"):
+            SpecFile(version=2, models=[ModelSpec(name="target", juju=juju, applications={"app": AppSpec(charm="c")})])
+
+    @pytest.mark.parametrize(
+        "legacy",
+        [
+            {"platform": "kubernetes"},
+            {"features": ["s3-api"]},
+            {"assumes": ["s3-api"]},
+        ],
+    )
+    def test_version_two_rejects_legacy_inputs(self, legacy: dict[str, object]) -> None:
+        with pytest.raises(ValueError, match="does not support"):
+            SpecFile.model_validate(
+                {
+                    "version": 2,
+                    "models": [{"name": "target", "juju": "3.6.4", "applications": {"a": {"charm": "a"}}, **legacy}],
+                }
+            )
+
+    @pytest.mark.parametrize(
         "features",
         [
             {"arch=amd64", "juju=3.6.4"},
@@ -166,11 +230,18 @@ class TestModelSpec:
             {"k8s-api", "juju=3.6.4"},
             {"k8s-api", "arch=amd64", "juju=3/stable"},
             {"k8s-api", "arch=amd64", "juju=3.6.4", "juju=4.0.0"},
+            {"k8s-api=1.31"},
+            {"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api "},
         ],
     )
     def test_invalid_features(self, features: set[str]) -> None:
         with pytest.raises(ValueError):
             ModelSpec(applications={"app": AppSpec(charm="c")}, features=frozenset(features))
+
+    @pytest.mark.parametrize("assumes", [["k8s-api >= 1.31"], [{"any-of": []}], [True], [{"unknown": ["s3-api"]}]])
+    def test_invalid_assumptions(self, assumes: list[object]) -> None:
+        with pytest.raises(ValueError):
+            ModelSpec.model_validate({"applications": {}, "assumes": assumes})
 
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
