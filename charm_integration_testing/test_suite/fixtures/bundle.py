@@ -3,6 +3,7 @@
 
 import hashlib
 from pathlib import Path
+from typing import Literal, TypedDict
 
 import pytest
 import yaml
@@ -30,10 +31,25 @@ from bundle_builder_x import (
 from ..scheduler.states import State
 
 
+class _CapabilityDecisions(TypedDict):
+    k8s: Literal["required"] | None
+    lxd: Literal["optional"] | None
+    s3: Literal["optional"]
+
+
+def _capability_decisions(platform: str) -> _CapabilityDecisions:
+    if platform not in ("kubernetes", "machine"):
+        raise ValueError(f"Unsupported platform: {platform}")
+    return {
+        "k8s": "required" if platform == "kubernetes" else None,
+        "lxd": "optional" if platform == "machine" else None,
+        "s3": "optional",
+    }
+
+
 def _legacy_offered_features(platform: str, arch: str, juju_version: JujuVersion) -> frozenset[str]:
-    # Explicit offered features will replace this adapter in #1431.
     substrate = {"kubernetes": "k8s-api", "machine": "lxd-api"}[platform]
-    return frozenset({substrate, f"arch={arch}", f"juju={juju_version}", "juju", "s3-api"})
+    return frozenset({substrate, "juju", "s3-api", f"arch={arch}", f"juju={juju_version}"})
 
 
 @pytest.fixture(scope="session")
@@ -95,13 +111,13 @@ def bundle_solution(
     neighbor_app_spec = AppSpec(charm=neighbor_charm)
     if not is_cmr_test:
         spec = SpecFile(
+            version=2,
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    **_capability_decisions(target_platform),
                     controller=target_controller,
                     applications={
                         target_application: target_app_spec,
@@ -116,19 +132,19 @@ def bundle_solution(
                         ),
                     ],
                 ),
-            ]
+            ],
         )
     else:
         assert neighbor_controller is not None
         assert neighbor_model is not None
         spec = SpecFile(
+            version=2,
             models=[
                 ModelSpec(
                     name=model,
-                    platform=target_platform,
                     arch=target_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(target_platform, target_arch, juju_cli_version),
+                    **_capability_decisions(target_platform),
                     controller=target_controller,
                     applications={target_application: target_app_spec},
                     integrations=[
@@ -144,14 +160,13 @@ def bundle_solution(
                 ),
                 ModelSpec(
                     name=neighbor_model,
-                    platform=neighbor_platform,
                     arch=neighbor_arch,
                     juju=str(juju_cli_version),
-                    features=_legacy_offered_features(neighbor_platform, neighbor_arch, juju_cli_version),
+                    **_capability_decisions(neighbor_platform),
                     controller=neighbor_controller,
                     applications={neighbor_application: neighbor_app_spec},
                 ),
-            ]
+            ],
         )
     return bundle_builder.build(spec)
 

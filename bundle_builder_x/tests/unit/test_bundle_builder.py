@@ -192,18 +192,23 @@ def test_version_two_resolves_channel_per_build_for_model_architecture() -> None
 def test_build_uses_each_models_features() -> None:
     client = _FakeCharmhubClient(charm_responses=_make_charm("app", {}))
     spec = SpecFile(
+        version=2,
         models=[
             ModelSpec(
                 name="target",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api"}),
+                k8s="required",
+                s3="optional",
+                juju="3.6.4",
             ),
             ModelSpec(
                 name="neighbor",
                 applications={"app": AppSpec(charm="app")},
-                features=frozenset({"o7k-api", "arch=arm64", "juju=4.0.0"}),
+                openstack="optional",
+                arch="arm64",
+                juju="4.0.0",
             ),
-        ]
+        ],
     )
 
     solution = BundleBuilder(client).build(spec)
@@ -212,11 +217,12 @@ def test_build_uses_each_models_features() -> None:
         "target": "kubernetes",
         "neighbor": "machine",
     }
-    assert {call["features"] for call in client.charm_from_store_calls} == {
-        frozenset({"k8s-api", "arch=amd64", "juju=3.6.4", "s3-api", "juju"}),
-        frozenset({"o7k-api", "arch=arm64", "juju=4.0.0", "juju"}),
+    assert {
+        (call["ubuntu_arch"], call["juju_version"], call["features"]) for call in client.charm_from_store_calls
+    } == {
+        ("amd64", JujuVersion.parse("3.6.4"), frozenset({"k8s-api", "s3-api", "juju"})),
+        ("arm64", JujuVersion.parse("4.0.0"), frozenset({"o7k-api", "juju"})),
     }
-    assert {call["ubuntu_arch"] for call in client.charm_from_store_calls} == {"amd64", "arm64"}
 
 
 def _domain_with_base_mismatch() -> Domain:
