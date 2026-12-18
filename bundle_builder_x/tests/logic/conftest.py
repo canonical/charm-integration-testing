@@ -188,7 +188,7 @@ def build_single_model(
                 name="default",
                 applications=applications,
                 integrations=integrations or [],
-                platform=platform,
+                features=frozenset({"k8s-api" if platform == "kubernetes" else "lxd-api"}),
                 juju=JUJU_VERSION,
             )
         ]

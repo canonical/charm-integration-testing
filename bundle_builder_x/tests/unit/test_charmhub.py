@@ -643,7 +643,7 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
+                        features=frozenset({"lxd-api"}),
                         juju="3.6.0",
                         applications={"neighbor": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
@@ -771,7 +771,7 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
+                        features=frozenset({"lxd-api"}),
                         juju="3.6.0",  # explicit version avoids a live Snapstore lookup
                         applications={"aodh": AppSpec(charm="aodh", base="22.04", channel="latest/stable")},
                     )
@@ -1131,7 +1131,7 @@ class TestCharmhubClient:
                 models=[
                     ModelSpec(
                         name="m",
-                        platform="machine",
+                        features=frozenset({"lxd-api"}),
                         juju="3.6.0",
                         applications={"ceph-mon": AppSpec(charm="ceph-mon", channel="latest")},
                     )

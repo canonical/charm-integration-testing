@@ -23,9 +23,11 @@ one. See :doc:`/reference/spec-file` for the full format. A minimal example:
 
 .. code-block:: yaml
 
+   version: 2
    models:
      - name: my-app
-       platform: kubernetes
+       juju: '3.6.30'
+       k8s: required
        applications:
          db:
            charm: postgresql-k8s
@@ -128,9 +130,10 @@ match the name in its ``metadata.yaml``:
 
 .. code-block:: yaml
 
+   version: 2
    models:
      - name: local-test
-       platform: kubernetes
+       k8s: required
        arch: amd64
        juju: '3.6.30'
        applications:

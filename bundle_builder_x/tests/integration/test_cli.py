@@ -15,13 +15,15 @@ def test_cli_writes_bundle_output(tmp_path: Path) -> None:
     spec_file.write_text(
         yaml.dump(
             {
+                "version": 2,
                 "models": [
                     {
                         "name": "test-model",
-                        "platform": "kubernetes",
+                        "juju": "3.6.4",
+                        "k8s": "required",
                         "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                     }
-                ]
+                ],
             }
         )
     )
@@ -59,13 +61,15 @@ def test_cli_writes_mermaid_output(tmp_path: Path) -> None:
     spec_file.write_text(
         yaml.dump(
             {
+                "version": 2,
                 "models": [
                     {
                         "name": "test-model",
-                        "platform": "kubernetes",
+                        "juju": "3.6.4",
+                        "k8s": "required",
                         "applications": {"pg": {"charm": "postgresql-k8s", "channel": "14/stable"}},
                     }
-                ]
+                ],
             }
         )
     )

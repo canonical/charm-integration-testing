@@ -243,6 +243,14 @@ class TestModelSpec:
         with pytest.raises(ValueError):
             ModelSpec.model_validate({"applications": {}, "assumes": assumes})
 
+    @pytest.mark.parametrize(
+        ("features", "platform"),
+        [([], "machine"), (["lxd-api", "k8s-api", "s3-api"], "kubernetes")],
+    )
+    def test_features_select_rendering_without_exclusivity(self, features: list[str], platform: str) -> None:
+        spec = ModelSpec.model_validate({"applications": {}, "features": features})
+        assert spec.effective_platform == platform
+
     def test_defaults(self) -> None:
         # GIVEN a model spec with only applications
         spec = ModelSpec(applications={"my-app": AppSpec(charm="my-charm")})
@@ -392,7 +400,7 @@ class TestSpecFile:
                 ModelSpec(
                     name="model-b",
                     controller="lxd",
-                    platform="machine",
+                    features=frozenset({"lxd-api"}),
                     applications={"postgresql": AppSpec(charm="postgresql")},
                     integrations=[
                         IntegrationSpec(
@@ -672,7 +680,7 @@ class TestClassifyIntegrations:
         )
         model_b = ModelSpec(
             controller="lxd",
-            platform="machine",
+            features=frozenset({"lxd-api"}),
             applications={"postgresql": AppSpec(charm="postgresql")},
         )
         all_models = {"model-a": model_a, "model-b": model_b}

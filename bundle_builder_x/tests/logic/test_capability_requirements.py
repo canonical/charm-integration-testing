@@ -264,7 +264,7 @@ class TestFeatureCoherenceCrossModelConsistency:
                     ModelSpec(
                         name="target",
                         controller="k8s",
-                        platform="kubernetes",
+                        features=frozenset({"k8s-api"}),
                         juju=JUJU_VERSION,
                         applications={"requirer": AppSpec(charm="requirer-app")},
                         integrations=[
@@ -282,7 +282,7 @@ class TestFeatureCoherenceCrossModelConsistency:
                     ModelSpec(
                         name="neighbor",
                         controller="k8s",
-                        platform="kubernetes",
+                        features=frozenset({"k8s-api"}),
                         juju=JUJU_VERSION,
                         applications={"provider": AppSpec(charm="provider-app")},
                     ),
