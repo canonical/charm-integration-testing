@@ -175,9 +175,17 @@ def test_version_two_resolves_channel_per_build_for_model_architecture() -> None
     assert str(second.bundles[0].juju_version) == "3.6.22"
     assert snapstore.calls == [("juju", "3/stable", "arm64"), ("juju", "3/stable", "arm64")]
 
+    snapstore.version = "3.6.22-beta1"
+    prerelease = builder.build(spec).bundles[0]
+    assert str(prerelease.juju_version) == "3.6.22-beta1"
+    assert str(type(prerelease).model_validate_json(prerelease.model_dump_json()).juju_version) == "3.6.22-beta1"
+
     snapstore.version = "3.6"
     with pytest.raises(ValueError, match="concrete Juju version"):
         builder.build(spec)
+
+    explicit = spec.model_copy(update={"models": [spec.models[0].model_copy(update={"juju": "3.6.22-beta1"})]})
+    assert str(builder.build(explicit).bundles[0].juju_version) == "3.6.22-beta1"
 
 
 def test_build_uses_each_models_features() -> None:
