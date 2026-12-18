@@ -30,7 +30,7 @@ class _Snapstore(SnapstoreClient):
 
     def resolve_snap_version(self, snap: str, channel: str, architecture: str | None = None) -> str:
         self.calls.append((snap, channel, architecture))
-        return "3.6.4" if channel == "3/stable" else "4.1.0"
+        return "3.6.4-beta1" if channel == "3/stable" else "4.1.0+c7c73d7"
 
 
 class _Catalog(CharmhubClient):
@@ -153,10 +153,10 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
     assert (result.provisioning.target.lxd is not None) == (not cross_model)
     assert result.provisioning.target.openstack is None
     assert result.provisioning.target.juju is not None
-    assert result.provisioning.target.juju.version == "3.6.4"
+    assert result.provisioning.target.juju.version == "3.6.4-beta1"
     assert result.provisioning.target.juju.model_config_values == {"logging-config": "INFO"}
     selected_recipe = result.provisioning.model_dump(mode="json", by_alias=True, exclude_none=True)
-    assert selected_recipe["target"]["juju"]["version"] == "3.6.4"
+    assert selected_recipe["target"]["juju"]["version"] == "3.6.4-beta1"
     assert offered.target.openstack is not None
     assert result.plan.target.endpoint == "database"
     assert result.plan.neighbor is not None
@@ -171,8 +171,8 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
         assert result.builder_spec.models[1].lxd == "required"
         assert result.provisioning.neighbor is not None
         assert result.provisioning.neighbor.juju is not None
-        assert result.provisioning.neighbor.juju.version == "4.1.0"
-        assert selected_recipe["neighbor"]["juju"]["version"] == "4.1.0"
+        assert result.provisioning.neighbor.juju.version == "4.1.0+c7c73d7"
+        assert selected_recipe["neighbor"]["juju"]["version"] == "4.1.0+c7c73d7"
         assert ("juju", "3/stable", "amd64") in snapstore.calls
         assert ("juju", "4/stable", "arm64") in snapstore.calls
         assert result.provisioning.neighbor.lxd is not None

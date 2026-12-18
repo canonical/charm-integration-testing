@@ -84,7 +84,9 @@ class _Solver:
                     cross_model_integrations=cross_model_integrations,
                     platform="kubernetes" if k8s else "machine",
                     arch=model.arch,
-                    juju_version=JujuVersion.parse("3.6.4" if "/" in model.juju else model.juju),
+                    juju_version=(
+                        JujuVersion.parse("3.6.4") if "/" in model.juju else JujuVersion.parse_concrete(model.juju)
+                    ),
                     k8s=k8s,
                     lxd=selected("lxd"),
                     openstack=selected("openstack"),
@@ -225,14 +227,14 @@ def test_compose_rejects_a_mismatched_explicit_juju_version() -> None:
         )
 
 
-def test_compose_uses_and_records_an_explicit_juju_version() -> None:
-    spec = Spec.model_validate({"target": {"charm": "application", "juju": "3.6.4"}})
+def test_compose_uses_and_records_an_explicit_juju_version_without_normalizing_suffix() -> None:
+    spec = Spec.model_validate({"target": {"charm": "application", "juju": "3.6.4-beta1"}})
 
     result = compose(spec, _provisioning(), _Solver())
 
-    assert result.builder_spec.models[0].juju == "3.6.4"
+    assert result.builder_spec.models[0].juju == "3.6.4-beta1"
     assert result.provisioning.target.juju is not None
-    assert result.provisioning.target.juju.version == "3.6.4"
+    assert result.provisioning.target.juju.version == "3.6.4-beta1"
 
 
 def test_compose_retains_an_offered_optional_capability_selected_by_builder() -> None:
