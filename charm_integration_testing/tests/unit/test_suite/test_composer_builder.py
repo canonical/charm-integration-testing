@@ -19,7 +19,18 @@ from bundle_builder_x import (
     JujuVersion,
 )
 from bundle_builder_x.charm import CharmAssumesEntry
+from bundle_builder_x.snapstore import SnapstoreClient
 from environment_provisioner.models import Provisioning
+
+
+class _Snapstore(SnapstoreClient):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[tuple[str, str, str | None]] = []
+
+    def resolve_snap_version(self, snap: str, channel: str, architecture: str | None = None) -> str:
+        self.calls.append((snap, channel, architecture))
+        return "3.6.4" if channel == "3/stable" else "4.1.0"
 
 
 class _Catalog(CharmhubClient):
@@ -102,8 +113,13 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
                 "charm": "database",
                 "requires": ["k8s"],
                 "endpoint": None if cross_model else "database",
+                "juju": "3/stable",
             },
-            "neighbor": {"charm": "client", "requires": ["lxd"]},
+            "neighbor": {
+                "charm": "client",
+                "requires": ["lxd"],
+                "juju": "4/stable" if cross_model else "3/stable",
+            },
         }
     )
     recipe = {
@@ -124,12 +140,8 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
     )
 
     # WHEN the composer drives discovery, endpoint inference and the final real solve
-    result = compose(
-        spec,
-        offered,
-        BundleBuilder(catalog),
-        juju_versions={"target": "3.6.4", "neighbor": "3.6.4"},
-    )
+    snapstore = _Snapstore()
+    result = compose(spec, offered, BundleBuilder(catalog, snapstore))
 
     # THEN named decisions reach the solver and optional S3 survives its optimization
     target_model = result.builder_spec.models[0]
@@ -140,7 +152,11 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
     assert result.provisioning.target.s3 == offered.target.s3
     assert (result.provisioning.target.lxd is not None) == (not cross_model)
     assert result.provisioning.target.openstack is None
-    assert result.provisioning.target.juju == offered.target.juju
+    assert result.provisioning.target.juju is not None
+    assert result.provisioning.target.juju.version == "3.6.4"
+    assert result.provisioning.target.juju.model_config_values == {"logging-config": "INFO"}
+    selected_recipe = result.provisioning.model_dump(mode="json", by_alias=True, exclude_none=True)
+    assert selected_recipe["target"]["juju"]["version"] == "3.6.4"
     assert offered.target.openstack is not None
     assert result.plan.target.endpoint == "database"
     assert result.plan.neighbor is not None
@@ -154,6 +170,11 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
         assert result.builder_spec.models[1].k8s is None
         assert result.builder_spec.models[1].lxd == "required"
         assert result.provisioning.neighbor is not None
+        assert result.provisioning.neighbor.juju is not None
+        assert result.provisioning.neighbor.juju.version == "4.1.0"
+        assert selected_recipe["neighbor"]["juju"]["version"] == "4.1.0"
+        assert ("juju", "3/stable", "amd64") in snapstore.calls
+        assert ("juju", "4/stable", "arm64") in snapstore.calls
         assert result.provisioning.neighbor.lxd is not None
         assert result.provisioning.neighbor.k8s is result.provisioning.neighbor.s3 is None
         assert result.provisioning.neighbor.openstack is None
@@ -173,8 +194,7 @@ def test_compose_with_real_builder_selects_capabilities_endpoints_and_recipes(to
     restored = compose(
         selected_spec,
         offered,
-        BundleBuilder(catalog),
-        juju_versions={"target": "3.6.4", "neighbor": "3.6.4"},
+        BundleBuilder(catalog, _Snapstore()),
         selected_bundles=result.plan.bundles,
     )
     assert restored.plan == result.plan

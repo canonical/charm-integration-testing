@@ -84,7 +84,7 @@ class _Solver:
                     cross_model_integrations=cross_model_integrations,
                     platform="kubernetes" if k8s else "machine",
                     arch=model.arch,
-                    juju_version=JujuVersion.parse(model.juju),
+                    juju_version=JujuVersion.parse("3.6.4" if "/" in model.juju else model.juju),
                     k8s=k8s,
                     lxd=selected("lxd"),
                     openstack=selected("openstack"),
@@ -121,7 +121,12 @@ def test_compose_uses_shared_model_requirements_and_selected_capabilities() -> N
         {
             "topology": "single-model",
             "tests": ["test_deploy"],
-            "target": {"charm": "application", "requires": ["k8s"], "downgrade_revision": 9},
+            "target": {
+                "charm": "application",
+                "requires": ["k8s"],
+                "downgrade_revision": 9,
+                "juju": "3/stable",
+            },
             "neighbor": {"charm": "database", "requires": ["openstack"], "downgrade_revision": 8},
         }
     )
@@ -131,13 +136,13 @@ def test_compose_uses_shared_model_requirements_and_selected_capabilities() -> N
         spec,
         _provisioning(),
         solver,
-        juju_versions={"target": "3.6.4"},
         prerequisites={"target": ["s3"]},
     )
 
     assert solver.spec is not None
     model = solver.spec.models[0]
     assert model.k8s == "required"
+    assert model.juju == "3/stable"
     assert model.lxd == "optional"
     assert model.openstack == "required"
     assert model.s3 == "required"
@@ -152,6 +157,8 @@ def test_compose_uses_shared_model_requirements_and_selected_capabilities() -> N
     assert result.provisioning.target.lxd is None
     assert result.provisioning.target.openstack is not None
     assert result.provisioning.target.s3 is not None
+    assert result.provisioning.target.juju is not None
+    assert result.provisioning.target.juju.version == "3.6.4"
     assert result.provisioning.neighbor is None
     assert _provisioning().target.lxd is not None
 
@@ -206,6 +213,28 @@ def test_compose_rejects_required_capability_not_offered_before_building() -> No
     assert solver.spec is None
 
 
+def test_compose_rejects_a_mismatched_explicit_juju_version() -> None:
+    spec = Spec.model_validate({"target": {"charm": "application", "juju": "3.6.4"}})
+
+    with pytest.raises(CompositionRejectedError, match="version selectors conflict"):
+        compose(
+            spec,
+            _provisioning(),
+            _Solver(),
+            juju_versions={"target": "3.6.5"},
+        )
+
+
+def test_compose_uses_and_records_an_explicit_juju_version() -> None:
+    spec = Spec.model_validate({"target": {"charm": "application", "juju": "3.6.4"}})
+
+    result = compose(spec, _provisioning(), _Solver())
+
+    assert result.builder_spec.models[0].juju == "3.6.4"
+    assert result.provisioning.target.juju is not None
+    assert result.provisioning.target.juju.version == "3.6.4"
+
+
 def test_compose_retains_an_offered_optional_capability_selected_by_builder() -> None:
     spec = Spec.model_validate({"target": {"charm": "application"}})
     offered = _provisioning()
@@ -214,9 +243,11 @@ def test_compose_retains_an_offered_optional_capability_selected_by_builder() ->
         spec,
         offered,
         _Solver(selected_optional={"lxd"}),
-        juju_versions={"target": "3.6.4"},
     )
 
+    assert result.builder_spec.models[0].juju == "3/stable"
+    assert result.provisioning.target.juju is not None
+    assert result.provisioning.target.juju.version == "3.6.4"
     assert result.provisioning.target.lxd == offered.target.lxd
 
 

@@ -3,6 +3,7 @@
 
 """Compose suite requirements and provisioner offers into an authoritative plan."""
 
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,12 +23,14 @@ from bundle_builder_x import (
     Solution,
     SpecFile,
 )
-from environment_provisioner.models import EnvironmentRecipe, Provisioning
+from environment_provisioner.models import EnvironmentRecipe, JujuSettings, Provisioning
 
 from .plan import Participant, Plan
 from .spec import Capability, CharmSpec, ModelRole, Spec
 
 _CAPABILITIES: tuple[Capability, ...] = ("k8s", "lxd", "openstack", "s3")
+_DEFAULT_JUJU_CHANNEL = "3/stable"
+_JUJU_CHANNEL_RE = r"[^/\s]+/(?:stable|candidate|beta|edge)(?:/[^/\s]+)?"
 
 
 class CompositionRejectedError(ValueError):
@@ -91,17 +94,67 @@ def _needs_integration(spec: Spec) -> bool:
     )
 
 
-def _effective_juju(specified: str | None, selected: str | None, role: ModelRole) -> str:
-    version = specified or selected
-    if version is None:
-        raise CompositionRejectedError(f"no concrete Juju version was supplied for {role}")
+def _validate_juju_selector(value: str, role: ModelRole) -> str:
+    if "/" in value:
+        if not re.fullmatch(_JUJU_CHANNEL_RE, value):
+            raise CompositionRejectedError(f"{role} Juju channel is invalid: {value!r}")
+        return value
     try:
-        JujuVersion.parse(version)
+        JujuVersion.parse_concrete(value)
     except ValueError as exc:
-        raise CompositionRejectedError(f"{role} Juju version must be concrete: {version!r}") from exc
-    if specified is not None and selected is not None and specified != selected:
-        raise CompositionRejectedError(f"{role} Juju version conflicts with the selected environment")
-    return version
+        raise CompositionRejectedError(f"{role} Juju version must be concrete: {value!r}") from exc
+    return value
+
+
+def _effective_juju(selectors: list[str | None], resolved: str | None, role: ModelRole) -> str:
+    requested = [_validate_juju_selector(value, role) for value in selectors if value is not None]
+    channels = {value for value in requested if "/" in value}
+    versions = {value for value in requested if "/" not in value}
+    if len(channels) > 1:
+        raise CompositionRejectedError(f"{role} Juju channel selectors conflict")
+    if len(versions) > 1:
+        raise CompositionRejectedError(f"{role} concrete Juju version selectors conflict")
+    if resolved is not None:
+        try:
+            JujuVersion.parse_concrete(resolved)
+        except ValueError as exc:
+            raise CompositionRejectedError(f"{role} resolved Juju version is not concrete: {resolved!r}") from exc
+        if versions and resolved not in versions:
+            raise CompositionRejectedError(f"{role} resolved Juju version conflicts with the requested version")
+        return resolved
+    return next(iter(channels or versions), _DEFAULT_JUJU_CHANNEL)
+
+
+def _juju_selectors(spec: Spec, offered: Provisioning, role: ModelRole) -> list[str | None]:
+    participant = getattr(spec, role)
+    recipe = getattr(offered, role)
+    selectors = [participant.juju, getattr(recipe.juju, "version", None) if recipe.juju is not None else None]
+    if role == "target" and spec.topology == "single-model" and spec.neighbor is not None:
+        selectors.append(spec.neighbor.juju)
+    return selectors
+
+
+def _role_juju_selectors(
+    spec: Spec, offered: Provisioning, role: ModelRole, juju_versions: Mapping[ModelRole, str]
+) -> list[str | None]:
+    return [*_juju_selectors(spec, offered, role), juju_versions.get(role)]
+
+
+def _validate_bundle_versions(
+    spec: Spec,
+    offered: Provisioning,
+    bundles: Mapping[ModelRole, Bundle],
+    juju_versions: Mapping[ModelRole, str],
+) -> None:
+    for role, bundle in bundles.items():
+        version = str(bundle.juju_version)
+        try:
+            JujuVersion.parse_concrete(version)
+        except ValueError as exc:
+            raise CompositionRejectedError(f"bundle solver returned a non-concrete {role} Juju version") from exc
+        for selector in _role_juju_selectors(spec, offered, role, juju_versions):
+            if selector is not None and "/" not in selector and selector != version:
+                raise CompositionRejectedError(f"{role} bundle Juju version conflicts with its explicit selection")
 
 
 def _base_version(value: str | None) -> str | None:
@@ -230,7 +283,7 @@ def _builder_spec(
     prerequisites: Mapping[ModelRole, Collection[Capability]],
     selected_bundles: Mapping[ModelRole, tuple[_SelectedApplication, list[dict[str, object]]]],
 ) -> SpecFile:
-    target_juju = _effective_juju(spec.target.juju, juju_versions.get("target"), "target")
+    target_juju = _effective_juju(_role_juju_selectors(spec, offered, "target", juju_versions), None, "target")
     target_arch = offered.target.arch
     if spec.target.arch is not None and spec.target.arch != target_arch:
         raise CompositionRejectedError("target architecture conflicts with the offered recipe")
@@ -275,8 +328,6 @@ def _builder_spec(
             )
         if spec.neighbor.arch is not None and spec.neighbor.arch != target_arch:
             raise CompositionRejectedError("single-model target and neighbor architectures must match")
-        if spec.neighbor.juju is not None and spec.neighbor.juju != target_juju:
-            raise CompositionRejectedError("single-model target and neighbor Juju versions must match")
         target_apps[neighbor_application] = neighbor_app
         return SpecFile(
             version=2,
@@ -299,7 +350,7 @@ def _builder_spec(
         raise CompositionRejectedError(f"{spec.topology} requires a neighbor provisioning recipe")
     if spec.neighbor.arch is not None and spec.neighbor.arch != offered.neighbor.arch:
         raise CompositionRejectedError("neighbor architecture conflicts with the offered recipe")
-    neighbor_juju = _effective_juju(spec.neighbor.juju, juju_versions.get("neighbor"), "neighbor")
+    neighbor_juju = _effective_juju(_role_juju_selectors(spec, offered, "neighbor", juju_versions), None, "neighbor")
     target_controller, neighbor_controller = (
         ("controller", "controller") if spec.topology == "cross-model" else ("target-controller", "neighbor-controller")
     )
@@ -370,8 +421,12 @@ def _validate_selected_documents(selected: Mapping[ModelRole, str], bundles: Map
 
 
 def _selected_recipe(recipe: EnvironmentRecipe, bundle: Bundle) -> EnvironmentRecipe:
+    juju_settings = (recipe.juju or JujuSettings()).model_copy(update={"version": str(bundle.juju_version)})
     return recipe.model_copy(
-        update={name: getattr(recipe, name) if getattr(bundle, name) is True else None for name in _CAPABILITIES}
+        update={
+            **{name: getattr(recipe, name) if getattr(bundle, name) is True else None for name in _CAPABILITIES},
+            "juju": juju_settings,
+        }
     )
 
 
@@ -433,24 +488,30 @@ def compose(
     offered: Provisioning,
     bundle_solver: BundleSolver,
     *,
-    juju_versions: Mapping[ModelRole, str],
+    juju_versions: Mapping[ModelRole, str] | None = None,
     prerequisites: Mapping[ModelRole, Collection[Capability]] | None = None,
     selected_bundles: Mapping[ModelRole, str] | None = None,
 ) -> Composition:
     """Compose the suite request and an offered recipe without provisioning or running tests."""
+    allowed_juju_roles = {"target"} if spec.topology == "single-model" else {"target", "neighbor"}
+    if juju_versions is not None and not set(juju_versions) <= allowed_juju_roles:
+        raise CompositionRejectedError("explicit Juju versions must map to provisioned model roles")
     for reference_role in spec.bundles:
         if reference_role == "neighbor" and spec.topology == "single-model":
             raise CompositionRejectedError("single-model specs cannot select a neighbor bundle")
     resolved_bundles, selectors = _selected_documents(spec, selected_bundles)
     resolved_spec = spec
-    builder_spec = _builder_spec(resolved_spec, offered, juju_versions, prerequisites or {}, selectors)
+    builder_spec = _builder_spec(resolved_spec, offered, juju_versions or {}, prerequisites or {}, selectors)
     solution = bundle_solver.build(builder_spec)
     if _needs_integration(spec):
         target_charm, neighbor_charm = _participant_charms(solution, spec)
         endpoints = _resolve_endpoints(spec, target_charm, neighbor_charm)
         if (spec.target.endpoint, spec.neighbor.endpoint if spec.neighbor else None) != endpoints:
             resolved_spec = _with_endpoints(spec, endpoints)
-            builder_spec = _builder_spec(resolved_spec, offered, juju_versions, prerequisites or {}, selectors)
+            resolved_juju_versions: dict[ModelRole, str] = {"target": str(_bundle_for(solution, "target").juju_version)}
+            if spec.topology != "single-model":
+                resolved_juju_versions["neighbor"] = str(_bundle_for(solution, "neighbor").juju_version)
+            builder_spec = _builder_spec(resolved_spec, offered, resolved_juju_versions, prerequisites or {}, selectors)
             solution = bundle_solver.build(builder_spec)
         target_charm, neighbor_charm = _participant_charms(solution, resolved_spec)
         if _resolve_endpoints(resolved_spec, target_charm, neighbor_charm) != (
@@ -463,6 +524,7 @@ def compose(
     bundle_roles: dict[ModelRole, Bundle] = {"target": target_bundle}
     if spec.topology != "single-model":
         bundle_roles["neighbor"] = _bundle_for(solution, "neighbor")
+    _validate_bundle_versions(spec, offered, bundle_roles, juju_versions or {})
     if resolved_bundles:
         _validate_selected_documents(resolved_bundles, bundle_roles)
 

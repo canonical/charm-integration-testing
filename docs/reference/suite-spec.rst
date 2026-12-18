@@ -29,6 +29,7 @@ assumptions and returns the selected configuration with the bundle.
      charm: example
      downgrade_revision: 42
      requires: [k8s, s3]
+     juju: 3/stable
    neighbor:
      charm: neighbor
      requires: [lxd]
@@ -92,6 +93,12 @@ building. It combines suite requirements with caller-supplied infrastructure
 prerequisites. A single-model run combines target and neighbor requirements
 on its one model. Selected bundle text must match the complete solver output,
 including overlays; unresolved local charm staging is rejected.
+
+Juju selectors may be concrete versions or Snap Store channels. When omitted,
+the composer uses ``3/stable``. The builder resolves channels for each model's
+architecture, and the composer records the exact selected model version in
+that model's selected provisioning recipe. For single-model runs, target and
+neighbor selectors must resolve to the same version.
 
 For cross-model runs, or single-model runs with at least one requested endpoint,
 the composer resolves a missing endpoint only when the selected charms expose
