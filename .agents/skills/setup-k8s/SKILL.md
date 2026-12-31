@@ -13,9 +13,17 @@ clusters. Setup does not create chaos experiments.
 
 ## Set up Kubernetes
 
+Run tasks from the toolkit: the current checkout if it is
+charm-integration-testing, otherwise `CHARM_QA_ROOT`:
+
+```bash
+toolkit="$(git rev-parse --show-toplevel 2>/dev/null)"
+[[ -x "$toolkit/mise-tasks/setup" && -d "$toolkit/charm_integration_testing" ]] || toolkit="$CHARM_QA_ROOT"
+```
+
 1. Install prerequisites, then run the provisioning task:
    ```
-   cd "$PROJECT_ROOT"
+   cd "${toolkit:?}"
    mise run setup -- --group local-k8s
    mise run setup-k8s
    ```
@@ -49,12 +57,12 @@ or verification is needed. Do not bootstrap another controller or model.
 1. Provide a readable Kubernetes configuration. Install Helm 3, jq and kubectl
    without installing or initializing a local cluster:
    ```bash
-   cd "$PROJECT_ROOT"
+   cd "${toolkit:?}"
    mise run setup -- --tools aqua:helm/helm aqua:jqlang/jq --packages snap:kubectl
    ```
 2. Run:
    ```bash
-   cd "$PROJECT_ROOT"
+   cd "${toolkit:?}"
    mise run setup-chaos-mesh -- "$HOME/.kube/config"
    ```
    The kubeconfig path is required.

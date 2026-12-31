@@ -24,16 +24,19 @@ substrates and logging tools. Run inside the prepared target environment,
 not from an external host managing it. The test suite creates controllers
 according to `--current-state`.
 
-If `CHARM_QA_ROOT` is unset, ask the user to select the toolkit. Save the
-workspace path and run the examples from the toolkit:
+Run the examples from the toolkit: the current checkout if it is
+charm-integration-testing, otherwise `CHARM_QA_ROOT`. Save the workspace path
+first:
 
 ```bash
 workspace="$(pwd -P)"
-cd "$CHARM_QA_ROOT"
+toolkit="$(git rev-parse --show-toplevel 2>/dev/null)"
+[[ -x "$toolkit/mise-tasks/setup" && -d "$toolkit/charm_integration_testing" ]] || toolkit="$CHARM_QA_ROOT"
+cd "${toolkit:?ask the user to select a toolkit}"
 ```
 
 Use absolute workspace paths for inputs and outputs, such as
-`"$workspace/test-logs"`. See `$CHARM_QA_ROOT/CONTRIBUTING.md` (Agent tools and
+`"$workspace/test-logs"`. See `CONTRIBUTING.md` in the toolkit (Agent tools and
 skills) for shared setup.
 
 Use only clouds and credentials provided for this environment. Do not assume

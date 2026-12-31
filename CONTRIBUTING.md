@@ -53,8 +53,9 @@ owned symlinks to the selected checkout and removes only owned links for
 skills no longer shipped. Unrelated skills are left untouched. Run it explicitly
 when selecting a different toolkit; only one toolkit's skills are active per user.
 
-For framework development, work in this checkout. When developing a charm,
-keep its checkout as the working directory and select the toolkit explicitly:
+Skills run from the current checkout when it is charm-integration-testing, so
+framework development needs no selection. When developing a charm, keep its
+checkout as the working directory and select the toolkit explicitly:
 
 ```bash
 export CHARM_QA_ROOT=/absolute/path/to/charm-integration-testing
@@ -68,7 +69,12 @@ configuration or charm files are modified.
 
 Run skills inside the prepared environment, not from a host managing it.
 Tasks run from the toolkit; use absolute paths for workspace inputs and
-outputs. Resolve toolkit documentation from `CHARM_QA_ROOT`, not a skill link.
+outputs. Resolve documentation from the toolkit directory, not a skill link.
+
+Agents differ when a project skill and a user-level skill share a name. Claude
+Code uses the user-level one and reads only `.claude/skills` in a project, so it
+runs the installed version of these skills. Rerun `mise run setup-skills` from a
+checkout to make it use that checkout's skills.
 
 ### Project dependencies
 

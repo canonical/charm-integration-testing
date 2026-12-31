@@ -54,8 +54,8 @@ consumers would select `charm-qa` instead of `try-charm-qa`.
 ## One toolkit, different workspaces
 
 `CHARM_QA_ROOT` identifies the installed toolkit. Login sessions, Workshop
-commands and actions receive it along with the SDK's isolated Mise and Python
-environment. `/project` remains the consumer's checkout:
+commands and actions receive it along with the SDK's isolated Mise environment.
+`/project` remains the consumer's checkout:
 
 ```bash
 workspace="$PWD"
@@ -69,44 +69,26 @@ for example `--log-dir "$workspace/test-logs"`. For Python commands, use
 `mise -C "$CHARM_QA_ROOT" exec -- uv run --no-sync --all-packages ...`.
 No separate QA CLI or global Mise configuration is required.
 
-For framework development, use a writable charm-integration-testing checkout as
-the Workshop project.
-Copy `development.yaml` to its `.workshop/charm-qa-development.yaml`, then:
+The SDK packages its build commit; launch does not clone a moving branch.
+
+## Framework development
+
+To change the framework, start the agent inside a writable
+charm-integration-testing checkout: the Workshop project itself, or one
+repository or worktree among several under `/project`. Skills then run that
+checkout's tasks instead of the packaged toolkit's. Prepare each checkout once:
 
 ```bash
-workshop launch charm-qa-development
-workshop run charm-qa-development -- prepare
-workshop shell charm-qa-development
+mise trust
+mise run setup -- --group development integration cloud-k8s
 ```
 
-The explicit `prepare` action installs dependencies and registers skills from
-`/project` by default, then selects that checkout as the toolkit. The development agent
-action refuses to start until it is selected. Open a new shell after selection;
-Mise tasks and skills then use the writable checkout. The development Python
-environment lives in the SDK's persistent state, not the mounted checkout.
-Selection persists across refresh. If the checkout is missing when SDK setup
-runs, setup fails rather than falling back to the packaged copy.
+The checkout's Python environment is its `.venv`. Do not share one `.venv`
+between the Workshop and the host; each would rebuild it for itself.
 
-For a multi-repository Workshop, use the parent directory as the Workshop
-project and copy `development.yaml` into that directory's `.workshop/`. For
-example, if the checkout is `charm-integration-testing/` alongside other
-repositories, select it explicitly:
-
-```bash
-workshop launch charm-qa-development
-workshop run charm-qa-development -- prepare /project/charm-integration-testing
-workshop shell charm-qa-development
-```
-
-The path must resolve inside `/project`; it can also be relative to `/project`.
-The selection and registered skills are shared by all agents in that Workshop.
-For a Workshop VM, change `runtime` in the copied definition to `lxd-vm`.
-
-Charm development uses the same tasks against the packaged toolkit and a
-separate workspace. Selecting a development commit or a future release tag
-changes the toolkit source, not this interface. The SDK packages its build
-commit; launch does not clone a moving branch. To fix the framework while
-working on a charm, open a writable checkout using the development definition.
+OMP, Copilot CLI and OpenCode prefer the checkout's skills over the installed
+ones of the same name. Codex lists both. Claude Code uses the installed ones
+(see [agent setup](../CONTRIBUTING.md#agent-tools-and-skills)).
 
 ## Setup and agents
 
@@ -132,7 +114,7 @@ VM-specific provisioning instructions there or forward the host's LXD socket.
 Substrate tasks change firewalls and system services; run them only in a
 supported environment with authorization.
 
-Persistent mounts cover source copies, Python environments, Mise/uv data,
+Persistent mounts cover source copies and their Python environments, Mise/uv data,
 Juju state, `~/.kube`, Juju channel preferences and the skill-registration source.
 Do not mount host credential directories onto these paths. User skill directories
 are not mounted by this SDK.

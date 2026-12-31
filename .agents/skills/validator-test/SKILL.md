@@ -12,6 +12,9 @@ it passes at the requested level. Report any failures with diagnostic detail.
 
 ## Steps
 
+Work in a writable charm-integration-testing checkout and run commands from its
+root. If the current directory is not in one, ask the user for it.
+
 1. Identify which validator to test from `validators/<name>/pyproject.toml`
    (look at `[project.entry-points."endpoint_validators"]` for the interface name).
 
@@ -44,7 +47,7 @@ it passes at the requested level. Report any failures with diagnostic detail.
      --provider <provider> \
      --validator <name> \
      --level <highest-supported-level> \
-     --output-dir $PROJECT_ROOT/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)
+     --output-dir "$(git rev-parse --show-toplevel)/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)"
    ```
    If the backend is a raw Kubernetes deployment (not a Juju app — e.g. MinIO for `s3`),
    the default `juju scale-application` down step won't break connectivity because the
@@ -57,7 +60,7 @@ it passes at the requested level. Report any failures with diagnostic detail.
      --provider <provider> \
      --validator <name> \
      --level <highest-supported-level> \
-     --output-dir $PROJECT_ROOT/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S) \
+     --output-dir "$(git rev-parse --show-toplevel)/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)" \
      --down-cmd "sudo k8s kubectl scale deployment <backend> -n <interface>-test --replicas=0 && sleep 5" \
      --restore-cmd "sudo k8s kubectl scale deployment <backend> -n <interface>-test --replicas=1 && sleep 15"
    ```

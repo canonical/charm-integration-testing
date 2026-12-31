@@ -13,9 +13,16 @@ available regardless of substrate.
 ## Setup
 
 Work inside the prepared environment, not from an external host managing it.
-If `CHARM_QA_ROOT` is unset, ask the user to select the toolkit. Run the
-examples from that directory; see `$CHARM_QA_ROOT/CONTRIBUTING.md` (Agent tools
-and skills) for shared setup.
+Run the examples from the toolkit: the current checkout if it is
+charm-integration-testing, otherwise `CHARM_QA_ROOT`:
+
+```bash
+toolkit="$(git rev-parse --show-toplevel 2>/dev/null)"
+[[ -x "$toolkit/mise-tasks/setup" && -d "$toolkit/charm_integration_testing" ]] || toolkit="$CHARM_QA_ROOT"
+cd "${toolkit:?ask the user to select a toolkit}"
+```
+
+See `CONTRIBUTING.md` there (Agent tools and skills) for shared setup.
 
 Check `mise exec -- juju clouds --client` and use provided clouds and credentials.
 Skip provisioning if the required clouds exist. Otherwise provision only with
@@ -107,7 +114,7 @@ juju controllers
 This is fine. `/setup-lxd` is idempotent:
 
 ```bash
-cd "$CHARM_QA_ROOT" && mise run setup-lxd
+cd "${toolkit:?}" && mise run setup-lxd
 ```
 
 ### Problem: "Cannot install juju-k8s-crashdump"
@@ -116,7 +123,7 @@ Check access to the pinned source repository, then rerun the shared setup:
 
 ```bash
 git ls-remote https://github.com/canonical/juju-k8s-crashdump.git HEAD
-mise -C "$CHARM_QA_ROOT" run setup -- --group integration
+mise -C "${toolkit:?}" run setup -- --group integration
 ```
 
 ### Problem: "kubeconfig not found"
@@ -125,7 +132,7 @@ If `$HOME/.kube/config` doesn't exist:
 
 ```bash
 # Re-run K8s setup
-cd "$CHARM_QA_ROOT" && mise run setup-k8s
+cd "${toolkit:?}" && mise run setup-k8s
 
 # Verify location
 ls -la "$HOME/.kube/config"
@@ -136,8 +143,8 @@ ls -la "$HOME/.kube/config"
 Rerun the shared setup and verify the mise-managed executable:
 
 ```bash
-mise -C "$CHARM_QA_ROOT" run setup -- --group integration
-mise -C "$CHARM_QA_ROOT" exec -- juju-crashdump --help
+mise -C "${toolkit:?}" run setup -- --group integration
+mise -C "${toolkit:?}" exec -- juju-crashdump --help
 ```
 
 ### Problem: "Controller bootstrap timeout"
