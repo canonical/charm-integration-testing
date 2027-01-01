@@ -19,7 +19,7 @@ parts:
   toolkit:
     plugin: nil
     source: toolkit
-    override-build: |
+    override-build: |-
       mkdir -p "$CRAFT_PART_INSTALL/toolkit"
       cp -R "$CRAFT_PART_SRC/." "$CRAFT_PART_INSTALL/toolkit/"
       craftctl set version="$(cut -c1-12 "$CRAFT_PROJECT_DIR/revision")"
