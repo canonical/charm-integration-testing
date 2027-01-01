@@ -85,6 +85,24 @@ The action does not use a `JUJU_CHANNEL` environment variable.
 Channels are not revision pins and do not change controllers or agents; use fresh
 test controllers when trying another major version.
 
+### Development in a Workshop
+
+[`.workshop/dev.yaml`](.workshop/dev.yaml) launches a
+[Workshop](https://github.com/canonical/workshop) with Mise for working on this
+repository. Add an agent SDK if you want one, then inside the Workshop:
+
+```bash
+workshop launch dev
+workshop shell dev
+mise trust
+mise run setup -- --group development integration
+```
+
+To reuse the `project-charm-qa-dev` SDK in a Workshop that holds several
+repositories, link it into that project with a relative link, for example
+`.workshop/charm-qa-dev -> ../charm-integration-testing/.workshop/charm-qa-dev`,
+and add it to the definition's `sdks`.
+
 ## Linting and Formatting
 
 Run `mise run format` to apply formatting and `mise run lint` to check it.

@@ -142,3 +142,4 @@ dmypy.json
 .DS_Store
 generated-*-bundle.yaml
 
+.workshop.lock
