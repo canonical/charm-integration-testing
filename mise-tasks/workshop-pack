@@ -44,7 +44,7 @@ trap 'rm -rf -- "$context"' EXIT
 mkdir "$context/toolkit"
 git -C "$project_root" archive "$revision" | tar -x -C "$context/toolkit"
 sdk_source="$context/toolkit/workshop-sdk"
-cp "$sdk_source/sdkcraft.yaml" "$sdk_source/environment.sh" "$context/"
+cp "$sdk_source/sdkcraft.yaml" "$context/"
 cp -R "$sdk_source/hooks" "$context/"
 printf '%s\n' "$revision" > "$context/revision"
 

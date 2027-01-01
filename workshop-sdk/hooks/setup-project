@@ -3,29 +3,12 @@
 # See LICENSE file for licensing details.
 set -euo pipefail
 
-# shellcheck source=../environment.sh
-source "$SDK/environment.sh"
-
-revision="$(cat "$SDK/revision")"
-[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || {
-    echo "Invalid Charm QA source revision: $revision" >&2
-    exit 1
-}
-toolkit="$CHARM_QA_HOME/toolkits/$revision"
-mkdir -p "$CHARM_QA_HOME/toolkits"
+# shellcheck disable=SC1091
+source /etc/profile.d/charm-qa.sh
 
 # Editable installs need writable source, not the read-only SDK mount.
-if [[ ! -d "$toolkit" ]]; then
-    staging="$(mktemp -d "$CHARM_QA_HOME/toolkits/.prepare-XXXXXX")"
-    trap 'rm -rf -- "$staging"' EXIT
-    cp -R "$SDK/toolkit/." "$staging/"
-    mv -T "$staging" "$toolkit"
-    trap - EXIT
-fi
-
-export MISE_TRUSTED_CONFIG_PATHS="$toolkit"
-cd "$toolkit"
-mise run setup -- --group development integration skills
-
-# Keep the previous toolkit usable if installing a new revision fails.
-ln -sfnT "$toolkit" "$CHARM_QA_HOME/current"
+mkdir -p "$CHARM_QA_ROOT"
+cp -R "$SDK/toolkit/." "$CHARM_QA_ROOT/"
+cd "$CHARM_QA_ROOT"
+mise trust
+mise run setup -- --group runtime integration skills

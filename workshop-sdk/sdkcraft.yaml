@@ -15,19 +15,6 @@ platforms:
   amd64:
     build-on: [amd64]
     build-for: [amd64]
-plugs:
-  state:
-    interface: mount
-    workshop-target: /home/workshop/.local/share/charm-qa
-    mode: 0o700
-  preferences:
-    interface: mount
-    workshop-target: /home/workshop/.config/charm-integration-testing
-    mode: 0o700
-  skills:
-    interface: mount
-    workshop-target: /home/workshop/.local/share/charm-integration-testing/skills
-    mode: 0o700
 parts:
   toolkit:
     plugin: nil
@@ -35,9 +22,4 @@ parts:
     override-build: |
       mkdir -p "$CRAFT_PART_INSTALL/toolkit"
       cp -R "$CRAFT_PART_SRC/." "$CRAFT_PART_INSTALL/toolkit/"
-      install -m 0644 "$CRAFT_PROJECT_DIR/revision" "$CRAFT_PART_INSTALL/revision"
       craftctl set version="$(cut -c1-12 "$CRAFT_PROJECT_DIR/revision")"
-  environment:
-    plugin: dump
-    source: environment.sh
-    source-type: file
