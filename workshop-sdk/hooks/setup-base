@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+
+snap install mise --classic --channel=stable
+echo 'export CHARM_QA_ROOT="$HOME/.local/share/charm-qa"' > /etc/profile.d/charm-qa.sh

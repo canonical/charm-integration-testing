@@ -123,6 +123,9 @@ under `validators/<name>/` with passing `dev-validate` output.
 
 ## Steps
 
+Work in a writable charm-integration-testing checkout and run commands from its
+root. If the current directory is not in one, ask the user for it.
+
 1. Determine the Juju interface name (e.g. `postgresql`, `kafka`, `s3`).
 
 2. Search CharmHub for a charm that **provides** the interface and one that
@@ -155,12 +158,12 @@ under `validators/<name>/` with passing `dev-validate` output.
 5. Wire the new validator package into project dependencies:
    - Add `validators-<name>` to `validators/runner/pyproject.toml` dependencies.
    - Add `"validators-<name>" = { workspace = true }` to
-     `[tool.uv.sources]` in the root `$PROJECT_ROOT/pyproject.toml` if it is
+     `[tool.uv.sources]` in the root `pyproject.toml` if it is
      not already listed.
    - Keep runtime dependencies and optional `dev` dependencies in the new
      validator's own `pyproject.toml`; do not add them to the root project.
-   - Run `uv lock` and `mise run setup -- --group development` from
-     `$PROJECT_ROOT` so the workspace and installed environment are current.
+   - Run `uv lock` and `mise run setup -- --group development` from the
+     checkout root so the workspace and installed environment are current.
 
 6. Run and iterate:
    ```
@@ -168,7 +171,7 @@ under `validators/<name>/` with passing `dev-validate` output.
    ```
    Read the JSON output. Fix checks that fail. Repeat until all PASS.
 
-7. Run code quality checks from `$PROJECT_ROOT` and fix any issues:
+7. Run code quality checks from the checkout root and fix any issues:
    ```
    mise run format
    mise run lint
@@ -315,7 +318,7 @@ def validate(self, level: ValidationLevel = "simple") -> ValidationResult:
   is declared under `[project.optional-dependencies].dev` in the validator's own
   `pyproject.toml`.
 - `validators/runner/pyproject.toml` includes `validators-<name>`.
-- Root `$PROJECT_ROOT/pyproject.toml` maps local packages through
+- Root `pyproject.toml` maps local packages through
   `[tool.uv.sources]`.
 - `mise run format` exits 0 after all changes.
 - `mise run lint` exits 0 after all changes.

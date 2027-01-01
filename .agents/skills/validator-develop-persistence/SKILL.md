@@ -299,6 +299,9 @@ rather than registering multiple entry points for the same interface.
 
 ## Steps
 
+Work in a writable charm-integration-testing checkout and run commands from its
+root. If the current directory is not in one, ask the user for it.
+
 1. Confirm a package for this interface already exists under
    `validators/<name>/` (with `pyproject.toml`, `__init__.py`, etc.). If it
    doesn't, create the package skeleton and register it in the root
@@ -571,7 +574,7 @@ rather than registering multiple entry points for the same interface.
      --app <requirer> \
      --provider <provider> \
      --validator <name> \
-     --output-dir $PROJECT_ROOT/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)
+     --output-dir "$(git rev-parse --show-toplevel)/development-sandbox/reports/<name>-$(date +%Y%m%d-%H%M%S)"
    ```
    `--app` is the application whose units run the persistence validator (the
    side the validator's role gating applies to); `--provider` is the

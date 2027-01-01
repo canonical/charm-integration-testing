@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+set -euo pipefail
+
+# shellcheck disable=SC1091
+source /etc/profile.d/charm-qa.sh
+
+# Editable installs need writable source, not the read-only SDK mount.
+mkdir -p "$CHARM_QA_ROOT"
+cp -R "$SDK/toolkit/." "$CHARM_QA_ROOT/"
+cd "$CHARM_QA_ROOT"
+mise trust
+mise run setup -- --group runtime integration skills

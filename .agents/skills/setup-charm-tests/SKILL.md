@@ -12,10 +12,22 @@ available regardless of substrate.
 
 ## Setup
 
-Start the VM using the [sandbox guide](../../../development-sandbox/README.md#quick-start)
-and work from `$PROJECT_ROOT` inside it. Sandbox startup prepares the toolchain;
-rerun `scripts/sandbox.sh up` on the host if tool setup failed or its configuration
-changed.
+Work inside the prepared environment, not from an external host managing it.
+Run the examples from the toolkit: the current checkout if it is
+charm-integration-testing, otherwise `CHARM_QA_ROOT`:
+
+```bash
+toolkit="$(git rev-parse --show-toplevel 2>/dev/null)"
+[[ -x "$toolkit/mise-tasks/setup" && -d "$toolkit/charm_integration_testing" ]] || toolkit="$CHARM_QA_ROOT"
+cd "${toolkit:?ask the user to select a toolkit}"
+```
+
+See `CONTRIBUTING.md` there (Agent tools and skills) for shared setup.
+
+Check `mise exec -- juju clouds --client` and use provided clouds and credentials.
+Skip provisioning if the required clouds exist. Otherwise provision only with
+user authorization in a supported environment; do not change a shared host's
+firewall, snaps or LXD configuration.
 
 To reproduce another Juju client version, follow
 [persistent channel selection](../../../CONTRIBUTING.md#selecting-the-juju-client)
@@ -39,12 +51,13 @@ For an existing sandbox cluster that only needs Chaos Mesh, follow the
 
 ## Logging prerequisites
 
-Sandbox startup installs both crashdump tools for machine and Kubernetes logs.
+The `integration` setup group installs both crashdump tools for machine and Kubernetes logs.
 Keep both available even for single-substrate tests, since log collection can
 cross cloud boundaries. Their installation sources are declared in the root
 `mise.toml` and are selected by the `integration` setup group.
 The `kubectl` snap is installed only for Kubernetes or Chaos Mesh setup, not for
-LXD-only sandboxes.
+LXD-only environments. To use a provided Kubernetes cloud, install it with
+`mise run setup -- --group cloud-k8s` from the toolkit.
 
 ## Running Tests After Setup
 
@@ -53,8 +66,9 @@ Kubernetes. Pass `--target-controller-bootstrap-constraints '{"root-disk":"5G"}'
 and, for a separate neighbor controller,
 `--neighbor-controller-bootstrap-constraints '{"root-disk":"5G"}'`.
 
-For Kubernetes sandbox tests, set
-`KUBECONFIG_local_k8s=$HOME/.kube/config` in the test environment.
+For Kubernetes tests, set `KUBECONFIG_<cloud>` to the provided kubeconfig path.
+For a locally provisioned `local-k8s` cloud this is normally
+`KUBECONFIG_local_k8s=$HOME/.kube/config`.
 Tests request experiments through `require_chaos_tool`, which selects a
 supporting client. Chaos Mesh CPU and memory experiments require the
 StressChaos CRD, while I/O latency requires the IOChaos CRD. If no configured
@@ -101,7 +115,7 @@ juju controllers
 This is fine. `/setup-lxd` is idempotent:
 
 ```bash
-cd "$PROJECT_ROOT" && mise run setup-lxd
+cd "${toolkit:?}" && mise run setup-lxd
 ```
 
 ### Problem: "Cannot install juju-k8s-crashdump"
@@ -110,7 +124,7 @@ Check access to the pinned source repository, then rerun the shared setup:
 
 ```bash
 git ls-remote https://github.com/canonical/juju-k8s-crashdump.git HEAD
-mise run setup -- --group integration
+mise -C "${toolkit:?}" run setup -- --group integration
 ```
 
 ### Problem: "kubeconfig not found"
@@ -119,7 +133,7 @@ If `$HOME/.kube/config` doesn't exist:
 
 ```bash
 # Re-run K8s setup
-cd "$PROJECT_ROOT" && mise run setup-k8s
+cd "${toolkit:?}" && mise run setup-k8s
 
 # Verify location
 ls -la "$HOME/.kube/config"
@@ -130,8 +144,8 @@ ls -la "$HOME/.kube/config"
 Rerun the shared setup and verify the mise-managed executable:
 
 ```bash
-mise run setup -- --group integration
-mise exec -- juju-crashdump --help
+mise -C "${toolkit:?}" run setup -- --group integration
+mise -C "${toolkit:?}" exec -- juju-crashdump --help
 ```
 
 ### Problem: "Controller bootstrap timeout"

@@ -13,9 +13,13 @@ charm deployments.
 
 ## Steps
 
-1. Install prerequisites, then run the provisioning task:
+1. Install prerequisites, then run the provisioning task from the toolkit (the
+   current checkout if it is charm-integration-testing, otherwise
+   `CHARM_QA_ROOT`):
    ```
-   cd "$PROJECT_ROOT"
+   toolkit="$(git rev-parse --show-toplevel 2>/dev/null)"
+   [[ -x "$toolkit/mise-tasks/setup" && -d "$toolkit/charm_integration_testing" ]] || toolkit="$CHARM_QA_ROOT"
+   cd "${toolkit:?}"
    mise run setup -- --group local-lxd
    mise run setup-lxd
    ```

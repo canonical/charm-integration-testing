@@ -1,0 +1,8 @@
+---
+name: charm-qa
+base: ubuntu@24.04
+runtime: lxd-container
+sdks:
+  - name: try-charm-qa
+  - name: copilot
+    channel: latest/stable
