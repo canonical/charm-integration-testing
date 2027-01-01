@@ -80,7 +80,7 @@ checkout's tasks instead of the packaged toolkit's. Prepare each checkout once:
 
 ```bash
 mise trust
-mise run setup -- --group development integration cloud-k8s
+mise run setup -- --group development integration
 ```
 
 The checkout's Python environment is its `.venv`. Do not share one `.venv`
@@ -92,8 +92,8 @@ ones of the same name. Codex lists both. Claude Code uses the installed ones
 
 ## Setup and agents
 
-Launch prepares the `development`, `integration`, `cloud-k8s` and `skills`
-groups. See [agent setup](../CONTRIBUTING.md#agent-tools-and-skills) for skill
+Launch prepares the `development`, `integration` and `skills` groups; add
+substrate groups such as `cloud-k8s` when a task needs them. See [agent setup](../CONTRIBUTING.md#agent-tools-and-skills) for skill
 registration and optional agent installation. The existing `mise run agent`
 launcher is for trusted framework development and uses `--yolo`; it is not the
 Workshop default.
@@ -115,17 +115,18 @@ Substrate tasks change firewalls and system services; run them only in a
 supported environment with authorization.
 
 Persistent mounts cover source copies and their Python environments, Mise/uv data,
-Juju state, `~/.kube`, Juju channel preferences and the skill-registration source.
-Do not mount host credential directories onto these paths. User skill directories
-are not mounted by this SDK.
+Juju channel preferences and the skill-registration source. User skill
+directories are not mounted by this SDK.
+
+Juju client state and `~/.kube` are not mounted: a refresh discards them, along
+with packages installed after launch. Record or destroy live deployments before
+refreshing.
 
 Workshop-managed mounts survive stop, start and refresh, but are removed with
-the Workshop. Back up state that must outlive removal; a recreated Workshop
-gets new managed mounts. OMP separately mounts its skill directory, so its
+the Workshop. OMP separately mounts its skill directory, so its
 contents persist through refresh too. Toolkit links in that directory refer to
 paths inside the Workshop and are not usable on the host.
 
 Setup switches the active toolkit after dependency installation succeeds.
 Previous source revisions remain; no live infrastructure is automatically
-destroyed. Kubeconfigs outside `~/.kube` and local substrate disks need separate
-preservation. Refreshing a live QA deployment is not a supported workflow.
+destroyed. Refreshing a live QA deployment is not a supported workflow.

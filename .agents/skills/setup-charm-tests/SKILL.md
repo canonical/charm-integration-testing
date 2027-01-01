@@ -56,7 +56,8 @@ Keep both available even for single-substrate tests, since log collection can
 cross cloud boundaries. Their installation sources are declared in the root
 `mise.toml` and are selected by the `integration` setup group.
 The `kubectl` snap is installed only for Kubernetes or Chaos Mesh setup, not for
-LXD-only environments.
+LXD-only environments. To use a provided Kubernetes cloud, install it with
+`mise run setup -- --group cloud-k8s` from the toolkit.
 
 ## Running Tests After Setup
 

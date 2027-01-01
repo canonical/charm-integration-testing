@@ -25,7 +25,7 @@ fi
 
 export MISE_TRUSTED_CONFIG_PATHS="$toolkit"
 cd "$toolkit"
-mise run setup -- --group development integration cloud-k8s skills
+mise run setup -- --group development integration skills
 
 # Keep the previous toolkit usable if installing a new revision fails.
 ln -sfnT "$toolkit" "$CHARM_QA_HOME/current"

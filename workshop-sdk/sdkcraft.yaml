@@ -20,14 +20,6 @@ plugs:
     interface: mount
     workshop-target: /home/workshop/.local/share/charm-qa
     mode: 0o700
-  juju:
-    interface: mount
-    workshop-target: /home/workshop/.local/share/juju
-    mode: 0o700
-  kube:
-    interface: mount
-    workshop-target: /home/workshop/.kube
-    mode: 0o700
   preferences:
     interface: mount
     workshop-target: /home/workshop/.config/charm-integration-testing
